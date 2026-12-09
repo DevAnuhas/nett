@@ -89,6 +89,17 @@ export function toUiError(
   return explained?.refusal === undefined ? shown : { ...shown, refusal: explained.refusal };
 }
 
+/**
+ * A conflict the use-case marks with `detail.refusal` and words for people, shown in its words under
+ * `title` and named, so the screen can offer its way past (e.g. 'bank_feed_duplicate', D-128).
+ */
+export function explainRefusal(refusal: string, title: string): UiErrorExplain {
+  return (error: NettError) =>
+    error.code === 'conflict' && error.detail?.refusal === refusal
+      ? { title, message: error.message, refusal }
+      : undefined;
+}
+
 export function uiError(code: UiErrorCode, overrides: UiErrorOverrides = {}): UiError {
   return toUiError(code === 'unexpected' ? null : new NettError(code, ''), overrides);
 }

@@ -8,7 +8,7 @@ import type { AnswerGroupResult, AnswerQuestionResult, UndoRuleResult } from '@n
 import { mutate } from '@/lib/data/mutate';
 import type { ActionResult } from '@/lib/data/result';
 import { routeAnswerInput } from '@/lib/questions/answer-input';
-import { uiError } from '@/lib/ui-error';
+import { explainRefusal, uiError } from '@/lib/ui-error';
 import { fixtureAnswer, fixtureGroupAnswer } from './fixture-answers';
 
 const ALREADY_ANSWERED = {
@@ -42,6 +42,8 @@ export async function answerQuestionAction(input: unknown): Promise<ActionResult
     target: () => ({ type: 'question', id: questionId }),
     detail: { kind: optionId === undefined ? `custom:${custom?.type ?? ''}` : 'option' },
     overrides: ALREADY_ANSWERED,
+    // Confirming savings the bank feed may already have moved.
+    explain: explainRefusal('bank_feed_duplicate', 'Not moved'),
   });
   if (result.ok) refresh();
   return result;
