@@ -153,7 +153,10 @@ enum ContractCases {
     "post-sms-sender": ContractCase { api, f in try await api.bindSmsSender(try f.body(SmsSenderInput.self)) },
     "delete-sms-sender": ContractCase { api, f in
       // The recorded path carries the sender percent-encoded (`%2B94…`); the client encodes it.
-      try await api.unbindSmsSender(try #require(try f.segment(2).removingPercentEncoding))
+      guard let sender = try f.segment(2).removingPercentEncoding else {
+        throw ContractFixture.Missing(what: "\(f.name): segment 2 is not percent-encoded text")
+      }
+      try await api.unbindSmsSender(sender)
       return nil
     },
     "delete-device": ContractCase { api, f in
