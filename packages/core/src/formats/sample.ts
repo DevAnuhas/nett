@@ -154,6 +154,11 @@ const DATE_NAMES: ReadonlySet<string> = new Set(
     .map((name) => nameKey(name)),
 );
 
+/** A month or weekday name or short form, in English, Sinhala or Tamil ('Nov', 'Saturday'). */
+export function isDateName(word: string): boolean {
+  return DATE_NAMES.has(nameKey(word));
+}
+
 /** Any one character (code point), line breaks included. */
 const CODE_POINT = /./gsu;
 
@@ -177,11 +182,11 @@ export function maskValues(text: string): string {
   const masked = text
     .replaceAll(EMAIL, '#')
     .replaceAll(WORD, (word) => (HAS_DIGIT.test(word) ? maskEvery(word, '#') : word))
-    .replaceAll(LETTER_WORD, (word) => (DATE_NAMES.has(nameKey(word)) ? maskEvery(word, '@') : word));
+    .replaceAll(LETTER_WORD, (word) => (isDateName(word) ? maskEvery(word, '@') : word));
   // A month or day name printed one letter at a time ("N O V"), found anywhere inside the run.
   return replaceInLetterRuns(
     masked,
-    (letters) => DATE_NAMES.has(nameKey(letters)),
+    (letters) => isDateName(letters),
     (unit) => maskEvery(unit, '@'),
   );
 }

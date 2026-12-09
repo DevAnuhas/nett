@@ -97,6 +97,10 @@ function recordingPorts(calls: string[]): AiPorts {
       },
     },
     formats: {
+      learnSmsTemplate: async () => {
+        calls.push('learn sms');
+        throw new Error('unused');
+      },
       learnStatementLayout: async () => {
         calls.push('learn');
         return {

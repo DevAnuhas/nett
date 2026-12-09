@@ -5,11 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import { ROUTES } from '../../src/endpoints.ts';
 import { AppApiError } from '../../src/errors.ts';
+import { QUERY_LIMITS } from '../../src/limits.ts';
 import { apiPath, matchRoute, requestedCapability } from '../../src/routes.ts';
 
 const ID = '5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
 
-function prepare(method: 'POST' | 'PATCH', path: string, body: unknown): unknown {
+function prepare(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): unknown {
   const match = matchRoute(ROUTES, method, path);
   if (match.kind !== 'route') throw new Error(`Missing route ${method} ${path}`);
   const call = { params: match.params, query: new URLSearchParams(), body };
@@ -51,12 +52,45 @@ describe('app AI route input', () => {
   });
 });
 
-/** §4.2 plus the web-parity endpoints (docs/ios/API.md), with the audit action of each write. */
+describe('app SMS sender route input', () => {
+  const longest = 'S'.repeat(QUERY_LIMITS.smsSenderMaxChars);
+
+  it('takes a sender as typed and an account; the use-case refuses an empty or plug-in sender in words', () => {
+    const accepted = [
+      { sender: '077 123 4567', accountId: ID },
+      { sender: longest, accountId: ID.toUpperCase() },
+      { sender: '', accountId: ID },
+      { sender: 'COMBANK', accountId: ID },
+    ];
+    expect(accepted.map((body) => typeof prepare('POST', '/v1/sms-senders', body))).toStrictEqual(
+      accepted.map(() => 'function'),
+    );
+  });
+
+  it.each([
+    { sender: `${longest}S`, accountId: ID },
+    { sender: 'SAMPLEBNK' },
+    { accountId: ID },
+    { sender: 'SAMPLEBNK', accountId: 'not-a-uuid' },
+    { sender: 7, accountId: ID },
+    { sender: 'SAMPLEBNK', accountId: ID, bankCode: 'samplebank' },
+  ])('refuses the bind body %o', (body) => {
+    expect(() => prepare('POST', '/v1/sms-senders', body)).toThrow(AppApiError);
+  });
+
+  it('unbinds the path’s sender, refusing one longer than a sender can be typed', () => {
+    expect(prepare('DELETE', `/v1/sms-senders/${longest}`)).toBeTypeOf('function');
+    expect(() => prepare('DELETE', `/v1/sms-senders/${longest}S`)).toThrow(AppApiError);
+  });
+});
+
 /** A route as the contract names it: its pattern, and the capability that selects it. */
 function key(route: { method: string; pattern: string; capability: string | null }): string {
   const capability = route.capability === null ? '' : `?capability=${route.capability}`;
   return `${route.method} ${route.pattern}${capability}`;
 }
+
+/** §4.2 plus the web-parity endpoints (docs/ios/API.md), with the audit action of each write. */
 
 const CONTRACT: readonly [string, string, string | null][] = [
   ['GET', '/v1/home', null],
@@ -117,6 +151,9 @@ const CONTRACT: readonly [string, string, string | null][] = [
   ['DELETE', '/v1/agent-tokens/:id', 'app.revoke_agent_token'],
   ['DELETE', '/v1/oauth-grants/:id', 'app.revoke_grant'],
   ['GET', '/v1/audit', null],
+  ['GET', '/v1/sms-senders', null],
+  ['POST', '/v1/sms-senders', 'app.bind_sms_sender'],
+  ['DELETE', '/v1/sms-senders/:sender', 'app.unbind_sms_sender'],
   ['GET', '/v1/workspace', null],
   ['POST', '/v1/workspace/reset', 'app.reset_workspace'],
   ['GET', '/v1/account/deletion', null],
@@ -199,6 +236,7 @@ describe('the route table', () => {
         'POST /v1/questions/:id/dismiss',
         'DELETE /v1/agent-tokens/:id',
         'DELETE /v1/oauth-grants/:id',
+        'DELETE /v1/sms-senders/:sender',
         'POST /v1/recurring/decision',
       ].toSorted(),
     );
@@ -274,6 +312,32 @@ describe('matchRoute', () => {
       kind: 'route',
       params: { token: 'ABCDEF' },
     });
+  });
+
+  it.each([
+    ['%2B94771234567', '+94771234567'],
+    ['+94771234567', '+94771234567'],
+    ['%2b94771234567', '+94771234567'],
+    ['Sample%20Bnk', 'Sample Bnk'],
+    ['SAMPLEBNK', 'SAMPLEBNK'],
+  ])('reads an SMS sender path value %s as %s: percent-decoded, a raw "+" kept', (segment, sender) => {
+    expect(matchRoute(ROUTES, 'DELETE', `/v1/sms-senders/${segment}`)).toMatchObject({
+      kind: 'route',
+      route: { pattern: '/v1/sms-senders/:sender' },
+      params: { sender },
+    });
+  });
+
+  it('lists and binds SMS senders on one path and unbinds one below it', () => {
+    expect(matchRoute(ROUTES, 'PUT', '/v1/sms-senders')).toStrictEqual({
+      kind: 'method_not_allowed',
+      allow: ['GET', 'POST'],
+    });
+    expect(matchRoute(ROUTES, 'GET', '/v1/sms-senders/SAMPLEBNK')).toStrictEqual({
+      kind: 'method_not_allowed',
+      allow: ['DELETE'],
+    });
+    expect(matchRoute(ROUTES, 'DELETE', '/v1/sms-senders/%E0%A4%A')).toStrictEqual({ kind: 'not_found' });
   });
 
   it('answers method_not_allowed with every method the path takes', () => {

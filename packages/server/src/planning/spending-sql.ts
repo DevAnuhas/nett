@@ -5,6 +5,7 @@
  * folded into them, which are real spending and stay in; asset sales, investments and opening
  * balances are excluded by kind as a guard.
  */
+import type { TodaysTransaction } from '@nett/core/planning/index.ts';
 import type { Currency, Minor } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { toMinor } from './rows.ts';
@@ -66,6 +67,48 @@ export async function spendingRows(ctx: Ctx, w: SpendingWindow): Promise<Spendin
     projectId: r.project_id,
     projectName: r.project_name,
   }));
+}
+
+/**
+ * One day's personal spending transactions (the ones spendingRows counts with includeProjects
+ * false: an expense line, not void, not an asset sale, investment or opening balance, no project),
+ * plus the bills paid that day (`billIds`, project or not), each with what the person spent in it
+ * and its lines on the given places. Core puts them back per transaction to see the spending money
+ * at the start of the day (spendingMoneyAtStartOfDay, §5.8); a bill goes back whole.
+ */
+export async function todaysSpending(
+  ctx: Ctx,
+  w: { placeIds: readonly string[]; on: string; currency: Currency; billIds: readonly string[] },
+): Promise<TodaysTransaction[]> {
+  if (w.placeIds.length === 0) return [];
+  const bills = [...w.billIds];
+  const rows = await ctx.tx<
+    { id: string; spent: string; whole: boolean; account_id: string; amount: string }[]
+  >`
+    with spending as (
+      select t.id, sum(e.amount_minor)::bigint as spent, t.id = any(${bills}::uuid[]) as whole
+      from nett.transactions t
+      join nett.ledger_lines e on e.transaction_id = t.id and e.currency = ${w.currency}
+      join nett.accounts ea on ea.id = e.account_id and ea.kind = 'expense'
+      where t.purchase_date = ${w.on}
+        and t.state <> 'void'
+        and t.kind not in ('asset_sale', 'investment', 'opening_balance')
+        and (t.project_id is null or t.id = any(${bills}::uuid[]))
+      group by t.id
+      having sum(e.amount_minor) <> 0 or t.id = any(${bills}::uuid[])
+    )
+    select s.id, s.spent::text as spent, s.whole, l.account_id, l.amount_minor::text as amount
+    from spending s
+    join nett.ledger_lines l on l.transaction_id = s.id
+    where l.account_id = any(${[...w.placeIds]}::uuid[]) and l.currency = ${w.currency}
+    order by s.id, l.position`;
+  const byId = new Map<string, TodaysTransaction>();
+  for (const r of rows) {
+    const tx = byId.get(r.id) ?? { spentMinor: toMinor(r.spent), wholeOutflow: r.whole, lines: [] };
+    tx.lines.push({ placeId: r.account_id, amountMinor: toMinor(r.amount) });
+    byId.set(r.id, tx);
+  }
+  return [...byId.values()];
 }
 
 export function sumMinor(rows: readonly { amountMinor: Minor }[]): Minor {

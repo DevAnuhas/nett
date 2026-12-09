@@ -191,7 +191,7 @@ describe('planning', () => {
   });
 
   describe('getSafeToSpend', () => {
-    it('is provisional without a cycle: spendable balance over 30 days, cards owed subtracted', async () => {
+    it('has no number without a cycle; the spending-money balance still leaves out savings and subtracts cards', async () => {
       const ws = await newWorkspace(users, 'prov');
       const sts = await asUser(
         ws.user,
@@ -218,20 +218,32 @@ describe('planning', () => {
         at('2026-12-02'),
       );
       expect(sts).toStrictEqual({
-        today: { minor: 110_000, currency: 'LKR' },
+        today: { minor: 0, currency: 'LKR' },
         overBy: null,
         cycle: null,
         provisional: true,
         spendableBalance: { minor: 3_300_000, currency: 'LKR' },
-        explanation: 'No recent payday seen, so this is your spendable Rs 33,000.00 spread over 30 days.',
+        explanation:
+          'No payday seen yet: once your pay lands, Nett shares it, less bills and savings, over the days to the next payday.',
+        state: 'no_payday',
+        upcomingBills: { minor: 0, currency: 'LKR' },
       });
     });
 
-    it('falls back to provisional once the last cycle is a whole cycle overdue', async () => {
+    it('shows no number again once the last cycle is a whole cycle overdue', async () => {
       const ws = await newWorkspace(users, 'stale');
       await asUser(ws.user, async (ctx) => payday(ctx, ws, '2026-08-25'), at('2026-08-25'));
       const sts = await asUser(ws.user, getSafeToSpend, at('2026-12-02'));
-      expect([sts.provisional, sts.cycle]).toStrictEqual([true, null]);
+      expect([sts.state, sts.provisional, sts.cycle, sts.today]).toStrictEqual([
+        'no_payday',
+        true,
+        null,
+        { minor: 0, currency: 'LKR' },
+      ]);
+      // Nett saw this person paid: never "no payday seen yet".
+      expect(sts.explanation).toBe(
+        'No recent payday: once your next pay lands, Nett shares it, less bills and savings, over the days to the payday after.',
+      );
     });
 
     it('keeps the last cycle while payday is late, with one day left', async () => {
@@ -247,9 +259,9 @@ describe('planning', () => {
       );
       const sts = await asUser(ws.user, getSafeToSpend, at('2026-11-27'));
       expect(sts.cycle).toMatchObject({ endsOn: '2026-11-24', daysLeft: 1 });
-      expect(sts.today).toStrictEqual({ minor: 25_000_000, currency: 'LKR' });
+      expect([sts.state, sts.today]).toStrictEqual(['payday_late', { minor: 25_000_000, currency: 'LKR' }]);
       expect(sts.explanation).toBe(
-        'Payday is late: Rs 250,000.00 is left of the last cycle, so that is today’s limit until money comes in.',
+        'Payday is late: Rs 250,000 is left of the last cycle, so that is today’s limit until money comes in.',
       );
     });
 
@@ -264,7 +276,7 @@ describe('planning', () => {
         },
         at('2026-12-02'),
       );
-      // daily budget trunc(25,000,000 / 23) = 1,086,956: 10,000.00 spent is still under it
+      // daily share 25,000,000 / 23, cut to whole rupees = 1,086,900: 10,000.00 spent is still under it
       expect(sts.overBy).toBeNull();
       const over = await asUser(
         ws.user,
@@ -276,10 +288,10 @@ describe('planning', () => {
       );
       expect([over.today, over.overBy]).toStrictEqual([
         { minor: 0, currency: 'LKR' },
-        { minor: 1_100_000 - 1_086_956, currency: 'LKR' },
+        { minor: 1_100_000 - 1_086_900, currency: 'LKR' },
       ]);
       expect(over.explanation).toBe(
-        'You are Rs 130.44 over today’s Rs 10,869.56; the rest of the cycle shrinks to cover it.',
+        'You are Rs 131.00 over today’s Rs 10,869; the rest of the cycle shrinks to cover it.',
       );
     });
 
@@ -314,7 +326,7 @@ describe('planning', () => {
         remaining: { minor: 20_000_000, currency: 'LKR' },
         daysLeft: 30,
       });
-      expect(sts.today).toStrictEqual({ minor: 666_666, currency: 'LKR' });
+      expect(sts.today).toStrictEqual({ minor: 666_600, currency: 'LKR' });
     });
   });
 

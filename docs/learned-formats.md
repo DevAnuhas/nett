@@ -45,7 +45,7 @@ The same request as §2.1. Code turns the PDF's text layer into one sheet of row
 - **Hidden text** (drawn invisibly, as a scanner's OCR layer is) is never read as a text PDF: a page with hidden text over a picture is a scan, and hidden text on any other page refuses the file (§7.2).
 - **Never read, never sent**: the file's metadata (title, author, producer), annotations, form fields, links, bookmarks and attached files.
 - **Letter-spaced words.** A PDF often prints a heading or a name one letter at a time ("P E R E R A", "N O V"), which reads as one-letter words, and those slip past the name scrub and the month mask. For every container, a run of three or more single letters separated by single spaces is joined, and every name word and every month or day name found anywhere inside the joined letters ("M R P E R E R A" holds "PERERA") is removed or masked letter by letter, its spaces kept (`maskValues`, `withoutName`).
-- **A locked PDF** opens with a password typed for that upload (§7.3, owner question 5), used once in memory and kept nowhere: not sent to OpenAI, not in the database, the audit, a log, an error message or the stored file.
+- **A locked PDF** opens with a password typed for that upload (§7.3, owner question 7), used once in memory and kept nowhere: not sent to OpenAI, not in the database, the audit, a log, an error message or the stored file.
 
 **Does the drafted disclosure cover it, word for word?** `LEARNING_SENT.statements`, sentence by sentence, against what the PDF request would send:
 
@@ -61,9 +61,12 @@ The same request as §2.1. Code turns the PDF's text layer into one sheet of row
 
 So one phrase needs a change: "…and part of one sheet of it (Nett reads a PDF's pages, including any text in the file that isn't visible, as one sheet)." This design only proposes it. The build of this change puts it into `LEARNING_SENT.statements` in the draft, which is not approved, shown or consented to yet, so no new disclosure version is needed; the owner approves one final text (owner question 2).
 
-### 2.3 SMS (`SmsTemplateRequest`, the SMS change)
+### 2.3 SMS (`SmsTemplateRequest`)
 
-One message, after one-time codes and security messages are dropped, masked as in §2.1, with its sender's name. Detail in that change.
+- **One stored message**, from a sender the person bound (§8.2); a plug-in bank's sender they never bound is read by its plug-in and never learned from. Learning is asked for that one message; the next in the same wording is read by code.
+- **Filtered first**: one-time codes never reach storage (the endpoint's `isOtp` in production; inside ingest, a code first, whoever sent it), and for learning the bound sender's stricter filter (`isSecurityText`, core `formats/sms-filter.ts`: codes, PINs, passwords, sign-ins, devices, verification, blocked cards) refuses before any request exists. It reads past a bank's do-not-share warning only on an alert of money that moved with no code standing alone (the loose-code check, §8.2 step 2), so a footed alert is sent with its warning words.
+- **Masked as a statement is** (`maskSmsExample` uses `maskValues`, §2.1), at most 400 characters, single-spaced. **The sender is masked too**: a sender the person bound can be a phone number. `smsTemplateRequest` refuses to build a request with any number left in either field.
+- Nothing else: no account, no history, no profile name (the message's words go as the bank wrote them, so they can include the person's own name; the disclosure says so).
 
 ### 2.4 Photos and scanned PDFs (a later change)
 
@@ -118,15 +121,21 @@ endMarkers       labels that end the table ('Total', 'Closing balance')
 - **A PDF layout carries its reader** (`reader: 'pdf-1'`, in the layout key too). A template's column numbers count the cells code made, so they mean something only for the code that made them. A change to the PDF reader that moves any cell of any fixture bumps its version, and a template of an older reader is never read: the file is unknown again and is offered for learning, never misread. No PDF template exists yet, so this adds a field without a schema change.
 - **One heading, at one position, for learning and reading, every container.** Apply finds a template's heading at its first match within the first `HEADER_SEARCH_ROWS` (60) rows (`locateHeader`, `apply.ts`), but the sample's `guessHeader` (`sample.ts`) keeps the heading with the strictly longest run of rows under it, anywhere in the sheet. On a PDF whose first page holds fewer rows, it can choose page 2's repeat of the heading, and learning would then read from page 2 and lose page 1's payments. So one function gives the window for every reader: the first 60 rows of each sheet for a spreadsheet, and for a PDF the first 60 rows of **each page** (the table knows where its pages start), so a full cover page and page 2's own top block can't push the heading out of reach. The sample anchors on the first row within the window whose labels equal its heading (for a PDF, the table heading the reader chose, §7.1); the learn path reads from `locateHeader`'s position for those labels, never the model's, and refuses the layout when the model's heading is at a different `{ sheet, row }`. `locateHeader` returns the first sheet with a match and the resolver takes the sheet from the sample (`statement-template.ts`), so the two are compared as `{ sheet, row }`. An invariant test compares those positions, not only labels: for any table, the `{ sheet, row }` the sample anchors on is the one `locateHeader` finds.
 
-### 3.3 The SMS template (the SMS change)
+### 3.3 The SMS template (`SmsTemplate`, `packages/core/src/formats/sms.ts`)
 
-Per sender: the example's literal wording with typed slots, compiled by code into one anchored regular expression. Detail in that change.
+Per sender (in `normalizeSender`'s form, §8.2): the example's wording cut into literal pieces and typed slots (`amount`, `currency`, `account`, `merchant`, `date`, `time`, `balance`, `other`), and the kind (`card_purchase`, `atm_withdrawal`, `account_credit`, `transfer_out`, `declined`), compiled by code into one anchored regular expression. The model answers which kind it is and copies each slot's text from the masked example; code finds every slot in order and keeps the wording between them. In that wording a run of `#` reads any word with a number in it, and a run of `@` any month or day name, at any length (`on Sat` learned reads `on Tuesday`). Refused, never saved active:
+
+- **The slots a kind needs**: exactly one amount; an account for everything but a decline; a merchant for a purchase or a decline; a time only with a date; no free-text slot pressed against another.
+- **Wording of its own**: at least 8 letters outside the slots.
+- **The bank's own words agree with the direction.** A single message has no running balance, so its wording proves its sign: money out must say so (`debited`, `used`, `withdrawn`, `paid`, …) and must not say money came in (`credited`, `received`, `deposit`, …); a credit the reverse; a decline must say `declined`, `failed` or `insufficient`.
+- **A date that reads one way near the day it arrived** (within 3 days).
+- **A sure reading of the real message** it was learned from.
 
 ### 3.4 Storage (`nett.learned_formats`, migration `20261210100000_learned_formats.sql`)
 
 | Column                     | Meaning                                                                      |
 | -------------------------- | ---------------------------------------------------------------------------- |
-| `kind`                     | `statement` (the SMS change adds `sms`)                                      |
+| `kind`                     | `statement` or `sms` (migration `20261210110000_learned_sms_formats.sql`)    |
 | `layout_key`               | sha256 of the file type, separator and normalised header                     |
 | `bank_code`                | the institution of the account it was learned for, once that account is gone |
 | `account_id`               | that account: its institution names later files' bank (never their routing)  |
@@ -179,13 +188,19 @@ These rules only turn holds into checked skips. A payment can't pass as one: it 
 
 **Show the mismatch and ask** reuses the held-import flow ("held with the exact row and difference"): `status: 'held'`, `heldReason: { kind: 'format_check_failed', check, message, line }` and, for `balance_chain` and `closing`, the existing `selfCheck` failure with the row, expected, printed and difference. The web shows it like every held import and, while learning is on, offers "Choose the file again to learn its layout" beside "Import another file" (§8.1). Installed iPhone builds decode an unknown held kind and show its `message`.
 
-## 5. Confidence for SMS (the SMS change)
+## 5. Confidence for SMS
 
-A low-confidence reading becomes a question or a hold, never a guess. Detail in that change.
+A low-confidence reading is held, never guessed, and nothing is written for it until the person answers:
+
+- **When reading**: a message a learned wording matches but whose amount, date or account does not read is held (`parse.error` `learned_unsure`, `held.reason` `read`).
+- **When learning**: a wording refused as unsure, as not fitting its slots, or as not reading its own example holds that example (`held.reason` `wording`) and asks about it when its slots read an amount. A clean "not a transaction" (no kind, no slots) leaves the message as stored and not offered again (bank notices and offers are not asked about); an answer that contradicts itself is asked when its slots read an amount. **The amount is what moved:** a wording whose balance is marked before its amount, whose words just before its amount name a balance (`Avl Bal`), or that leaves a money figure over once its account, date, time, amount and balance are read past (counted on the real message, however printed: `LKR 2500.00`, `LKR 2,500`, `LKR2500`) is never saved, and no question is asked with its amount, since every option would carry a guess; a message that also prints a fee is therefore never learned, and so is one with a reference right before the amount's currency (`Ref 000111 LKR 5,000.00`). A refused wording's facts are read by the answer's kind when the bank's words say its direction, else by the kind the words give (it decides card or account), and its question carries a withdrawal only when its words name one.
+- **The question** (`sms_unsure`, core `smsUnsureQuestion`): one single in the review queue, which installed iPhone builds show and answer by option id. Prompt "A bank text said Rs 1,250.00 on <account>. What was it?", detail who sent it and when and why it is asked, `amount` set, `urgent` false, no transaction. Options, ids fixed when asked: "Rs 1,250.00 out of <account>" (`sms_out`) and "… into <account>" (`sms_in`) for every one of the person's live bank accounts and cards, the likely one first (the account the message names, else the sender's) in the likely direction first (the template's kind, or the bank's own words for a refused wording), then "Not a payment" (`sms_dismiss`). None is rulable, so a full swipe never answers it; installed iPhone builds still reveal the leading option on a partial swipe, which a tap answers like its button. The likely account in the likely direction is the best guess; with no likely account, or no direction (a refund's words say both ways), there is none (`bestOptionId` is an id no option has: installed builds cannot decode null). No "Something else". **Not asked:** a message with no readable amount, or whose amount would be a guess (above), stays unread: listed under Capture → Bank SMS, counted by Capture health, offered to learn again, with what was unsure added to its record.
+- **The answer** posts the message once through the normal SMS path (the bank feed's join and hold included) on the chosen account, for the amount and day it was asked with (`formats.answerUnsureSms`); "Not a payment" posts nothing. A second answer is the usual already-answered refusal, and the message's own lock makes a stale answer change nothing. Teaching the wording its direction from the answer is not built.
+- A card or account the message names that matches none of the person's accounts, from a plug-in bank, is the existing `route_account` question, as today.
 
 ## 6. Limits
 
-No new path around any of them. Learning a statement layout is `ai_calls.kind = 'statement_format'`, so its spend is attributable in the project-wide reservations.
+No new path around any of them. Learning a statement layout is `ai_calls.kind = 'statement_format'` and an SMS wording `sms_format`, so their spend is attributable in the project-wide reservations; one rate counts both.
 
 1. **The switch** (§2.5): off means nothing is read, offered, built or sent.
 2. **Consent and the gate**: `requireAiGate` (the person's AI switch, `consentCounts` against the current disclosure, not the demo, a model configured, Nett's global switch, the cap).
@@ -264,7 +279,7 @@ The page loop measures every page from its text and its operator list: how much 
 
 The file is a **text PDF** when it has at least one text page and every other page is a text page, except that blank pages may come before the table heading's page or after the last text page, and the last non-blank page may look like a scan page if it shows some text and hides none (a short last page printed over a full-page background picture). A blank page anywhere else refuses the file, so a page whose only picture PDF.js dropped can't hide rows in the middle. It is a **scan** when every page is a scan page; in this change a scan is refused: "Nett can't read scanned PDFs yet. Import the PDF your bank sent, or a CSV or XLSX export." (photos and scans are a separate design, §2.4). Any other mix is refused: "Some pages of this PDF are pictures and some are text, so Nett can't read it." Reading stops at the first page that settles the answer as a scan or a refusal. The thresholds are constants with tests on each side of them.
 
-### 7.3 Locked PDFs (owner question 5)
+### 7.3 Locked PDFs (owner question 7)
 
 Sri Lankan banks often lock e-statements with a password such as the national ID number or a date of birth. Three ways:
 
@@ -297,9 +312,15 @@ Draft words: "This PDF is locked with a password. Enter it to import the stateme
 4. Learn → resolve → decide the orientation → apply to the whole real file → validate. Pass: the template is saved `active` and the file is imported in the same transaction. Fail: the refusal is kept (no layout), and the import is held `format_check_failed` with the exact row and difference. **Dates that read two ways** come back to the person as "day first or month first?", and **a card whose balances can't say** as "Is Rs 2,750.00 what you owe on this card?"; each answer applies the layout kept for it, with no second call, and code still checks every row.
 5. **An answered hold disappears.** Asking which account, which date order, or whether a card's balance is owed holds the first attempt; the answer reconciles the same file. Every read for people (the web's lists, `getImportStatus`, the app API) hides a held import that a later reconcile of the same file took over, and reading it by id answers with that reconciled import. This holds for every import, plug-in banks' holds included and with learning off, and Start over counts such a file once.
 
-### 8.2 An SMS (the SMS change)
+### 8.2 An SMS
 
-Detail in that change.
+1. **One form for every sender** (`normalizeSender`, `packages/core/src/sender.ts`, pinned by `sender-vectors.ts` and the shared `packages/core/fixtures/sender-vectors.json`): trimmed, upper-cased, spaces, dashes, dots and brackets dropped, and a Sri Lankan number written `+94` and its nine digits. Plug-in matching, binding, ingest and the app API compare and store only this form.
+2. **Which bank** (ARCHITECTURE §5.1 step 3), with one more door: a sender the person **bound** to one of their bank accounts or cards (`nett.sms_senders`; web: Capture → Bank SMS; app API: `GET`/`POST /v1/sms-senders`, `DELETE /v1/sms-senders/{sender}`). A bank Nett has no plug-in for has no known sender, so the person's word is the only safe one; a number is accepted only that way (D-132 on D-048). A plug-in bank's sender cannot be bound, and binding is refused in the shared demo. Every other unknown sender is still dropped unstored, and a one-time code is dropped before anything, whoever sent it, before any lookup. From a bound sender, a security message, and an alert with a do-not-share warning that also prints a code standing alone or words that ask for a number (`use`, `to approve`, `to confirm`, a leftover `do not share`), is dropped unstored as `security` and counted per phone on Capture health (`securityDroppedCount`; the endpoint's own `isOtp` drops are `otp`, uncounted); `Approval code 123456`, `PIN verified` and `Verified by Visa` are not security words in an alert whose past-tense money word sits in the same clause as its amount, with no words asking for a code. **The loose-code check** reads as codes 4 to 8 digits in any script, in one word or in groups a space apart, and, counted, a reference glued to its letters (`FT1234ABC`) and a phone number of 4 to 8 digits. Never a code: a date by its day and month (`14-Nov-2026`, `2026-11-14`, `14 11 26`; never `12-34-56`), a card or account glued to its mask or label, and the one number right after an account, card or reference label (A/C, AC, ACC, ACCT, account, card, ending, ref, reference, no, number, txn, trx, tran, trace, RRN, ID) or a mask (`A/C 0001`, `card ending 4321`, `Ref 000111`); a second number after it is judged on its own (D-132, an engineering call the owner may override).
+3. **Read**: the plug-in first, then the person's learned wordings for that sender, deterministically. A sure reading goes on exactly as a plug-in's does: to the account its digits name, else the bound account; then the bank feed's join and hold (D-128), planning and writing. An unsure one is held (§5).
+4. **Not read**: stored as today (`ignored`, its shape counted by Capture health).
+5. **Learning** (`formats.learnSmsFormat`, off until the disclosure is approved): from one such stored message of a sender the person bound, outside any transaction around the call. The filter and the mask first, then the gate, the shared learning rate (`ai_calls.kind = 'sms_format'`), the reserved spend, the call, settlement, the checks of §3.3, and one transaction that saves the wording and processes the message by it, or holds it (§5).
+6. **The phone, not built yet**: the Shortcut and the native app's Save to Nett both stop any text that does not match a plug-in bank's alert pattern ("Not a bank alert"), so no text from a bank without a plug-in reaches Nett today. Binding, reading, learning and questions work for any bank on the server; texts arrive only once an iPhone release sends a bound sender's texts past the phone's alert-pattern gate (never past its code check), using `GET /v1/sms-senders`. "SMS from any bank" needs that release (the iPhone owner's).
+7. **The catalog** may list a bank's own SMS sender ids (`smsSenders`, optional, none ships yet): only ids the bank confirms, owner-verified.
 
 ### 8.3 A PDF statement (built, behind the off switch)
 
@@ -339,8 +360,10 @@ The owner's rule is that the web and the iPhone app have the same features, so t
 1. **Template sharing.** Per person (built), or shared across people for the same bank layout? Recommendation: per person now; share only templates promoted into code by review.
 2. **The disclosure draft.** `AI_DISCLOSURE_FORMATS_DRAFT` (its learning sentences are `LEARNING_SENT`): approve, or change it? It sends less than the earlier draft proposed: PDF text and SMS amounts are masked too, and month and day names with them. For PDFs one phrase doesn't hold literally (§2.2): "part of one sheet of it" can't describe a PDF. Recommendation: one final text with "…part of one sheet of it (Nett reads a PDF's pages, including any text in the file that isn't visible, as one sheet)", which the PDF change's build puts into the draft.
 3. **Photos and scanned PDFs.** Every such upload would send the real page, every time. Build it with a one-line "this page goes to OpenAI" confirmation per upload and its own disclosure version, or not at all? Recommendation: build it with the per-upload confirmation.
-4. **The rate.** 10 learning calls per person per day.
-5. **Locked PDFs** (§7.3). Ask for the password on each upload and keep it nowhere, refuse locked files with words, or keep the password per account? Recommendation: ask each time and keep it nowhere; remembering it on the iPhone alone is a later option.
+4. **The rate.** 10 learning calls per person per day, statements and SMS together.
+5. **Forwarding bound senders' texts** (required for SMS from any bank, §8.2 step 6). The native app's Save to Nett first, then a new signed Shortcut? Recommendation: Save to Nett in the next iPhone release, the Shortcut with the next signed one.
+6. **Verified sender ids per bank.** Fill the catalog's `smsSenders` as banks confirm them, owner-verified, so no one has to type theirs? Recommendation: yes, never from guesses.
+7. **Locked PDFs** (§7.3). Ask for the password on each upload and keep it nowhere, refuse locked files with words, or keep the password per account? Recommendation: ask each time and keep it nowhere; remembering it on the iPhone alone is a later option.
 
 ## 10. Tests for PDFs
 

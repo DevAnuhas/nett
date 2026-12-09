@@ -27,6 +27,20 @@ const STARTING_BALANCE_KINDS: ReadonlySet<AccountKind> = new Set(ASSET_KINDS);
 const MUST_BE_SETTLED: ReadonlySet<AccountKind> = new Set([...ASSET_KINDS, 'person']);
 const KNOWN_KINDS: ReadonlySet<string> = new Set(ACCOUNT_KINDS);
 
+/**
+ * A new place's spending-money switch (D-129): on for bank accounts, cash and wallets unless asked
+ * otherwise. Only a setting that differs from that default is the person's own choice; then making
+ * the account the savings destination leaves it alone (plan-write.ts setSavings).
+ */
+export function spendableOnCreate(
+  kind: AccountKind,
+  requested?: boolean,
+): { isSpendable: boolean; chosen: boolean } {
+  const byDefault = SPENDABLE_KINDS.has(kind);
+  const isSpendable = requested ?? byDefault;
+  return { isSpendable, chosen: isSpendable !== byDefault };
+}
+
 function assertKinds(kinds: readonly AccountKind[]): void {
   for (const kind of kinds) {
     if (!KNOWN_KINDS.has(kind)) throw new NettError('invalid_input', `Unknown place kind: ${kind}`);
@@ -109,13 +123,14 @@ export async function createAccount(ctx: Ctx, input: CreateAccountInput): Promis
   const valid = parseInput(createAccountSchema, input, 'place');
   checkCreateRules(valid);
   await assertNameFree(ctx, valid.kind, valid.name, null);
-  const isSpendable = valid.isSpendable ?? SPENDABLE_KINDS.has(valid.kind);
+  const spendable = spendableOnCreate(valid.kind, valid.isSpendable);
   const { id } = one(
     await ctx.tx<{ id: string }[]>`
-      insert into nett.accounts (kind, name, currency, bank_code, number_masked, is_spendable, icon, sort_order)
+      insert into nett.accounts (kind, name, currency, bank_code, number_masked, is_spendable, spendable_chosen,
+                                 icon, sort_order)
       values (${valid.kind}, ${valid.name}, ${valid.currency ?? null}, ${valid.bankCode ?? null},
-              ${valid.numberMasked === undefined ? null : maskNumber(valid.numberMasked)}, ${isSpendable},
-              ${valid.icon ?? null},
+              ${valid.numberMasked === undefined ? null : maskNumber(valid.numberMasked)}, ${spendable.isSpendable},
+              ${spendable.chosen}, ${valid.icon ?? null},
               (select coalesce(max(sort_order), 0) + 1 from nett.accounts where kind = ${valid.kind}
                  and system_role is null))
       returning id`,
@@ -149,6 +164,8 @@ export async function updateAccount(
       name = coalesce(${valid.name ?? null}, name),
       icon = coalesce(${valid.icon ?? null}, icon),
       is_spendable = coalesce(${valid.isSpendable ?? null}::boolean, is_spendable),
+      -- Setting the switch is the person's choice: the savings destination no longer overrides it.
+      spendable_chosen = spendable_chosen or ${valid.isSpendable !== undefined}::boolean,
       number_masked = coalesce(${valid.numberMasked === undefined ? null : maskNumber(valid.numberMasked)}, number_masked),
       bank_code = coalesce(${valid.bankCode ?? null}, bank_code)
     where id = ${place.id}`;

@@ -75,7 +75,7 @@ export function paydayNotification(
 /**
  * Where today sits relative to a cycle: before it ('future'), inside it ('current'), after its end
  * while the next payday is merely late ('overdue', up to `graceDays`), or long past ('stale', Safe
- * to spend falls back to the provisional number).
+ * to spend shows no number and says there is no recent payday, D-129).
  */
 export function cycleStatus(
   cycle: { startsOn: string; endsOn: string },

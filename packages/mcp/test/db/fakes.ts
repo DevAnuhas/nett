@@ -345,10 +345,24 @@ export function sampleUseCases(): UseCases {
       getSafeToSpend: async () => ({
         today: LKR(250_000),
         overBy: null,
-        cycle: null,
-        provisional: true,
+        cycle: {
+          id: 'c1000000-0000-4000-8000-000000000001',
+          startsOn: '2026-11-25',
+          endsOn: '2026-12-24',
+          daysLeft: 23,
+          income: LKR(25_000_000),
+          savings: null,
+          reserved: LKR(0),
+          spentPersonal: LKR(0),
+          spentToday: LKR(0),
+          remaining: LKR(5_750_000),
+        },
+        provisional: false,
         spendableBalance: LKR(7_500_000),
-        explanation: 'No payday yet: Rs 7,500,000.00 spread over 30 days.',
+        explanation:
+          'Rs 2,500 a day until 24 Dec: Rs 57,500.00 left after savings and set-asides, over 23 days.',
+        state: 'normal',
+        upcomingBills: LKR(0),
       }),
       setPlan: async () => ({
         savings: { mode: 'none', value: 0, fromAccountId: null, toAccountId: null },

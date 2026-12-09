@@ -272,6 +272,21 @@ actor ScriptedAPI: NettAPI {
     try await base.revokeDevice(id: id)
   }
 
+  func smsSenders() async throws -> [SmsSender] {
+    try check("smsSenders")
+    return try await base.smsSenders()
+  }
+
+  func bindSmsSender(_ input: SmsSenderInput) async throws -> SmsSender {
+    try check("bindSmsSender")
+    return try await base.bindSmsSender(input)
+  }
+
+  func unbindSmsSender(_ sender: String) async throws {
+    try check("unbindSmsSender")
+    try await base.unbindSmsSender(sender)
+  }
+
   func registerPushToken(_ input: PushTokenInput) async throws {
     try check("registerPushToken")
     try await base.registerPushToken(input)

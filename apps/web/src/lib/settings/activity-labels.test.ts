@@ -119,8 +119,8 @@ describe('activity log labels', () => {
         'app.delete_memory_fact',
       ].filter((a) => !app.has(a)),
     ).toStrictEqual([]);
-    // The route table has 32 writes through the standard audit wrapper.
-    expect(appWrites()).toHaveLength(32);
+    // The route table has 34 writes through the standard audit wrapper.
+    expect(appWrites()).toHaveLength(34);
   });
 
   it('says the app’s actions in the web’s words, and Start over’s files staying, on both sides', () => {
@@ -150,6 +150,13 @@ describe('activity log labels', () => {
   it('has a human label for every audit action the code emits', () => {
     const missing = [...emittedActions()].filter((action) => !(action in ACTIVITY_LABELS)).toSorted();
     expect(missing).toStrictEqual([]);
+  });
+
+  it('says when Nett itself stopped counting a savings account toward Safe to spend (D-129)', () => {
+    // Written by the migration's switch-off, which no TypeScript emits, so it is listed here.
+    expect(activityLabel('system.spending_money_off')).toBe(
+      'Nett stopped counting an account toward Safe to spend, as savings move into it',
+    );
   });
 
   it('says what happened in plain words', () => {

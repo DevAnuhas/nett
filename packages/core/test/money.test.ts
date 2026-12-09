@@ -13,6 +13,7 @@ import {
   parseAmount,
   readDecimal,
   roundToWholeMajor,
+  truncateToWholeMajor,
 } from '../src/money.ts';
 
 // A comma is read only as a thousands separator. Anything else with a comma is refused, never
@@ -290,5 +291,52 @@ describe('groupThousands', () => {
 
   it.each(['', '-1', '1.5', '1,000', ' 12', 'x'])('refuses %j: digits only', (text) => {
     expect(() => groupThousands(text)).toThrow(RangeError);
+  });
+});
+
+const lkrWhole = (minor: number) => ({ minor, currency: 'LKR' });
+
+describe('truncateToWholeMajor (Safe to spend figures: whole units, down toward zero)', () => {
+  it('drops the cents, never rounding up', () => {
+    expect(truncateToWholeMajor(lkrWhole(608_695))).toStrictEqual(lkrWhole(608_600));
+    expect(truncateToWholeMajor(lkrWhole(608_699))).toStrictEqual(lkrWhole(608_600));
+    expect(truncateToWholeMajor(lkrWhole(99))).toStrictEqual(lkrWhole(0));
+  });
+
+  it('keeps an exact whole amount and zero as they are', () => {
+    expect(truncateToWholeMajor(lkrWhole(608_600))).toStrictEqual(lkrWhole(608_600));
+    expect(truncateToWholeMajor(lkrWhole(0))).toStrictEqual(lkrWhole(0));
+  });
+
+  it('moves a negative amount toward zero, never to minus zero', () => {
+    expect(truncateToWholeMajor(lkrWhole(-4347))).toStrictEqual(lkrWhole(-4300));
+    expect(truncateToWholeMajor(lkrWhole(-99))).toStrictEqual(lkrWhole(0));
+    expect(Object.is(truncateToWholeMajor(lkrWhole(-99)).minor, -0)).toBe(false);
+  });
+
+  it('follows the currency’s exponent', () => {
+    expect(truncateToWholeMajor({ minor: 1234, currency: 'JPY' })).toStrictEqual({
+      minor: 1234,
+      currency: 'JPY',
+    });
+    expect(truncateToWholeMajor({ minor: 12_345, currency: 'KWD' })).toStrictEqual({
+      minor: 12_000,
+      currency: 'KWD',
+    });
+    expect(truncateToWholeMajor({ minor: -12_345, currency: 'KWD' })).toStrictEqual({
+      minor: -12_000,
+      currency: 'KWD',
+    });
+  });
+
+  it('is never further from the amount than one unit, and never above it in size', () => {
+    assert(
+      property(integer({ min: -1_000_000_000, max: 1_000_000_000 }), (minor) => {
+        const whole = truncateToWholeMajor(lkrWhole(minor)).minor;
+        expect(Math.abs(whole)).toBeLessThanOrEqual(Math.abs(minor));
+        expect(Math.abs(minor - whole)).toBeLessThan(100);
+        expect(Math.abs(whole % 100)).toBe(0);
+      }),
+    );
   });
 });

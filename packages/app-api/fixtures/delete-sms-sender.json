@@ -1,0 +1,12 @@
+{
+  "request": {
+    "method": "DELETE",
+    "path": "/v1/sms-senders/%2B94771234567",
+    "query": {},
+    "body": null
+  },
+  "response": {
+    "status": 204,
+    "body": null
+  }
+}

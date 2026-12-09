@@ -4,8 +4,13 @@
  * yet" ones from pickers as the web does. Synthetic places only.
  */
 import { describe, expect, it } from 'vitest';
-import type { AccountSummary, ProfileView, QuestionGroup, ReviewQueue } from '@nett/server';
-import { namedPlaces, profileWithoutAi, queueWithoutAi } from '../../src/views.ts';
+import type { AccountSummary, ProfileView, QuestionGroup, ReviewQueue, SafeToSpend } from '@nett/server';
+import {
+  namedPlaces,
+  profileWithoutAi,
+  queueWithoutAi,
+  safeToSpendForInstalledApp,
+} from '../../src/views.ts';
 
 function place(
   partial: Pick<AccountSummary, 'id' | 'kind' | 'name'> & Partial<AccountSummary>,
@@ -159,5 +164,61 @@ describe('queueWithoutAi', () => {
     };
     expect(queueWithoutAi(queue)).toStrictEqual({ ...queue, groups: [group] });
     expect(queue.groups[0]?.ai?.proposal?.fact).toBe('Split Sample Hosting with Sample Ama.');
+  });
+});
+
+const LKR = (minor: number) => ({ minor, currency: 'LKR' });
+
+function payday(): SafeToSpend {
+  return {
+    today: LKR(456_500),
+    overBy: null,
+    cycle: {
+      id: 'c1',
+      startsOn: '2026-11-25',
+      endsOn: '2026-12-24',
+      daysLeft: 23,
+      income: LKR(25_000_000),
+      savings: { proposed: LKR(5_000_000), status: 'proposed' },
+      reserved: LKR(4_000_000),
+      spentPersonal: LKR(2_100_000),
+      spentToday: LKR(100_000),
+      remaining: LKR(12_700_000),
+    },
+    provisional: false,
+    spendableBalance: LKR(49_900_000),
+    explanation: 'Sample explanation.',
+    state: 'normal',
+    upcomingBills: LKR(1_200_000),
+  };
+}
+
+function noPayday(spendableMinor: number): SafeToSpend {
+  return {
+    today: LKR(0),
+    overBy: null,
+    cycle: null,
+    provisional: true,
+    spendableBalance: LKR(spendableMinor),
+    explanation: 'No payday seen yet.',
+    state: 'no_payday',
+    upcomingBills: LKR(0),
+  };
+}
+
+describe('safeToSpendForInstalledApp', () => {
+  it('sends the wire installed builds decode: the fields added by D-129 are left out', () => {
+    const { state: _state, upcomingBills: _bills, ...legacy } = payday();
+    expect(safeToSpendForInstalledApp(payday())).toStrictEqual(legacy);
+  });
+
+  it('keeps the installed build’s 30-day share before a payday, never a bare Rs 0', () => {
+    // Installed builds show `today` under "Rs 30,000 to spend · no payday yet" and explain it as
+    // "Shared over 30 days until Nett sees a payday." Whole rupees, cut down, like every figure.
+    expect(safeToSpendForInstalledApp(noPayday(3_000_099)).today).toStrictEqual(LKR(100_000));
+  });
+
+  it('shows zero, not a negative share, when cards owe more than the spending accounts hold', () => {
+    expect(safeToSpendForInstalledApp(noPayday(-3_000_000)).today).toStrictEqual(LKR(0));
   });
 });

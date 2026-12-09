@@ -272,6 +272,18 @@ export const agentTokenBody = z.strictObject({
   expiresInDays: z.number().int().min(1).max(365).nullable().optional(),
 });
 
+/**
+ * A bank's SMS sender as the person typed it ("077 123 4567", "SampleBnk"). Only bounded here:
+ * formats.bindSmsSender and unbindSmsSender normalise it and refuse what is no sender, in words.
+ */
+const smsSender = z.string().max(QUERY_LIMITS.smsSenderMaxChars);
+
+/** POST /v1/sms-senders: the sender, and the bank account or card its texts are for (D-132). */
+export const smsSenderBody = z.strictObject({ sender: smsSender, accountId: uuid });
+
+/** DELETE /v1/sms-senders/:sender: the path's sender, percent-decoded by the router. */
+export const smsSenderPath = z.strictObject({ sender: smsSender });
+
 /** POST /v1/devices: the phone's marketing name, e.g. "iPhone 14 Pro". */
 export const deviceBody = z.strictObject({ name: z.string().trim().min(1).max(60) });
 

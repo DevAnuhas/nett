@@ -100,7 +100,10 @@ export async function applyAction(
     case 'accept_statement_amount':
     case 'confirm_savings':
     case 'skip_savings':
-    case 'cash_count': {
+    case 'cash_count':
+    case 'sms_out':
+    case 'sms_in':
+    case 'sms_dismiss': {
       return applySetupAction(ctx, places, q, { ...answer, action });
     }
     case 'something_else': {

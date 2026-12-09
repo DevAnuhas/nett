@@ -14,6 +14,7 @@ import {
   accounts,
   capture,
   entries,
+  formats,
   imports,
   merchantLogos,
   planning,
@@ -58,6 +59,8 @@ import {
   refilePreviewQuery,
   setPlanBody,
   settleBody,
+  smsSenderBody,
+  smsSenderPath,
   spendingQuery,
   transactionsQuery,
   updateAccountBody,
@@ -82,8 +85,8 @@ import { AI_ROUTES } from './ai.ts';
 import { DEMO_ROUTES } from './demo.ts';
 import { STATEMENT_FILE_ROUTES } from './statement-files.ts';
 
-/** The `:id` (or `:token`) path parameter; the router guarantees it exists. */
-function param(call: Call, name: 'id' | 'token'): string {
+/** The `:id` (or `:token`, `:sender`) path parameter; the router guarantees it exists. */
+function param(call: Call, name: 'id' | 'token' | 'sender'): string {
   const value = call.params[name];
   if (value === undefined) throw new AppApiError('not_found', 'Not found.');
   return value;
@@ -564,12 +567,45 @@ const ACCESS_WRITES: Route[] = [
   }),
 ];
 
+/**
+ * A bank's SMS sender the person binds to one of their bank accounts or cards (D-132,
+ * formats/senders.ts): only a bound sender's texts are stored and read. Every sender answered is in
+ * its one form ("0771234567" is "+94771234567"). An audit row never holds one: it can be a number.
+ */
+const SMS_SENDER_ROUTES: Route[] = [
+  read({
+    pattern: '/v1/sms-senders',
+    parse: noInput,
+    run: async (ctx) => ({ senders: await formats.listSmsSenders(ctx) }),
+  }),
+  write({
+    method: 'POST',
+    pattern: '/v1/sms-senders',
+    name: 'bind_sms_sender',
+    parse: (call) => parseWith(smsSenderBody, bodyObject(call)),
+    run: async (ctx, input) => formats.bindSmsSender(ctx, input),
+    target: (out) => target('account', out.accountId),
+  }),
+  write({
+    method: 'DELETE',
+    // Percent-encoded ("+" as %2B; a raw "+" is kept): the router decodes the segment.
+    pattern: '/v1/sms-senders/:sender',
+    body: 'none',
+    name: 'unbind_sms_sender',
+    noContent: true,
+    parse: (call) => parseWith(smsSenderPath, { sender: param(call, 'sender') }).sender,
+    // Idempotent, as unbindSmsSender is: an unknown sender, or another person's, is a 204 too.
+    run: async (ctx, sender) => formats.unbindSmsSender(ctx, sender),
+  }),
+];
+
 /** Every route, reads first; Start over's read and write live with it (workspace.ts). */
 export const ROUTES: readonly Route[] = [
   ...READS,
   ...QUESTION_WRITES,
   ...LEDGER_WRITES,
   ...ACCESS_WRITES,
+  ...SMS_SENDER_ROUTES,
   ...WORKSPACE_ROUTES,
   ...ACCOUNT_ROUTES,
   ...DEMO_ROUTES,

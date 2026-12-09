@@ -28,6 +28,7 @@
         "sms_events": 2,
         "cash_counts": 2,
         "checkpoints": 2,
+        "sms_senders": 0,
         "ai_decisions": 0,
         "ai_proposals": 0,
         "fee_patterns": 0,

@@ -4,14 +4,17 @@
  * before the new start are dropped), and the report holds counts only. Each test owns its user.
  */
 import { afterAll, describe, expect, it } from 'vitest';
-import { runWorkspaceReset } from '../../../../../scripts/lib/reset/run.ts';
+import { needsAttention, runWorkspaceReset } from '../../../../../scripts/lib/reset/run.ts';
 import type { ResetOptions } from '../../../../../scripts/lib/reset/run.ts';
 import { createDevice } from '../../../src/access.ts';
+import { archiveAccount, createAccount } from '../../../src/accounts.ts';
+import { bindSmsSender } from '../../../src/formats/senders.ts';
 import { ingestSms } from '../../../src/ingest.ts';
 import { workspaceCounts } from '../../../src/workspace.ts';
 import { asUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { replay, scenarioLedger } from '../engine/scenario-kit.ts';
+import { registeredParsers, swapParsersForTests, testBank } from '../formats/sms-kit.ts';
 
 /** SMS from mid-November on are kept; Nett starts counting on 20 Nov. */
 const OPTIONS = {
@@ -102,6 +105,15 @@ async function replayAudit(user: TestUser, phoneId: string) {
     details: [...new Set(rows.map((r) => Object.keys(r.detail).toSorted().join(',')))],
     outcomes: [...new Set(rows.map((r) => r.outcome))],
   };
+}
+
+/** The scenario's ComBank account: the one a bound number's texts go to. */
+async function comBankAccount(user: TestUser): Promise<{ id: string; name: string }> {
+  const [row] = await testSql()<{ id: string; name: string }[]>`
+    select id, name from nett.accounts
+    where owner_id = ${user.userId} and bank_code = 'combank' and archived_at is null`;
+  if (row === undefined) throw new Error('no ComBank account in the scenario');
+  return row;
 }
 
 async function run(user: TestUser, options: Omit<ResetOptions, 'owner'>) {
@@ -199,6 +211,74 @@ describe('reset-workspace script', () => {
       notReplayed: report.notReplayed,
       back: back.map((r) => r.delivery_id),
     }).toStrictEqual({ mode: 'applied', notReplayed: 0, back: ids });
+  });
+
+  it('restores the senders the owner added, on the restored accounts, so their kept texts come back (D-132)', async () => {
+    const user = await owner('script-bound');
+    const combank = await comBankAccount(user);
+    await asUser(user, async (ctx) => bindSmsSender(ctx, { sender: '0771234567', accountId: combank.id }));
+    const sent = await asUser(user, async (ctx) =>
+      ingestSms(ctx, {
+        text: 'Dear Cardholder, Purchase at SAMPLE BOUND KIOSK COLOMBO 05 LK for LKR 450.00 on 25/11/26 10:15 AM has been authorised on your debit card ending #1234.',
+        sender: '+94 77 123 4567',
+        receivedAt: '2026-11-25T10:16:00+05:30',
+        via: 'test',
+      }),
+    );
+    expect(sent.status).toBe('accepted');
+    const report = await run(user, { ...OPTIONS, apply: true });
+    const bound = await testSql()<{ sender: string; name: string }[]>`
+      select s.sender, a.name from nett.sms_senders s join nett.accounts a on a.id = s.account_id
+      where s.owner_id = ${user.userId}`;
+    expect({
+      mode: report.mode,
+      notReplayed: report.notReplayed,
+      restoredBindings: report.restoredBindings,
+      bound: [...bound],
+      leaks: leaks(report),
+    }).toStrictEqual({
+      mode: 'applied',
+      notReplayed: 0,
+      restoredBindings: 1,
+      bound: [{ sender: '+94771234567', name: combank.name }],
+      leaks: [],
+    });
+  });
+
+  it('skips and counts a sender a plug-in now claims and one bound to an archived account: the reset completes', async () => {
+    const user = await owner('script-skipped');
+    const combank = await comBankAccount(user);
+    await asUser(user, async (ctx) => bindSmsSender(ctx, { sender: 'TESTBANK', accountId: combank.id }));
+    await asUser(user, async (ctx) => {
+      const savings = await createAccount(ctx, {
+        kind: 'bank',
+        name: 'Sample savings',
+        currency: 'LKR',
+        isSpendable: true,
+      });
+      await bindSmsSender(ctx, { sender: 'SAMPLEBNK', accountId: savings.id });
+      await archiveAccount(ctx, savings.id);
+    });
+    const restore = swapParsersForTests([...registeredParsers(), testBank]);
+    try {
+      const report = await run(user, { ...OPTIONS, apply: true });
+      expect({
+        mode: report.mode,
+        smsSenders: report.smsSenders,
+        restoredBindings: report.restoredBindings,
+        skippedBindings: report.skippedBindings,
+        flagged: needsAttention(report),
+      }).toStrictEqual({
+        mode: 'applied',
+        smsSenders: 2,
+        restoredBindings: 0,
+        skippedBindings: { pluginSender: 1, accountNotRestored: 1 },
+        // The run exits non-zero, so the operator sees the skipped senders, not only the JSON.
+        flagged: true,
+      });
+    } finally {
+      restore();
+    }
   });
 
   it('audits each replayed SMS as the live ingest does: who sent it, the new original, the outcome, no text', async () => {
