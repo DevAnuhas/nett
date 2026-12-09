@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useState, useTransition } from 'react';
-import { toast } from 'sonner';
 import { recordGrantAction } from '@/lib/actions/settings';
+import { problemToast, showToast } from '@/lib/feedback/toasts';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { safeRedirect } from './consent';
 import type { ConsentRequest } from './consent';
@@ -9,12 +9,12 @@ import type { ConsentRequest } from './consent';
 export type Scope = 'read' | 'read_write';
 export type ConsentOutcome = 'approved' | 'denied' | null;
 
-const NOT_FINISHED = { description: 'Go back to the app and connect again.' } as const;
+const NOT_FINISHED = 'Go back to the app and connect again.';
 
 /** Leave for the app's redirect, if it is a web address. */
 function leaveFor(url: string): void {
   const safe = safeRedirect(url);
-  if (safe === null) toast('The app gave an address Nett will not open', NOT_FINISHED);
+  if (safe === null) showToast('The app gave an address Nett will not open', NOT_FINISHED);
   else globalThis.location.assign(safe);
 }
 
@@ -36,7 +36,7 @@ export function useConsent(request: ConsentRequest, fixture: boolean) {
         scope,
       });
       if (!grant.ok) {
-        toast(grant.error.title, { description: grant.error.message });
+        problemToast(grant.error);
         return;
       }
       if (fixture) {
@@ -50,7 +50,7 @@ export function useConsent(request: ConsentRequest, fixture: boolean) {
         },
       );
       if (error === null) leaveFor(data.redirect_url);
-      else toast('Could not finish connecting', NOT_FINISHED);
+      else showToast('Could not finish connecting', NOT_FINISHED);
     });
   }, [fixture, request, scope]);
 
@@ -67,7 +67,7 @@ export function useConsent(request: ConsentRequest, fixture: boolean) {
         },
       );
       if (error === null) leaveFor(data.redirect_url);
-      else toast('Could not send your answer', NOT_FINISHED);
+      else showToast('Could not send your answer', NOT_FINISHED);
     });
   }, [fixture, request]);
 

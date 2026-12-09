@@ -52,7 +52,7 @@ export function AgentsSection({ tokens, grants, now, today, timeZone, demo }: Ag
       <DemoNote note={actions.note} />
       {activeGrants.length === 0 ? null : (
         <>
-          <h3 className="mt-2 text-sm font-semibold text-muted-foreground">Connected apps</h3>
+          <h3 className="mt-2 text-base font-semibold text-foreground">Connected apps</h3>
           <ul aria-label="Connected apps" className="flex flex-col divide-y rounded-lg border bg-card">
             {activeGrants.map((g) => (
               <li key={g.id} className="flex items-center justify-between gap-3 p-4">

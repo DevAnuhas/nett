@@ -6,6 +6,7 @@ import {
   QUEUE_LIMIT,
   QUEUE_MAX,
 } from '@/lib/data/questions';
+import { getViewer } from '@/lib/data/viewer';
 import { needsWiderQueue } from '@/lib/questions/focus';
 import { QuestionStack } from './question-stack';
 
@@ -14,10 +15,11 @@ import { QuestionStack } from './question-stack';
  * group, which the grouped view does not list on its own.
  */
 export async function FocusedQueue({ focusId }: { focusId: string }) {
-  const [first, picker, canExplain] = await Promise.all([
+  const [first, picker, canExplain, viewer] = await Promise.all([
     loadReviewQueue(),
     loadPickerData(),
     loadCanExplain(),
+    getViewer(),
   ]);
   const widen =
     first.ok &&
@@ -36,6 +38,7 @@ export async function FocusedQueue({ focusId }: { focusId: string }) {
       canExplain={canExplain}
       variant="page"
       focusId={focusId}
+      today={viewer.today}
     />
   );
 }

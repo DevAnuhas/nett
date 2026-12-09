@@ -1,9 +1,9 @@
 'use client';
 import { useCallback, useTransition } from 'react';
-import { toast } from 'sonner';
 import type { SetPlanInput } from '@nett/server/contracts.ts';
 import { usePlanSheetClose } from '@/components/plan/plan-sheet-context';
 import { setPlanAction } from '@/lib/actions/plan';
+import { problemToast, showToast } from '@/lib/feedback/toasts';
 
 /**
  * Saves one plan section, confirms in a toast, and closes the sheet it lives in. `done` closes the
@@ -17,10 +17,10 @@ export function useSetPlan() {
       startTransition(async () => {
         const result = await setPlanAction(input);
         if (!result.ok) {
-          toast(result.error.title, { description: result.error.message });
+          problemToast(result.error);
           return;
         }
-        toast(message);
+        showToast(message);
         onDone();
       });
     },

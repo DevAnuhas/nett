@@ -957,15 +957,15 @@ Undo is D-070's ("Settlement undone"). A person owed in two currencies still sho
 
 ## D-110 Change category: never on a cash-count gap, and Undo never removes a rule it didn't create
 
-**Owner answers, 4 Dec 2026** (owner questions 71 and 72). These apply to "Change category" on the iPhone app (app API `refile`, PR #28) and on the web when it gets the same action (parity).
+**Owner answers, 4 Dec 2026**, to two questions: what Change category does to a cash-count gap, and what Undo does when the rule already existed. These apply to "Change category" on the iPhone app (app API `refile`, PR #28) and on the web when it gets the same action (parity).
 
-**Cash-count gaps are refused** (Q72):
+**Cash-count gaps are refused:**
 
 - A cash count's gap, the difference filed under "Cash, untracked", can't be changed through Change category.
 - Change category is refused (409) and isn't offered there, so no `CASH UNTRACKED` merchant rule is ever saved.
 - This is the first-build behaviour. The cash-count adjustment itself stays exactly as it is: counting cash still records its gap.
 
-**Undo when the rule already existed** (Q71):
+**Undo when the rule already existed:**
 
 - Change category saves a rule. If the owner already had an identical active rule, and it's the one that files this payment, that rule is reused (`created: false`) instead of a twin being saved.
 - Undo then files the payment back and keeps the rule. The announcement reads **"Filed back under X · the rule stays"**, where X is the category the payment had before.

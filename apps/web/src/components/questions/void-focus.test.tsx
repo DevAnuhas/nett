@@ -13,7 +13,7 @@ import { SectionHeader } from '@/components/nett/section-header';
 import { pickerData, questions as fixtureQuestions } from '@/dev/fixtures';
 import type { PickerTarget } from '@/lib/questions/options';
 import { stackFocusTarget } from '@/lib/questions/stack';
-import { sheetsClosed, stubViewport } from '@/lib/testing/sheet';
+import { finishClosing, sheetsClosed, stubViewport } from '@/lib/testing/sheet';
 import { SomethingElseSheet } from './something-else-sheet';
 import { StackCard } from './stack-card';
 
@@ -101,6 +101,7 @@ function Stack({ initial }: { initial: typeof fixtureQuestions }) {
           onOpenChange={handlePickerOpenChange}
           onAnswer={handleAnswer}
           returnFocus={returnFocus}
+          today="2026-12-04"
         />
       </div>
     </section>
@@ -140,13 +141,14 @@ async function voidFromSomethingElse(): Promise<void> {
   });
 }
 
-/** Ends the picker sheet's close too (a [dialog], not an [alertdialog]: sheetsClosed ends only those). */
+/**
+ * Waits until the picker sheet (a [dialog]) has left too, not only the confirmation sheetsClosed
+ * waits for, and focus has settled after both.
+ */
 async function allSheetsClosed(): Promise<void> {
   await sheetsClosed();
-  await vi.waitFor(() => {
-    for (const sheet of document.querySelectorAll<HTMLElement>('[role="dialog"][data-state="closed"]')) {
-      fireEvent.animationEnd(sheet, { animationName: getComputedStyle(sheet).animationName });
-    }
+  await vi.waitFor(async () => {
+    await finishClosing();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
   await sheetsClosed();

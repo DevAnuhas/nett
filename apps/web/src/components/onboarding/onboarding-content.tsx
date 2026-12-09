@@ -34,7 +34,7 @@ export async function OnboardingContent({ searchParams }: { searchParams: Promis
     <div className="flex flex-col gap-8">
       <OnboardingStepper step={step} flags={onboarding} />
       <header className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-subtle">
+        <p className="text-sm font-semibold text-foreground">
           Set up Nett · Step {index + 1} of {ONBOARDING_STEPS.length}
         </p>
         <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>

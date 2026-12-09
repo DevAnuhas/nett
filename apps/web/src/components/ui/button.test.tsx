@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import { wholeRuns } from '@/lib/testing/whole-runs';
 import { Button } from './button';
 
 const LONG = 'Record Rs 12,345,678.90 from Wickramasinghe Arachchige Dona';
@@ -50,8 +51,7 @@ describe('<Button wrap>', () => {
   it('never breaks a label inside an amount when it wraps, and keeps the label as its name', () => {
     render(<Button wrap>{RECORD}</Button>);
     const button = screen.getByRole('button', { name: RECORD });
-    const kept = [...button.querySelectorAll('span.whitespace-nowrap')].map((span) => span.textContent);
-    expect(kept).toStrictEqual(['Rs 12,345,678.90']);
+    expect(wholeRuns(button)).toStrictEqual(['Rs 12,345,678.90']);
     expect(button.textContent).toBe(RECORD);
   });
 

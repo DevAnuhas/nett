@@ -116,7 +116,12 @@ export function Calendar({ value, today, min = null, max = null, onSelect }: Cal
         <thead>
           <tr>
             {WEEKDAYS_SHORT.map((w) => (
-              <th key={w.full} scope="col" abbr={w.full} className="pb-1 text-xs font-medium text-subtle">
+              <th
+                key={w.full}
+                scope="col"
+                abbr={w.full}
+                className="pb-1 text-xs font-semibold text-foreground"
+              >
                 {w.short}
               </th>
             ))}

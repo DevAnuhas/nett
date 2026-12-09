@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AddFormData } from '@/lib/data/types';
 import { entryView } from '@/lib/entries/entry-form';
 import type { EntryChoices } from '@/lib/entries/entry-form';
+import { focusReturned } from '@/lib/testing/sheet';
 import { FastAddOptional } from './fast-add-optional';
 
 const DATA: AddFormData = {
@@ -53,8 +54,9 @@ describe('<FastAddOptional>', () => {
       removeEventListener: vi.fn<() => void>(),
     }));
   });
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
   });
 

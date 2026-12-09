@@ -1,5 +1,6 @@
 import type { ProposalDraft, ProposalPerson } from '@nett/server/contracts-ai.ts';
 import { Amount } from '@/components/nett/amount';
+import { formatShortDate, isIsoDate } from '@/lib/format/dates';
 
 const shareLabel = {
   owes: 'owes you',
@@ -32,7 +33,12 @@ function draftKey(draft: ProposalDraft): string | null {
   }
 }
 
-function renderDraft(draft: ProposalDraft) {
+/** "26 Nov", as every other date in Nett; a date it cannot read is shown as it came. */
+function dayOf(iso: string, today: string): string {
+  return isIsoDate(iso) ? formatShortDate(iso, today) : iso;
+}
+
+function renderDraft(draft: ProposalDraft, today: string) {
   switch (draft.kind) {
     case 'new_person': {
       return <span>Add {draft.name} to your people</span>;
@@ -63,7 +69,7 @@ function renderDraft(draft: ProposalDraft) {
     case 'repayment': {
       return (
         <span>
-          Link {draft.description} ({draft.date}) as {draft.person.name}’s repayment ·{' '}
+          Link {draft.description} ({dayOf(draft.date, today)}) as {draft.person.name}’s repayment ·{' '}
           <Amount value={draft.amount} size="sm" className="font-normal" />
         </span>
       );
@@ -76,7 +82,7 @@ function renderDraft(draft: ProposalDraft) {
             : `You paid ${draft.person.name}`}
           {' · '}
           <Amount value={draft.amount} size="sm" className="font-normal" /> · {draft.accountName} ·{' '}
-          {draft.date}
+          {dayOf(draft.date, today)}
         </span>
       );
     }
@@ -98,7 +104,7 @@ export function canConfirmPreview(drafts: readonly ProposalDraft[]): boolean {
   return drafts.length > 0 && drafts.every((draft) => draftKey(draft) !== null);
 }
 
-export function ProposalPreview({ drafts }: { drafts: readonly ProposalDraft[] }) {
+export function ProposalPreview({ drafts, today }: { drafts: readonly ProposalDraft[]; today: string }) {
   if (!canConfirmPreview(drafts)) return null;
   return (
     <ul
@@ -106,7 +112,7 @@ export function ProposalPreview({ drafts }: { drafts: readonly ProposalDraft[] }
       className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm"
     >
       {drafts.map((draft) => (
-        <li key={draftKey(draft)}>{renderDraft(draft)}</li>
+        <li key={draftKey(draft)}>{renderDraft(draft, today)}</li>
       ))}
     </ul>
   );

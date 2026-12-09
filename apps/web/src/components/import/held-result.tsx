@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ImportResult } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
+import { MoneyProse } from '@/components/nett/money-prose';
 import { Button } from '@/components/ui/button';
 import { formatPeriod } from '@/lib/format/dates';
 import { heldExplanation } from '@/lib/import/result';
@@ -40,7 +41,9 @@ export function HeldResult({
         <h2 id="why" className="sr-only">
           Why it was held
         </h2>
-        <p>{e.why}</p>
+        <p>
+          <MoneyProse text={e.why} />
+        </p>
         {e.facts.length === 0 ? null : (
           <dl className="flex flex-col gap-2.5 border-t pt-4">
             {e.facts.map((fact) => (
@@ -73,7 +76,9 @@ export function HeldResult({
         <h2 id="next-step" className="text-lg font-semibold">
           What to do
         </h2>
-        <p className="max-w-prose text-muted-foreground">{e.nextStep}</p>
+        <p className="max-w-prose text-muted-foreground">
+          <MoneyProse text={e.nextStep} />
+        </p>
       </section>
       <div className="flex flex-wrap gap-2">
         <Button asChild>
