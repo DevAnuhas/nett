@@ -1,13 +1,14 @@
 /** The SMS and manual side of the bank feed duplicate check, without a database. Synthetic data only. */
 import { describe, expect, it } from 'vitest';
 import type { Ctx } from '../../src/db.ts';
-import { matchFeedEvidence } from '../../src/engine/feed-duplicates.ts';
+import { guardBankLegs, matchFeedEvidence } from '../../src/engine/feed-duplicates.ts';
+import { placeLockKey } from '../../src/engine/places.ts';
 
 interface FeedRow {
   transaction_id: string;
   amount_minor: number;
   currency: string;
-  description: string;
+  description: string | null;
   merchant: string | null;
   purchase_date: string;
   cleared_on: string | null;
@@ -80,5 +81,57 @@ describe('an SMS that is exactly one feed posting', () => {
     ).resolves.toMatchObject({
       kind: 'hold',
     });
+  });
+});
+
+/** A tipped payment the feed booked without a description: the read hands it on as no description. */
+function tipped(): FeedRow {
+  return posting({ amount_minor: -5250, description: null, merchant: null, purchase_date: '2026-12-03' });
+}
+
+/** A context that records each query: an account lock with its key, or a read. */
+function recording(queries: string[]): Ctx {
+  const tx = async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const lock = strings.join('?').includes('pg_advisory_xact_lock');
+    queries.push(lock ? `lock ${String(values[0])}` : 'read');
+    return [];
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- fake the one SQL tag the guard calls
+  return { tx, userId: crypto.randomUUID(), now: new Date('2026-12-09T06:00:00Z') } as unknown as Ctx;
+}
+
+describe('a feed posting that came without a description', () => {
+  it('holds a later SMS without the tip instead of posting it again', async () => {
+    const feed = tipped();
+    await expect(
+      matchFeedEvidence(readingFeed([feed]), movement(-5000, 'LKR', 'CAFE X'), 'sms'),
+    ).resolves.toStrictEqual({ kind: 'hold', candidates: [feed.transaction_id] });
+  });
+
+  it('holds a later manual add of the same payment, which then refuses', async () => {
+    const feed = tipped();
+    await expect(
+      matchFeedEvidence(readingFeed([feed]), movement(-5000, 'LKR', 'Cafe X'), 'manual'),
+    ).resolves.toStrictEqual({ kind: 'hold', candidates: [feed.transaction_id] });
+  });
+});
+
+describe('a posting on two bank accounts', () => {
+  it('takes both posting locks, in id order, before it reads either feed', async () => {
+    const queries: string[] = [];
+    const ids = [crypto.randomUUID(), crypto.randomUUID()].toSorted();
+    const first = ids[0]!;
+    const second = ids[1]!;
+    const legs = [
+      { accountId: second, amount: { minor: 5000, currency: 'LKR' } },
+      { accountId: first, amount: { minor: -5000, currency: 'LKR' } },
+    ];
+    await guardBankLegs(recording(queries), { date: '2026-12-03', description: 'Sample transfer', legs });
+    expect(queries).toStrictEqual([
+      `lock ${placeLockKey('import', first)}`,
+      `lock ${placeLockKey('import', second)}`,
+      'read',
+      'read',
+    ]);
   });
 });

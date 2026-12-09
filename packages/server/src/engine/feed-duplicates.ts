@@ -1,10 +1,10 @@
 /** Bank-feed overlap at the account's normal posting lock, shared by later SMS and manual entry. */
-import { addDays } from '@nett/core/ledger/dates.ts';
+import { addDays, formatShortDate } from '@nett/core/ledger/dates.ts';
+import { formatMoney } from '@nett/core/money.ts';
 import { normalizeMerchant } from '@nett/core/parsers/index.ts';
 import { estimateMode, possibleSimilarity } from '@nett/core/reconcile/matching.ts';
 import type { Minor, Money, TxnDraft } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
-import { isLockUnavailable } from '../db.ts';
 import { NettError } from '../errors.ts';
 import { lockPlace, STATEMENT_KINDS } from './places.ts';
 import type { Places } from './places.ts';
@@ -17,7 +17,8 @@ interface FeedLine {
   transaction_id: string;
   amount_minor: unknown;
   currency: string;
-  description: string;
+  /** Null for a feed posting that came without a description: its stored label is not a name. */
+  description: string | null;
   merchant?: string | null;
   purchase_date: string;
   cleared_on: string | null;
@@ -37,7 +38,7 @@ export type FeedMatch =
   | { kind: 'join'; transactionId: string };
 
 function matchesDescription(row: FeedLine, description: string | null): boolean {
-  if (description === null) return false;
+  if (description === null || row.description === null) return false;
   const name = normalizeMerchant(description);
   return name.length > 0 && name === normalizeMerchant(row.description);
 }
@@ -94,7 +95,9 @@ async function readFeed(ctx: Ctx, movement: AccountMovement): Promise<FeedLine[]
   const from = addDays(date, -WINDOW_DAYS);
   const until = addDays(date, WINDOW_DAYS);
   return ctx.tx<FeedLine[]>`
-    select t.id as transaction_id, l.amount_minor, l.currency, t.description, t.merchant,
+    select t.id as transaction_id, l.amount_minor, l.currency,
+           case when e.feed_created and t.merchant is null then null else t.description end as description,
+           t.merchant,
            t.purchase_date, l.cleared_on, exists (
              select 1 from nett.evidence ev left join nett.originals o on o.id = ev.original_id
              where ev.transaction_id = t.id and ev.role = 'sms'
@@ -136,9 +139,10 @@ function decide(rows: readonly FeedLine[], movement: AccountMovement, source: 's
 /**
  * One source can claim each canonical posting at most once. Ambiguous candidates remain open.
  * Called under the account's posting lock, which every feed, SMS, manual and statement posting
- * takes first (D-070). Rows are read without a lock; a join then locks only its chosen posting
- * (`for no key update`, waiting like the statement import does) and decides again on what is
- * committed after the wait, so an Undo or edit that held it is seen.
+ * takes first (D-070). Rows are read without a lock. An SMS join then locks only its chosen
+ * posting (`for no key update`, waiting like the statement import does) and decides again on what
+ * is committed after the wait, so an Undo or edit that held it is seen. A manual add never joins
+ * (any match refuses it), so it takes no row lock at all.
  */
 export async function matchFeedEvidence(
   ctx: Ctx,
@@ -146,7 +150,7 @@ export async function matchFeedEvidence(
   source: 'sms' | 'manual',
 ): Promise<FeedMatch> {
   const first = decide(await readFeed(ctx, movement), movement, source);
-  if (first.kind !== 'join') return first;
+  if (first.kind !== 'join' || source === 'manual') return first;
   await ctx.tx`select id from nett.transactions where id = ${first.transactionId} for no key update`;
   const after = decide(await readFeed(ctx, movement), movement, source);
   if (after.kind === 'join' && after.transactionId !== first.transactionId) {
@@ -155,56 +159,84 @@ export async function matchFeedEvidence(
   return after;
 }
 
-/** The person's words for a refused likely duplicate (`detail.refusal: 'bank_feed_duplicate'`). */
-export const BANK_FEED_DUPLICATE =
-  'This may already be in the bank feed. Check the existing payment; if this is a different one, add it anyway.';
-
 export interface BankLeg {
   accountId: string;
   amount: Money;
 }
 
+/** How a refusal names what it found: the existing payment(s), in people's words. */
+export type DuplicateWords = (found: string, count: number) => string;
+
+/** A manual add's refusal (`detail.refusal: 'bank_feed_duplicate'`), the same for every client. */
+export const BANK_FEED_DUPLICATE: DuplicateWords = (found, count) =>
+  `This may already be in the bank feed: ${found}. Check ${count === 1 ? 'it' : 'them'} before adding this again.`;
+
+interface ExistingRow {
+  amount_minor: unknown;
+  currency: string;
+  purchase_date: string;
+  description: string | null;
+}
+
+/** 'Rs 1,201.00 out on 3 Dec, Sample kiosk', and how many more there are. */
+async function describeExisting(
+  ctx: Ctx,
+  ids: readonly string[],
+  accountIds: readonly string[],
+): Promise<string> {
+  const [row] = await ctx.tx<ExistingRow[]>`
+    select l.amount_minor, l.currency, t.purchase_date,
+           case when e.feed_created and t.merchant is null then null else t.description end as description
+    from nett.transactions t
+    join nett.ledger_lines l on l.transaction_id = t.id and l.account_id = any(${[...accountIds]}::uuid[])
+    left join nett.bank_feed_events e on e.transaction_id = t.id
+    where t.id = any(${[...ids]}::uuid[])
+    order by t.purchase_date, t.id limit 1`;
+  if (row === undefined) return 'an existing payment';
+  const minor = toMinor(row.amount_minor);
+  const money = formatMoney({ minor: Math.abs(minor), currency: row.currency });
+  const name = row.description === null ? '' : `, ${row.description}`;
+  const more = ids.length > 1 ? ` (and ${ids.length - 1} more)` : '';
+  return `${money} ${minor < 0 ? 'out' : 'in'} on ${formatShortDate(row.purchase_date)}${name}${more}`;
+}
+
 /**
  * Locks every bank account a posting moves money on, in id order, before any read (D-070), then
  * refuses a likely bank feed duplicate (`conflict`, `detail.refusal: 'bank_feed_duplicate'`, the
- * existing postings in `detail.transactionIds`). `confirmNotDuplicate` skips only the refusal: the
- * locks are still taken, so the write stays serialized with feed apply, SMS and imports.
+ * existing postings in `detail.transactionIds`, and the first of them named in the message).
+ * `confirmNotDuplicate` skips only the refusal: the locks are still taken, so the write stays
+ * serialized with feed apply, SMS and imports.
  */
 export async function guardBankLegs(
   ctx: Ctx,
   entry: { date: string; description: string | null; legs: readonly BankLeg[] },
-  opts: { confirmNotDuplicate?: boolean; message?: string } = {},
+  opts: { confirmNotDuplicate?: boolean; words?: DuplicateWords } = {},
 ): Promise<void> {
   const legs = entry.legs.toSorted((a, b) => a.accountId.localeCompare(b.accountId));
-  for (const accountId of new Set(legs.map((leg) => leg.accountId))) {
+  const accountIds = [...new Set(legs.map((leg) => leg.accountId))];
+  for (const accountId of accountIds) {
     // oxlint-disable-next-line no-await-in-loop -- shared posting locks are acquired in stable order
     await lockPlace(ctx, 'import', accountId);
   }
   if (opts.confirmNotDuplicate === true) return;
   const candidates = new Set<string>();
-  try {
-    for (const leg of legs) {
-      // oxlint-disable-next-line no-await-in-loop -- each read runs under the locks taken above
-      const overlap = await matchFeedEvidence(
-        ctx,
-        { accountId: leg.accountId, date: entry.date, description: entry.description, amount: leg.amount },
-        'manual',
-      );
-      if (overlap.kind === 'hold') for (const id of overlap.candidates) candidates.add(id);
-      if (overlap.kind === 'join') candidates.add(overlap.transactionId);
-    }
-  } catch (error) {
-    if (isLockUnavailable(error)) {
-      throw new NettError('conflict', 'The account is changing. Try again in a moment.');
-    }
-    throw error;
+  for (const leg of legs) {
+    // oxlint-disable-next-line no-await-in-loop -- each read runs under the locks taken above
+    const overlap = await matchFeedEvidence(
+      ctx,
+      { accountId: leg.accountId, date: entry.date, description: entry.description, amount: leg.amount },
+      'manual',
+    );
+    if (overlap.kind === 'hold') for (const id of overlap.candidates) candidates.add(id);
+    if (overlap.kind === 'join') candidates.add(overlap.transactionId);
   }
-  if (candidates.size > 0) {
-    throw new NettError('conflict', opts.message ?? BANK_FEED_DUPLICATE, {
-      refusal: 'bank_feed_duplicate',
-      transactionIds: [...candidates].toSorted(),
-    });
-  }
+  if (candidates.size === 0) return;
+  const ids = [...candidates].toSorted();
+  const words = opts.words ?? BANK_FEED_DUPLICATE;
+  throw new NettError('conflict', words(await describeExisting(ctx, ids, accountIds), ids.length), {
+    refusal: 'bank_feed_duplicate',
+    transactionIds: ids,
+  });
 }
 
 /** A new entry's bank and card legs through `guardBankLegs`. Explicit manual adds keep their input. */

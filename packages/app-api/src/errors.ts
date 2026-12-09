@@ -37,8 +37,13 @@ export interface ApiError {
   /** Seconds until a refused call can succeed (429): sent as `Retry-After`. */
   retryAfter?: number;
   reason?: AiUnavailableReason;
-  refusal?: ProposalConflict;
+  refusal?: ApiRefusal;
+  /** With `bank_feed_duplicate`: the existing payments the entry may duplicate (D-128). */
+  transactionIds?: string[];
 }
+
+/** A conflict's named refusal: a proposal's or Undo's, or a likely bank feed duplicate (D-128). */
+export type ApiRefusal = ProposalConflict | 'bank_feed_duplicate';
 
 export const UNAVAILABLE_MESSAGE = 'Nett could not check your sign-in just now. Try again in a few seconds.';
 
@@ -116,6 +121,21 @@ const PROPOSAL_CONFLICTS: readonly ProposalConflict[] = [
   'already_void',
 ];
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+/**
+ * A likely bank feed duplicate (an Add or a savings move), with the payments it may be. Added
+ * fields only: a client that knows neither still shows the message.
+ */
+function feedDuplicate(error: NettError): Pick<ApiError, 'refusal' | 'transactionIds'> | null {
+  if (error.detail?.refusal !== 'bank_feed_duplicate') return null;
+  const ids: unknown = error.detail.transactionIds;
+  const transactionIds = Array.isArray(ids)
+    ? ids.filter((id): id is string => typeof id === 'string' && UUID.test(id))
+    : [];
+  return { refusal: 'bank_feed_duplicate', transactionIds };
+}
+
 export function toApiError(error: unknown): ApiError {
   if (error instanceof AppApiError) {
     const retry = error.retryAfter === undefined ? {} : { retryAfter: error.retryAfter };
@@ -127,6 +147,8 @@ export function toApiError(error: unknown): ApiError {
     if (code === 'ai_unavailable') {
       return { code, message: error.message, reason: aiUnavailableReason(error) ?? 'outage' };
     }
+    const duplicate = code === 'conflict' ? feedDuplicate(error) : null;
+    if (duplicate !== null) return { code, message: error.message, ...duplicate };
     const refusal =
       code === 'conflict' ? PROPOSAL_CONFLICTS.find((item) => item === error.detail?.refusal) : undefined;
     return {
