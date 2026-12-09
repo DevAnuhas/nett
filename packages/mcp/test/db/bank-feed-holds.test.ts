@@ -128,6 +128,21 @@ describe('bank feed holds a person can see and get past', () => {
     return { world, originalId, ticket };
   }
 
+  /** After a void gave the message back: added by hand again, the entries that list it as their SMS. */
+  async function resettled(world: FeedWorld, originalId: unknown) {
+    const again = await add(world, {
+      description: 'Sample cafe',
+      amount: LKR(1000),
+      confirmNotDuplicate: true,
+    });
+    const rows = await asUser(
+      world.user,
+      async (ctx) => ctx.tx<{ transaction_id: string }[]>`
+        select transaction_id from nett.evidence where original_id = ${String(originalId)} and role = 'sms'`,
+    );
+    return { again: again.id, listedOn: rows.map((row) => row.transaction_id) };
+  }
+
   it('treats a feed posting without a description as no name, for a later SMS and a manual add', async () => {
     const world = await workspace();
     // The bank booked 52.50 with a tip; the feed gave no description.
@@ -426,6 +441,9 @@ describe('bank feed holds a person can see and get past', () => {
         ),
       ).resolves.toMatchObject({ voided: true });
       await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([originalId]);
+      await expect(smsOriginals(world, ticket.id)).resolves.toStrictEqual([]);
+      const { again, listedOn } = await resettled(world, originalId);
+      expect(listedOn).toStrictEqual([again]);
     });
 
     it('holds the message again after the app voids the add, once however often it is voided', async () => {
@@ -437,13 +455,16 @@ describe('bank feed holds a person can see and get past', () => {
       await voidIt();
       await voidIt();
       await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([originalId]);
+      await expect(smsOriginals(world, ticket.id)).resolves.toStrictEqual([]);
       const audits = await asUser(
         world.user,
         async (ctx) => ctx.tx<{ n: number }[]>`
           select count(*)::int as n from nett.audit_log
-          where action = 'engine.held_message_restored' and target_id = ${String(originalId)}`,
+          where action = 'message.held_again' and target_id = ${String(originalId)}`,
       );
       expect(audits[0]?.n).toBe(1);
+      const { again, listedOn } = await resettled(world, originalId);
+      expect(listedOn).toStrictEqual([again]);
     });
 
     it('still refuses to undo an entry an SMS joined on its own', async () => {

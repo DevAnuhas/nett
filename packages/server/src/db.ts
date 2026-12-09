@@ -252,6 +252,14 @@ export interface AuditEntry {
   detail?: Record<string, unknown>;
 }
 
+/** One audit row in the caller's transaction, pinned by RLS to the actor's own owner. */
+export async function writeAuditRow(tx: TxSql, actor: Actor, entry: AuditEntry): Promise<void> {
+  await tx`
+    insert into nett.audit_log (owner_id, actor_type, actor_id, actor_label, action, target_type, target_id, outcome, detail)
+    values (${actor.userId}, ${actor.type}, ${actor.id ?? null}, ${actor.label ?? null}, ${entry.action},
+            ${entry.targetType ?? null}, ${entry.targetId ?? null}, ${entry.outcome}, ${tx.json(entry.detail ?? {})})`;
+}
+
 /**
  * Writes one audit row in its own transaction (so failures and read-only calls are logged too).
  * Always a writable transaction: a read-scoped actor's use-case runs read-only, its audit row
@@ -267,10 +275,7 @@ export async function audit(
     sql,
     actor,
     async ({ tx }) => {
-      await tx`
-      insert into nett.audit_log (owner_id, actor_type, actor_id, actor_label, action, target_type, target_id, outcome, detail)
-      values (${actor.userId}, ${actor.type}, ${actor.id ?? null}, ${actor.label ?? null}, ${entry.action},
-              ${entry.targetType ?? null}, ${entry.targetId ?? null}, ${entry.outcome}, ${tx.json(entry.detail ?? {})})`;
+      await writeAuditRow(tx, actor, entry);
     },
     { readOnly: false, acquireTimeoutMs: opts.acquireTimeoutMs },
   );

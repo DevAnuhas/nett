@@ -135,8 +135,13 @@ export async function readFeed(ctx: Ctx, movement: AccountMovement): Promise<Fee
     order by t.id, l.id limit ${MAX_CANDIDATES + 1}`;
 }
 
+/** The read was cut off: there may be candidates beyond it, so nothing can be told apart. */
+export function tooManyCandidates(rows: readonly FeedLine[]): boolean {
+  return rows.length > MAX_CANDIDATES;
+}
+
 function decide(rows: readonly FeedLine[], movement: AccountMovement, source: 'sms' | 'manual'): FeedMatch {
-  if (rows.length > MAX_CANDIDATES) return { kind: 'hold', candidates: [] };
+  if (tooManyCandidates(rows)) return { kind: 'hold', candidates: [] };
   const candidates = rows.filter((row) => couldBe(row, movement));
   const ids = [
     ...new Set([...candidates.map((row) => row.transaction_id), ...foldedInto(rows, movement)]),

@@ -2,10 +2,11 @@
 import { addDays, dateInZone } from '@nett/core/ledger/dates.ts';
 import type { Money } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
+import { writeAuditRow } from '../db.ts';
 import type { HeldBankMessage } from '../contracts.ts';
 import { loadProfile } from './places.ts';
-import { joinFits, readFeed } from './feed-duplicates.ts';
-import type { FeedLine } from './feed-duplicates.ts';
+import { joinFits, readFeed, tooManyCandidates } from './feed-duplicates.ts';
+import type { AccountMovement, FeedLine } from './feed-duplicates.ts';
 import { jsonValue, toInstant } from './rows.ts';
 import { insertEvidence } from './write.ts';
 
@@ -86,13 +87,38 @@ function heldFacts(parse: Record<string, unknown>): HeldFacts | null {
 }
 
 /**
- * Once a feed posting or link, or a manual add, records payments on the account, a message held
- * over that account joins one of them as its SMS evidence and leaves the review queue when the SMS
- * join would take it now: exactly one payment passes the join's exact test among the same
- * candidates the join reads (the account's feed postings in the window without SMS evidence) and
- * the new payments, and that one is new. Messages are taken oldest first; a payment one message
- * took is no longer a candidate for the next. Settlements and receipts never settle a message.
- * Runs under the account's posting lock, which SMS ingest takes too.
+ * The new payment a held message settles into, or null. Exactly one payment must pass the SMS
+ * join's exact test (signed amount, day, the message's merchant when it names one) among the join's
+ * own candidates (the account's feed postings in the window without SMS evidence) and the new
+ * payments, and it must be new. This is the join's exact test and candidate set, not its whole
+ * decision, deliberately: the join also holds when another posting merely could be the message,
+ * and that posting is usually why the message was held, so the full decision would never let
+ * "add it by hand" clear the hold. A read cut off at its limit holds, as the join does.
+ */
+export function settlesInto(args: {
+  posted: readonly FeedLine[];
+  recorded: readonly FeedLine[];
+  movement: AccountMovement;
+  claimed: ReadonlySet<string>;
+}): string | null {
+  const { posted, recorded, movement, claimed } = args;
+  if (tooManyCandidates(posted)) return null;
+  const candidates = new Map<string, FeedLine>();
+  for (const row of [...posted, ...recorded]) {
+    if (!row.sms_seen && !claimed.has(row.transaction_id)) candidates.set(row.transaction_id, row);
+  }
+  const fits = [...candidates.values()].filter((row) => joinFits(row, movement));
+  const [only] = fits;
+  const fresh = recorded.some((row) => row.transaction_id === only?.transaction_id);
+  return fits.length === 1 && only !== undefined && fresh ? only.transaction_id : null;
+}
+
+/**
+ * Once a feed posting or link, or a manual add, records payments on the account, a held message
+ * that `settlesInto` one of them joins it as its SMS evidence and leaves the review queue. Messages
+ * are taken oldest first; a payment one message took is no longer a candidate for the next.
+ * Settlements and receipts never settle a message. Runs under the account's posting lock, which
+ * SMS ingest takes too.
  */
 export async function settleHeldMessages(
   ctx: Ctx,
@@ -117,7 +143,6 @@ export async function settleHeldMessages(
     left join nett.bank_feed_events e on e.transaction_id = t.id
     where t.id = any(${[...transactionIds]}::uuid[]) and t.state <> 'void'
     order by t.id, l.id`;
-  const fresh = new Set(recorded.map((row) => row.transaction_id));
   const claimed = new Set(recorded.filter((row) => row.sms_seen).map((row) => row.transaction_id));
   const settled: string[] = [];
   for (const message of held) {
@@ -126,20 +151,15 @@ export async function settleHeldMessages(
     const movement = { accountId, date: facts.date, amount: facts.amount, description: facts.merchant };
     // oxlint-disable-next-line no-await-in-loop -- the join's own candidates, read for each message in turn
     const posted = await readFeed(ctx, movement);
-    const candidates = new Map<string, FeedLine>();
-    for (const row of [...posted, ...recorded]) {
-      if (!row.sms_seen && !claimed.has(row.transaction_id)) candidates.set(row.transaction_id, row);
-    }
-    const fits = [...candidates.values()].filter((row) => joinFits(row, movement));
-    const [only] = fits;
-    if (fits.length !== 1 || only === undefined || !fresh.has(only.transaction_id)) continue;
-    claimed.add(only.transaction_id);
+    const payment = settlesInto({ posted, recorded, movement, claimed });
+    if (payment === null) continue;
+    claimed.add(payment);
     // oxlint-disable-next-line no-await-in-loop -- each message claims its payment before the next looks
-    await insertEvidence(ctx, [{ transactionId: only.transaction_id, role: 'sms', originalId: message.id }]);
+    await insertEvidence(ctx, [{ transactionId: payment, role: 'sms', originalId: message.id }]);
     const { error: _error, ...parse } = message.parse;
     // oxlint-disable-next-line no-await-in-loop -- see above
     await ctx.tx`update nett.originals set status = 'parsed',
-      parse = ${ctx.tx.json(jsonValue({ ...parse, settledBy: only.transaction_id }))} where id = ${message.id}`;
+      parse = ${ctx.tx.json(jsonValue({ ...parse, settledBy: payment }))} where id = ${message.id}`;
     settled.push(message.id);
   }
   return settled;
@@ -147,10 +167,11 @@ export async function settleHeldMessages(
 
 /**
  * A voided or undone payment gives back the held messages that settled into it: each returns to
- * held (`unrouted`, `bank_feed_overlap`, its facts and merchant kept, `settledBy` cleared) and is
- * audited, so it shows in the review queue again instead of vanishing with the void. Runs under the
- * void's lock on the transaction row; repeating it finds nothing left to restore. A message the SMS
- * join matched is not one of these: it was never held.
+ * held (`unrouted`, `bank_feed_overlap`, its facts and merchant kept, `settledBy` cleared), its
+ * SMS evidence on the payment is removed so the voided entry no longer lists it, and it is audited
+ * (`message.held_again`). It shows in the review queue again instead of vanishing with the void.
+ * Runs under the void's lock on the transaction row; repeating it finds nothing left to restore. A
+ * message the SMS join matched is not one of these: it was never held.
  */
 export async function restoreHeldMessages(ctx: Ctx, transactionId: string): Promise<string[]> {
   const rows = await ctx.tx<{ id: string }[]>`
@@ -158,12 +179,20 @@ export async function restoreHeldMessages(ctx: Ctx, transactionId: string): Prom
     set status = 'unrouted', parse = (parse - 'settledBy') || jsonb_build_object('error', 'bank_feed_overlap')
     where kind = 'sms' and status = 'parsed' and parse->>'settledBy' = ${transactionId}
     returning id`;
-  for (const row of rows) {
+  if (rows.length === 0) return [];
+  const ids = rows.map((row) => row.id);
+  await ctx.tx`
+    delete from nett.evidence
+    where transaction_id = ${transactionId} and role = 'sms' and original_id = any(${ids}::uuid[])`;
+  for (const id of ids) {
     // oxlint-disable-next-line no-await-in-loop -- one audit row per message, in the void's transaction
-    await ctx.tx`
-      insert into nett.audit_log (owner_id, actor_type, actor_id, actor_label, action, target_type, target_id, outcome, detail)
-      values (${ctx.userId}, ${ctx.actor.type}, ${ctx.actor.id ?? null}, ${ctx.actor.label ?? null},
-              'engine.held_message_restored', 'original', ${row.id}, 'ok', ${ctx.tx.json({ transactionId })})`;
+    await writeAuditRow(ctx.tx, ctx.actor, {
+      action: 'message.held_again',
+      outcome: 'ok',
+      targetType: 'original',
+      targetId: id,
+      detail: { transactionId },
+    });
   }
-  return rows.map((row) => row.id);
+  return ids;
 }
