@@ -1,6 +1,6 @@
 /**
- * The bound-sender filter's corpus (D-132): one table of message shapes from every review of #122
- * and #132, real-style alerts of plug-in banks, and code shapes with and without a footer, each with
+ * The bound-sender filter's corpus (D-132): one table of every message shape found to matter so
+ * far, real-style alerts of plug-in banks, and code shapes with and without a footer, each with
  * what the bound route and every other route do with it. Every row passes through `smsDropFor`,
  * the one decision the server uses (`senderDrop`). A fix adds rows; a row is removed only with a
  * reason in its commit. Synthetic texts only; codes are 000000 or obvious placeholders.
@@ -31,7 +31,7 @@ const F = 'Never share your OTP.';
 const BANK = 'Lanka Sample Bank: LKR 1,250.00 debited from';
 
 const ROWS: readonly Row[] = [
-  // --- #122 round 2 (B1): one-time codes with a do-not-share warning, every route.
+  // --- One-time codes with a do-not-share warning: dropped on every route.
   ...FOOTED_CODES.map((code): Row => [`a footed code: ${code}`, code, 'otp', 'otp']),
   ['a code with its OTP word', `${ALERT} Your OTP is 000000. ${F}`, 'otp', 'otp'],
   ['a warning on no money', `Your Lanka Sample Bank statement is ready. ${F}`, 'otp', 'otp'],
@@ -45,7 +45,7 @@ const ROWS: readonly Row[] = [
   ['the sample withdrawal, footed', `${WITHDRAWAL_SMS} ${F}`, null, 'otp'],
   ['the sample purchase, footed', `${PURCHASE_SMS} ${F}`, null, 'otp'],
 
-  // --- Codes standing alone in a footed alert (#122 rounds 2–5, #132 round 1).
+  // --- Codes standing alone in a footed alert.
   ['a bare code', `${ALERT} 123456 ${F}`, 'security', 'otp'],
   ['a code in brackets', `${ALERT} (000000) ${F}`, 'security', 'otp'],
   ['a code first', `000000 ${ALERT} ${F}`, 'security', 'otp'],
@@ -108,7 +108,7 @@ const ROWS: readonly Row[] = [
     'otp',
   ],
 
-  // --- A label names one number, in its sentence (#122 round 5, #132 rounds 1–2).
+  // --- A label names one number, in its clause.
   ['a second number after a card', `${ALERT} Card 1234 000000. ${F}`, 'security', 'otp'],
   ['a second number after a mask', `${ALERT} **** 0001 000000. ${F}`, 'security', 'otp'],
   ['a second number after an account', `${ALERT} A/C 0001 000000. ${F}`, 'security', 'otp'],
@@ -131,7 +131,7 @@ const ROWS: readonly Row[] = [
   ['a time after a card’s comma', `${BANK} card ending 4321, 1430 ${F}`, 'security', 'otp'],
   ['a dotted reference (glued)', `${ALERT} Ref.No. 000111 ${F}`, 'security', 'otp'],
 
-  // --- Asking words (#122 round 5, #132 rounds 1–2).
+  // --- Words that ask for a number.
   [
     'use an ID to approve, footed',
     `Use ID 000000 to approve your LKR 5,000.00 purchase at SAMPLE STORE. ${F}`,
@@ -197,7 +197,7 @@ const ROWS: readonly Row[] = [
   ],
   ['an auth code asked for', `${ALERT} Your auth code is 123456.`, 'security', null],
 
-  // --- Ordinary words beside a card's or account's own number: kept (#132 round 2).
+  // --- Ordinary words beside a card's or account's own number: kept.
   ['the sample credit, funds can be used', `${CREDIT_SMS}. Funds can be used immediately.`, null, null],
   [
     'a card used, shown on the statement',
@@ -273,7 +273,7 @@ const ROWS: readonly Row[] = [
     null,
   ],
 
-  // --- Everyday alert words: kept beside money that moved, security alone (#122 round 3).
+  // --- Everyday alert words: kept beside money that moved, security alone.
   ...[
     'Auth code 123456.',
     'Approval Code: 123456.',
@@ -291,7 +291,7 @@ const ROWS: readonly Row[] = [
     null,
   ],
 
-  // --- The footed shape isOtp forgives, now checked for a code (#132 round 2, item 3).
+  // --- The footed shape isOtp forgives, now checked for a code.
   [
     'a forgiven shape with a code',
     'LKR 5,000.00 debited from A/C XXXX0001. 000000 Never share your OTP.',
@@ -305,7 +305,7 @@ const ROWS: readonly Row[] = [
     null,
   ],
 
-  // --- No footer: a bare number with no money word beside the money is a code (item 5).
+  // --- No footer: a bare number with no money word beside the money is a code (engineering call).
   ['a code for a transfer', '000000 is for your LKR 5,000.00 transfer to SAMPLE PERSON.', 'security', null],
   ['enter a code', 'Enter 000000 for LKR 5,000.00 at SAMPLE STORE.', 'security', null],
   ['approve with a code', 'Approve the LKR 5,000.00 payment to SAMPLE STORE with 000000.', 'security', null],

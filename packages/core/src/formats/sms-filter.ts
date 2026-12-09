@@ -414,7 +414,7 @@ const SECURITY = [
  * Words a card alert prints that are not about the person's security: the card network's approval
  * code with its value ('Auth code 123456', 'Approval Code: A1B2C3'; never 'your auth code is …'),
  * 'PIN verified' and 'Verified by Visa'. Read past only in an alert whose past-tense money word sits
- * beside its amount, with no strong asking words anywhere and no weak ones in their own clause.
+ * beside its amount, with no strong asking words anywhere and no weak ones in their own sentence.
  */
 const ALERT_WORDS = [
   /\b(?:auth(?:ori[sz]ation)?|appr(?:oval)?)\.?\s+code\s*[:#.-]?\s*(?=[a-z]*\d)[a-z\d]{4,10}\b/giu,
@@ -427,22 +427,22 @@ const MOVED_WORDS =
   /\b(?:debited|credited|spent|paid|withdrawn|charged|used|purchased|received|deposited|refunded|transferred|authori[sz]ed)\b/giu;
 /**
  * Weak asking words: ordinary in an alert ('will be shown', 'Use your card safely'), so they ask
- * for a number only in that number's own clause.
+ * for a number only in that number's own sentence.
  */
 const WEAK_ASKS = /\b(?:use|valid)\b|\b(?:to|will|shall|can|must)\s+be\b/iu;
 /** Strong asking words: they ask for a number anywhere in the message. */
 const STRONG_ASKS =
   /\b(?:expires?|expiry|expiring)\b|\bto\s+(?:confirm|approve|complete|verify|authori[sz]e)\b|\breceived\b[^.]{0,40}\bcodes?\b|\b(?:do\s*not|don'?t|never)\s+(?:share|disclose|reveal|give)\b/iu;
-/** A do-not-share instruction: a number in its clause is a secret, the person's own or not. */
+/** A do-not-share instruction: a number in its sentence is a secret, the person's own or not. */
 const DO_NOT_SHARE = /\b(?:do\s*not|don'?t|never)\s+(?:share|disclose|reveal|give)\b/iu;
-/** Where one clause ends: a sentence mark before a space or the end, or a line break. */
+/** Where one sentence ends: a sentence mark before a space or the end, or a line break (never a comma). */
 const CLAUSE_END = /[.;!?](?=\s|$)|¶/gu;
 
 /**
  * Whether the message asks for a number it prints (D-132): strong words anywhere beside a code or a
  * labelled identifier ('Use ID 000000 to approve', 'Txn ID 000000 to confirm'), weak words in that
- * number's own clause, or a do-not-share instruction in the clause of any number ('Your reference
- * 000000 — do not share'). A card's, account's or reference's own number is asked for by no word
+ * number's own sentence, or a do-not-share instruction in the sentence of any number ('Your
+ * reference 000000 — do not share': engineering call; owner may override). A card's, account's or reference's own number is asked for by no word
  * but that instruction.
  */
 function asksForNumber(numbers: LooseNumbers): boolean {
@@ -457,14 +457,14 @@ function clauseEnds(text: string): number[] {
   return [...text.matchAll(CLAUSE_END)].map((m) => m.index);
 }
 
-/** The clause a span sits in: from the clause end before it to the one after it. */
+/** The sentence a span sits in: from the sentence end before it to the one after it. */
 function clauseOf(text: string, ends: readonly number[], span: { start: number; end: number }): Figure {
   const start = (ends.findLast((at) => at < span.start) ?? -1) + 1;
   return { start, end: ends.find((at) => at >= span.end) ?? text.length };
 }
 
 /**
- * Money that moved, said beside the money: a past-tense money word in the amount's clause with no
+ * Money that moved, said beside the money: a past-tense money word in the amount's sentence with no
  * code word between them ('was used at SAMPLE BAKERY NUGEGODA for a purchase of LKR 640.00'),
  * never one a code word separates from it ('received … approval code 000000 for LKR 5,000.00').
  */
