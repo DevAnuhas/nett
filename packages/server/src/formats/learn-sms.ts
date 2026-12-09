@@ -5,7 +5,7 @@
  * statement flow, no transaction stays open across the model call:
  *
  *   0. the switch: off means no read, no request, no call (`ai_unavailable` off);
- *   1. a short transaction: the stored message (RLS), its sender still one of the person's banks,
+ *   1. a short transaction: the stored message (RLS, locked), its sender one the person added,
  *      a reading that already works (then it is processed and nothing is sent), the security
  *      filter and the mask (a code or security message is refused here, before any request
  *      exists), the gate, the rate and the reserved spend;
@@ -118,6 +118,15 @@ async function prepare(
   job: { originalId: string; deps: LearnDeps },
 ): Promise<Prepared> {
   const sms = await storedMessage(ctx, job.originalId);
+  // Only from a sender the person added (D-132): a plug-in bank's sender they never bound is read
+  // by its plug-in, and its messages are never sent to learn from.
+  const accountId = await boundAccount(ctx, sms.sender);
+  if (accountId === null) {
+    throw new NettError(
+      'invalid_input',
+      'Nett learns a wording only from a sender you added. Add this sender under Bank SMS first.',
+    );
+  }
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
   const reader = await senderReader(ctx, sms.sender, places);
   if (reader === null) throw new NettError('invalid_input', 'No bank of yours sends from this sender.');
@@ -137,8 +146,7 @@ async function prepare(
   const live = await job.deps.gate(ctx, ports);
   if (live.formats === undefined) throw aiUnavailable('off');
   const callId = await reserveLearning(ctx, job.deps, 'sms_format');
-  const accountId = await boundAccount(ctx, sms.sender);
-  const account = accountId === null ? undefined : places.byId.get(accountId);
+  const account = places.byId.get(accountId);
   return {
     kind: 'call',
     port: live.formats,

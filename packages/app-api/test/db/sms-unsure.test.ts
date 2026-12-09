@@ -12,6 +12,7 @@ import {
   PURCHASE_RECEIVED,
   PURCHASE_SMS,
   PURCHASE_SMS_AGAIN,
+  PURCHASE_SMS_UNKNOWN_CARD,
 } from '@nett/core/formats/fixtures/sms.ts';
 import { deleteTestUsers } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
@@ -102,7 +103,7 @@ describe('the review queue (GET /v1/questions): an unsure bank message', () => {
 
   it('marks no best guess as an id no option has, never null, in the same shape installed builds decode', async () => {
     const { user, bank } = await boundUser('api-sms-unsure-none', users);
-    const stored = originalOf(await sms(user, PURCHASE_SMS.replace('#4321', '#9999'), PURCHASE_RECEIVED));
+    const stored = originalOf(await sms(user, PURCHASE_SMS_UNKNOWN_CARD, PURCHASE_RECEIVED));
     const model = scriptedSms(PURCHASE_AS_CREDIT);
     await learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) });
     const api = await appApi({ now: tickingClock(SMS_NOW) });

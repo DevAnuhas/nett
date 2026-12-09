@@ -87,7 +87,7 @@ async function sameDelivery(
 ): Promise<{ retry: boolean; reused: boolean }> {
   const days = `${SMS_DELIVERY_WINDOW_DAYS} days`;
   const [row] = await ctx.tx<{ retry: boolean | null; seen: boolean }[]>`
-    select bool_or(upper(sender) = ${input.sender.trim().toUpperCase()} and body = ${input.text}) as retry,
+    select bool_or(upper(sender) = ${normalizeSender(input.sender)} and body = ${input.text}) as retry,
            count(*) > 0 as seen
     from nett.originals
     where kind = 'sms' and delivery_id = ${input.deliveryId}::uuid

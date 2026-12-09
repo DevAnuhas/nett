@@ -213,6 +213,24 @@ describe('learning one message, carefully', () => {
     await expect(smsCounts(user)).resolves.toMatchObject({ transactions: 2 });
   });
 
+  it('refuses to learn from a sender the person did not add, a plug-in bank’s included: nothing sent', async () => {
+    const user = await createTestUser('sms-learn-unbound-plugin');
+    users.push(user);
+    await createBank(user, { name: 'Sample ComBank', bankCode: 'combank' });
+    const stored = await storedSms(
+      user,
+      'Dear Cardholder, your SAMPLE statement for card ending #1234 is now ready.',
+      PURCHASE_RECEIVED,
+      'COMBANK',
+    );
+    const model = scriptedSms(PURCHASE_ANSWER);
+    await expect(
+      learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) }),
+    ).rejects.toMatchObject({ code: 'invalid_input' });
+    expect([model.steps, model.requests]).toStrictEqual([[], []]);
+    await expect(smsCounts(user)).resolves.toMatchObject({ calls: 0 });
+  });
+
   it('says a message is too long to learn from in its own words, not as a security message', async () => {
     const { user } = await boundUser('sms-learn-long', users);
     const stored = await storedSms(

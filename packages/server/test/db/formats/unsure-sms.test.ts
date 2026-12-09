@@ -14,6 +14,10 @@ import {
   PURCHASE_RECEIVED,
   PURCHASE_SMS,
   PURCHASE_SMS_AGAIN,
+  PURCHASE_SMS_UNKNOWN_CARD,
+  REFUND_AS_CREDIT,
+  REFUND_RECEIVED,
+  REFUND_SMS,
   TWO_FIGURES_DECIMAL,
   TWO_FIGURES_RECEIVED,
 } from '@nett/core/formats/fixtures/sms.ts';
@@ -158,7 +162,7 @@ describe('unsure bank messages: a question installed builds can show and answer'
 
   it('marks no best guess when the message names a card the person has not added, and still offers every account', async () => {
     const { user } = await boundUser('sms-ask-no-likely', users);
-    const stored = originalOf(await sms(user, PURCHASE_SMS.replace('#4321', '#9999'), PURCHASE_RECEIVED));
+    const stored = originalOf(await sms(user, PURCHASE_SMS_UNKNOWN_CARD, PURCHASE_RECEIVED));
     const model = scriptedSms(PURCHASE_AS_CREDIT);
     await learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) });
     const card = await question(user);
@@ -166,6 +170,19 @@ describe('unsure bank messages: a question installed builds can show and answer'
       '',
       ['o1', 'i1', 'n'],
       'A bank text from SAMPLEBNK said Rs 1,250.00. What was it?',
+    ]);
+  });
+
+  it('marks no best guess on a refund, whose words give no direction, though its account is likely', async () => {
+    const { user, bank } = await boundUser('sms-ask-refund', users);
+    const stored = originalOf(await sms(user, REFUND_SMS, REFUND_RECEIVED));
+    const model = scriptedSms(REFUND_AS_CREDIT);
+    await learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) });
+    const card = await question(user);
+    expect([card.bestOptionId, card.options[0]?.action, card.prompt]).toStrictEqual([
+      '',
+      { type: 'sms_out', accountId: bank },
+      'A bank text said Rs 1,250.00 on Sample savings. What was it?',
     ]);
   });
 

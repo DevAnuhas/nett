@@ -145,13 +145,21 @@ export async function callKinds(user: TestUser): Promise<string[]> {
   });
 }
 
-/** A bound sender's message stored as it was before ingest dropped security texts (D-132). */
-export async function storedSms(user: TestUser, text: string, receivedAt: string): Promise<string> {
-  const fingerprint = await sha256Hex(`stored:${text}:${receivedAt}`);
+/**
+ * A stored message Nett could not read, as a sender's text sits before anyone learns its wording:
+ * a bound sender's (SAMPLEBNK) unless `sender` says whose (D-132).
+ */
+export async function storedSms(
+  user: TestUser,
+  text: string,
+  receivedAt: string,
+  sender = 'SAMPLEBNK',
+): Promise<string> {
+  const fingerprint = await sha256Hex(`stored:${sender}:${text}:${receivedAt}`);
   return asUser(user, async (ctx) => {
     const [row] = await ctx.tx<{ id: string }[]>`
       insert into nett.originals (kind, fingerprint, sender, body, received_at, via, status)
-      values ('sms', ${fingerprint}, 'SAMPLEBNK', ${text}, ${receivedAt}, 'test', 'ignored')
+      values ('sms', ${fingerprint}, ${sender}, ${text}, ${receivedAt}, 'test', 'ignored')
       returning id`;
     if (row === undefined) throw new Error('not stored');
     return row.id;
