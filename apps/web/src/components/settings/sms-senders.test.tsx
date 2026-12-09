@@ -147,20 +147,26 @@ describe('<SmsSenders> (a bank’s sender, bound to an account, D-132)', () => {
     expect(screen.getByRole('textbox', { name: 'Sender' })).toHaveProperty('value', '');
   });
 
-  it('keeps an added number in the server’s order, in its stored form', async () => {
+  it('keeps the server’s order as given and lists an added number last, in its stored form', async () => {
     stubViewport(true);
     const bindAction = binder({ ok: true, data: { sender: '+94770000001', accountId: SAVINGS.id } });
+    // Not code-unit order: the server sorts in the database's collation, and the list keeps that.
     render(
       <SmsSenders
-        loaded={loaded({ senders: [BOUND], accounts: [SAVINGS] })}
+        loaded={loaded({ senders: [BOUND, ARCHIVED], accounts: [SAVINGS] })}
         demo={false}
         bindAction={bindAction}
         unbindAction={unbinder()}
       />,
     );
+    expect(rows()).toStrictEqual(['SAMPLEBNKSample savings', 'OLDBNKOld sample account (archived)']);
     typeSender('077 000 0001');
     await click('Add sender');
-    expect(rows()).toStrictEqual(['+94770000001Sample savings', 'SAMPLEBNKSample savings']);
+    expect(rows()).toStrictEqual([
+      'SAMPLEBNKSample savings',
+      'OLDBNKOld sample account (archived)',
+      '+94770000001Sample savings',
+    ]);
   });
 
   it('shows the server’s refusal in its own words, keeps what was typed, and clears it on a change', async () => {

@@ -3,9 +3,11 @@ import type { BankSmsCapture } from '@nett/server/contracts-capture.ts';
 import { SectionHeader } from '@/components/nett/section-header';
 import { Button } from '@/components/ui/button';
 import type { Loaded } from '@/lib/data/load';
+import type { UnreadSmsView } from '@/lib/settings/learn-sms';
 import type { SmsSendersView } from '@/lib/settings/sms-senders';
 import { testAlertLink } from '@/lib/shortcut/connect';
 import { SmsSenders } from './sms-senders';
+import { UnreadBankSms } from './unread-bank-sms';
 
 const status = {
   awaiting_first_capture: 'Waiting for the first bank alert',
@@ -16,14 +18,19 @@ const status = {
 export function CaptureSection({
   capture,
   timeZone,
+  today,
   demo,
   smsSenders,
+  unreadSms,
 }: {
   capture: BankSmsCapture;
   timeZone: string;
+  today: string;
   demo: boolean;
   /** The senders the person bound to an account, for a bank Nett has no plug-in for (D-132). */
   smsSenders: Loaded<SmsSendersView>;
+  /** Their messages Nett couldn't read, to learn the wording of while learning is on (D-131). */
+  unreadSms: Loaded<UnreadSmsView>;
 }) {
   const local = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone });
   const showing = capture.devices.some((device) => device.status !== 'revoked');
@@ -78,6 +85,7 @@ export function CaptureSection({
             ) : null}
           </div>
           <SmsSenders loaded={smsSenders} demo={demo} />
+          <UnreadBankSms loaded={unreadSms} demo={demo} today={today} timeZone={timeZone} />
         </>
       )}
     </section>

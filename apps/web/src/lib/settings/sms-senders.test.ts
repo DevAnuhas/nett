@@ -53,13 +53,18 @@ describe('withSender / withoutSender (the list as the person changes it)', () =>
   const savings = { sender: 'SAMPLEBNK', accountId: SAVINGS, accountName: 'Sample savings', archived: false };
   const card = { sender: '+94770000001', accountId: CARD, accountName: 'Sample card', archived: false };
 
-  it('adds a sender in the server’s order, by sender', () => {
-    expect(withSender([savings], card)).toStrictEqual([card, savings]);
+  const other = { sender: 'OTHERBNK', accountId: SAVINGS, accountName: 'Sample savings', archived: false };
+
+  it('never re-sorts the server’s list: an added sender goes last until the refreshed list replaces it', () => {
+    // The server sorts in the database's collation; code-unit order here could disagree with it.
+    expect(withSender([savings, card], other)).toStrictEqual([savings, card, other]);
+    expect(withSender([savings], card)).toStrictEqual([savings, card]);
     expect(withSender([], savings)).toStrictEqual([savings]);
   });
 
-  it('replaces a sender that is already listed instead of listing it twice', () => {
+  it('replaces a sender that is already listed in its place, instead of listing it twice', () => {
     const moved = { ...savings, accountId: CARD, accountName: 'Sample card' };
+    expect(withSender([savings, card], moved)).toStrictEqual([moved, card]);
     expect(withSender([card, savings], moved)).toStrictEqual([card, moved]);
   });
 

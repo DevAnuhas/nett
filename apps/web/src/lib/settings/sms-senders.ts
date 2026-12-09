@@ -41,14 +41,15 @@ export function smsSendersView(
   return { senders: named, accounts };
 }
 
-function bySender(a: BoundSender, b: BoundSender): number {
-  if (a.sender === b.sender) return 0;
-  return a.sender < b.sender ? -1 : 1;
-}
-
-/** The list with `added` in it, once, in the server's order (by sender). */
+/**
+ * The list with `added` in it, once: in its place when it is already listed, else last. Never
+ * re-sorted: the server sorts by sender in the database's collation (`listSmsSenders`), which
+ * code-unit order here could contradict, and the refreshed page's list, in that order, replaces
+ * this one.
+ */
 export function withSender(rows: readonly BoundSender[], added: BoundSender): BoundSender[] {
-  return [...withoutSender(rows, added.sender), added].toSorted(bySender);
+  if (!rows.some((r) => r.sender === added.sender)) return [...rows, added];
+  return rows.map((r) => (r.sender === added.sender ? added : r));
 }
 
 export function withoutSender(rows: readonly BoundSender[], sender: string): BoundSender[] {

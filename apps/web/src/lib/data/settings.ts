@@ -1,3 +1,4 @@
+// oxlint-disable import/max-dependencies -- Settings loads every section's data together, one loader per section
 /** Profile, devices, agent access and the audit log (access.ts, platform builder). */
 import 'server-only';
 import type { AccountKind } from '@nett/core/types.ts';
@@ -12,6 +13,8 @@ import type {
   OAuthGrantView,
   ProfileView,
 } from '@nett/server/contracts.ts';
+import { LEARNING_OFF } from '@/lib/settings/learn-sms';
+import type { UnreadSmsView } from '@/lib/settings/learn-sms';
 import { smsSendersView } from '@/lib/settings/sms-senders';
 import type { SmsSendersView } from '@/lib/settings/sms-senders';
 import { loadBalances } from './home';
@@ -75,6 +78,20 @@ export async function loadSmsSenders(): Promise<Loaded<SmsSendersView>> {
   });
 }
 
+/**
+ * The bound senders' messages Nett couldn't read, newest first, to learn the wording of (D-131).
+ * While learning is off nothing is read: Settings then shows no trigger.
+ */
+export async function loadUnreadSms(): Promise<Loaded<UnreadSmsView>> {
+  if (!formats.formatLearningOn()) return { ok: true, data: LEARNING_OFF };
+  return load({
+    name: 'settings.unreadSms',
+    real: async (ctx) => ({ learningOn: true, messages: await formats.unreadBoundSms(ctx) }),
+    // Fixture mode stores no messages, so there is nothing to learn.
+    fixture: () => ({ learningOn: true, messages: [] }),
+  });
+}
+
 export async function loadAgentAccess(): Promise<
   Loaded<{ tokens: AgentTokenView[]; grants: OAuthGrantView[] }>
 > {
@@ -122,7 +139,7 @@ export async function loadStartOverCounts(): Promise<Loaded<StartOverLineText[]>
 
 /** Everything the Settings page shows, loaded together. Each part fails on its own. */
 export async function loadSettings() {
-  const [viewer, profile, places, devices, agents, audit, startOver, bankSms, smsSenders, memory] =
+  const [viewer, profile, places, devices, agents, audit, startOver, bankSms, smsSenders, unreadSms, memory] =
     await Promise.all([
       getViewer(),
       loadProfile(),
@@ -133,7 +150,20 @@ export async function loadSettings() {
       loadStartOverCounts(),
       loadBankSmsCapture(),
       loadSmsSenders(),
+      loadUnreadSms(),
       loadMemory(),
     ]);
-  return { viewer, profile, places, devices, agents, audit, startOver, bankSms, smsSenders, memory };
+  return {
+    viewer,
+    profile,
+    places,
+    devices,
+    agents,
+    audit,
+    startOver,
+    bankSms,
+    smsSenders,
+    unreadSms,
+    memory,
+  };
 }
