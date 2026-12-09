@@ -594,7 +594,7 @@ export async function finishJobRun(
 /** What a deletion leaves to clean up at a vendor (D-180). Only RevenueCat is built so far. */
 export type DeletionFollowupKind = 'revenuecat_customer' | 'resend_contact' | 'apple_token';
 
-/** Queues one follow-up (nett.queue_deletion_followup): a waiting row stays, a given-up one starts over. */
+/** Queues one follow-up (nett.queue_deletion_followup): queuing again starts the row over (created_at, attempts and given_up_at reset). */
 export async function queueDeletionFollowup(
   sql: Sql,
   followup: { kind: DeletionFollowupKind; subject: string },
