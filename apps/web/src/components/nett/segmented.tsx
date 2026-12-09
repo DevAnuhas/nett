@@ -20,7 +20,9 @@ interface SegmentedProps {
 /**
  * Nett's one segmented control: a sunken track with the chosen segment raised as a card.
  * Segments share the width equally when the labels fit and never shrink below their label
- * (min-w-fit), so long labels cannot overflow into their neighbours. 44 px tall.
+ * (min-w-fit), so long labels cannot overflow into their neighbours. When they cannot all fit on
+ * one row (a long name in "I paid <name>"), a segment moves to a second row and a label longer than
+ * the control wraps, instead of the control running off the screen. At least 44 px tall.
  *
  * Not ToggleGroup's spacing={0} variant: that is an attached button group (square inner
  * corners, forced px-2), which drew the raised segment with square edges.
@@ -40,7 +42,7 @@ export function Segmented({ label, value, onValueChange, className, children }: 
       aria-label={label}
       size="lg"
       spacing={0.5}
-      className={cn('flex w-full rounded-lg bg-muted p-0.5', className)}
+      className={cn('flex w-full flex-wrap rounded-lg bg-muted p-0.5', className)}
     >
       {children}
     </ToggleGroup>

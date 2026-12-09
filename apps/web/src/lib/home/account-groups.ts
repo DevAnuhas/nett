@@ -58,6 +58,16 @@ export function groupAccounts(
   });
 }
 
+/**
+ * What a group's total leaves out, said under the total (owner, 9 Dec 2026: no footnote, and
+ * the iPhone app's words): "1 account not counted", "2 accounts not counted". Null when every
+ * place is counted.
+ */
+export function notCountedText(leftOut: number): string | null {
+  if (leftOut <= 0) return null;
+  return leftOut === 1 ? '1 account not counted' : `${leftOut} accounts not counted`;
+}
+
 /** The account as a row shows it: its balances replaced by `shown` when given. */
 export function asShown(account: AccountSummary, shown: readonly Money[] | undefined): AccountSummary {
   return shown === undefined ? account : { ...account, balances: [...shown] };

@@ -2,11 +2,10 @@ import { CountCash } from '@/components/cash/count-cash';
 import { Chip } from '@/components/nett/chip';
 import { ImportForBalance } from '@/components/nett/import-for-balance';
 import { PlaceFigure } from '@/components/nett/place-figure';
+import { UnknownBalanceNote } from '@/components/nett/unknown-balance-note';
 import { isCashWallet } from '@/lib/cash/summary';
 import { loadBalances, loadInvestments } from '@/lib/data/home';
-import { accountDetail, balanceIsKnown } from '@/lib/format/account';
-import { freshnessChips } from '@/lib/format/freshness';
-import { asShown } from '@/lib/home/account-groups';
+import { accountRowView } from '@/lib/home/account-row';
 import { TIMELINE_TITLE_ID } from './timeline-title';
 
 interface AccountHeaderProps {
@@ -23,26 +22,28 @@ export async function AccountHeader({ accountId, today }: AccountHeaderProps) {
   const [balances, investments] = await Promise.all([loadBalances(), loadInvestments()]);
   const account = balances.ok ? balances.data.find((a) => a.id === accountId) : undefined;
   if (account === undefined) return null;
-  const investment = investments?.get(account.id);
-  const chips = freshnessChips(account, investment ?? null, today);
+  // What Home's row says about it, so the two never disagree.
+  const { shown, known, detail, chips } = accountRowView(account, investments?.get(account.id), today);
   return (
     <section
       aria-labelledby={TIMELINE_TITLE_ID}
       className="flex flex-col gap-3 rounded-lg border bg-card p-4"
     >
-      {/* The name is the page heading above; the balance gets the card's full width, so neither is cut. */}
-      <div className="self-start">
-        <PlaceFigure account={asShown(account, investment?.value)} today={today} size="lg" />
+      {/* The name is the page heading above; the balance gets the card's full width, so neither is cut.
+          A balance no statement anchors says so, with what moved under it, as on Home. */}
+      <div className="flex flex-col items-start gap-1">
+        <PlaceFigure account={shown} size="lg" className="items-start" />
+        <UnknownBalanceNote account={shown} today={today} />
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <p className="text-sm text-subtle">{investment?.label ?? accountDetail(account)}</p>
+        {detail === null ? null : <p className="text-sm text-subtle">{detail}</p>}
         {chips.map((chip) => (
           <Chip key={chip.label} kind={chip.kind}>
             {chip.label}
           </Chip>
         ))}
       </div>
-      {balanceIsKnown(account) ? null : <ImportForBalance className="-my-2" />}
+      {known ? null : <ImportForBalance className="-my-2" />}
       {isCashWallet(account) ? <CountCash accountId={account.id} /> : null}
     </section>
   );

@@ -9,6 +9,7 @@ import { MAX_PASSKEY_NAME } from '@/lib/auth/passkey-name';
 import type { ActionResult } from '@/lib/data/result';
 import { showToast } from '@/lib/feedback/toasts';
 import { useHydrated } from '@/lib/use-hydrated';
+import { describedBy } from '@/lib/aria';
 
 interface PasskeyRenameProps {
   id: string;
@@ -69,10 +70,16 @@ export function PasskeyRename({ id, name, onRename }: PasskeyRenameProps) {
               maxLength={MAX_PASSKEY_NAME}
               autoComplete="off"
               aria-invalid={problem !== null}
+              aria-describedby={describedBy(
+                `passkey-name-${id}-hint`,
+                problem !== null && `passkey-name-${id}-error`,
+              )}
               data-autofocus
             />
-            <FieldDescription>Up to {MAX_PASSKEY_NAME} characters.</FieldDescription>
-            {problem === null ? null : <FieldError>{problem}</FieldError>}
+            <FieldDescription id={`passkey-name-${id}-hint`}>
+              Up to {MAX_PASSKEY_NAME} characters.
+            </FieldDescription>
+            {problem === null ? null : <FieldError id={`passkey-name-${id}-error`}>{problem}</FieldError>}
           </Field>
           <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
             Save

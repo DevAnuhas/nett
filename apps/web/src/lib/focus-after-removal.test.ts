@@ -4,7 +4,7 @@
  * the next item in the list, else the section's heading.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { focusAfterRemoval, sectionHeading } from './focus-after-removal';
+import { focusAfterRemoval, focusAfterRemovalFromTransientList, sectionHeading } from './focus-after-removal';
 
 function page(html: string): void {
   document.body.innerHTML = html;
@@ -76,5 +76,50 @@ describe('sectionHeading', () => {
     const a = byId('a');
     a.remove();
     expect(sectionHeading(a)).toBeNull();
+  });
+});
+
+const TRANSIENT = `
+  <h1 tabindex="-1" id="page">Questions</h1>
+  <section aria-labelledby="recurring-title">
+    <h2 id="recurring-title" tabindex="-1">Possible recurring charges</h2>
+    <ul>
+      <li><button id="one">Confirm recurring</button><button id="one-dismiss">Dismiss</button></li>
+      <li><button id="two">Confirm recurring</button></li>
+    </ul>
+  </section>`;
+
+const LAST_ONE = `
+  <h1 tabindex="-1" id="page">Questions</h1>
+  <section aria-labelledby="recurring-title">
+    <h2 id="recurring-title" tabindex="-1">Possible recurring charges</h2>
+    <ul><li><button id="only">Confirm recurring</button></li></ul>
+  </section>`;
+
+describe('focusAfterRemovalFromTransientList', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('is the next item’s first control while there is one', () => {
+    page(TRANSIENT);
+    expect(focusAfterRemovalFromTransientList(byId('one-dismiss'))?.id).toBe('two');
+  });
+
+  it('is the section’s heading after the last of several items: the section stays', () => {
+    page(TRANSIENT);
+    expect(focusAfterRemovalFromTransientList(byId('two'))?.id).toBe('recurring-title');
+  });
+
+  it('is the page’s heading when the only item leaves, taking its section with it', () => {
+    page(LAST_ONE);
+    expect(focusAfterRemovalFromTransientList(byId('only'))?.id).toBe('page');
+  });
+
+  it('is nothing for a control no longer on the page', () => {
+    page(LAST_ONE);
+    const gone = byId('only');
+    gone.remove();
+    expect(focusAfterRemovalFromTransientList(gone)).toBeNull();
   });
 });

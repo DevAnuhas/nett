@@ -1,39 +1,40 @@
 import type { AccountSummary } from '@nett/server/contracts.ts';
-import { balanceIsEstimated, balanceIsKnown, movementSince } from '@/lib/format/account';
+import { balanceIsEstimated, balanceIsKnown } from '@/lib/format/account';
+import { cn } from '@/lib/utils';
 import { Amount } from './amount';
 import type { AmountSize } from './amount';
 
+/** The figure slot of a place no statement anchors (owner, 9 Dec 2026; the iPhone app's words). */
+export const UNKNOWN_BALANCE = 'Balance unknown';
+
 interface PlaceFigureProps {
   account: Pick<AccountSummary, 'balances' | 'verification'>;
-  today: string;
-  /** Size of a real balance. Movement is always smaller: it must not read as a balance. */
+  /** Size of a real balance. */
   size: AmountSize;
+  /** So a row can be described by its figure. */
+  id?: string;
+  className?: string;
 }
 
 /**
- * A place's balance, or, when nothing anchors it (no statement, no starting balance), its SMS
- * movement: signed, smaller, muted, "since 3 Nov". Never a precise figure posing as a balance.
+ * A place's balance (one line per currency), or "Balance unknown", muted, when nothing anchors it
+ * (no statement, no starting balance). Never its SMS movement: a signed movement in the figure
+ * slot read as a negative balance. The movement is UnknownBalanceNote, on a line of its own.
  */
-export function PlaceFigure({ account, today, size }: PlaceFigureProps) {
-  const v = account.verification;
-  if (v === null || balanceIsKnown(account)) {
-    const estimated = balanceIsEstimated(account);
+export function PlaceFigure({ account, size, id, className }: PlaceFigureProps) {
+  if (!balanceIsKnown(account)) {
     return (
-      <span className="flex shrink-0 flex-col items-end">
-        {account.balances.map((balance) => (
-          <Amount key={balance.currency} value={balance} estimated={estimated} size={size} />
-        ))}
+      <span id={id} className={cn('text-base text-muted-foreground', className)}>
+        {UNKNOWN_BALANCE}
       </span>
     );
   }
-  const since = movementSince(v, today);
-  if (since === null) return <span className="shrink-0 text-sm text-subtle">Nothing tracked yet</span>;
+  const estimated = balanceIsEstimated(account);
   return (
-    <span className="flex shrink-0 flex-col items-end text-muted-foreground">
+    <span id={id} className={cn('flex flex-col items-end', className)}>
       {account.balances.map((balance) => (
-        <Amount key={balance.currency} value={balance} sign="always" tone="neutral" size="base" />
+        <Amount key={balance.currency} value={balance} estimated={estimated} size={size} />
       ))}
-      <span className="text-xs text-subtle">{since}</span>
     </span>
   );
 }

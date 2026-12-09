@@ -1,6 +1,7 @@
 import type { PersonBalance } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
 import { ChevronLink } from '@/components/nett/chevron-link';
+import { NameAmountRow } from '@/components/nett/name-amount-row';
 import type { MoneyPlaceOption } from '@/lib/data/types';
 import { formatShortDate } from '@/lib/format/dates';
 import { personStanding } from '@/lib/format/person';
@@ -18,13 +19,13 @@ export function PersonRow({ person, accounts, today }: PersonRowProps) {
   const standing = personStanding(person.name, balance);
   return (
     <li className="flex flex-col gap-3 p-4">
-      <div className="flex items-baseline justify-between gap-3">
+      <NameAmountRow>
         <h2 className="font-medium">{person.name}</h2>
         {/* Ledger convention (P11): + in the positive tint when they owe you, − in ink when you owe. */}
         {standing.settles === null || balance === null ? null : (
           <Amount value={balance} sign="always" size="lg" />
         )}
-      </div>
+      </NameAmountRow>
       <p className="-mt-2 text-sm text-muted-foreground">
         {standing.text}
         {person.lastActivity === null ? '' : `. Last activity ${formatShortDate(person.lastActivity, today)}`}

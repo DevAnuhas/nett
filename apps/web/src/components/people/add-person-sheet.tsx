@@ -1,6 +1,6 @@
 'use client';
 import { UserPlus } from 'lucide-react';
-import { useCallback, useState, useTransition } from 'react';
+import { useCallback, useId, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { ResponsiveSheet } from '@/components/nett/responsive-sheet';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ function text(data: FormData, key: string): string {
 export function AddPersonSheet() {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  const payeeHintId = useId();
   const handleOpen = useCallback(() => {
     setOpen(true);
   }, []);
@@ -63,9 +64,10 @@ export function AddPersonSheet() {
               name="payeePattern"
               autoComplete="off"
               placeholder="K PERERA"
+              aria-describedby={payeeHintId}
               className="uppercase placeholder:normal-case"
             />
-            <FieldDescription>
+            <FieldDescription id={payeeHintId}>
               Optional. How their name appears on your statement. Money from them then settles what they owe
               without asking.
             </FieldDescription>
