@@ -19,7 +19,7 @@
  *     today, the series is current again and its coming estimates count as usual (a late
  *     statement is not a missed payment).
  *   - An unpaid one does not stop a series its payments show alive (each reading errs toward
- *     counting a bill). It is skipped, neither a bill nor a stop, when a later estimate was paid
+ *     counting a bill, except catching up, below: D-129, engineering call 4). It is skipped, neither a bill nor a stop, when a later estimate was paid
  *     on or after its date (a biller's free month), or when the estimate after the following one
  *     was paid early (two dates missed, then paid again just before the next). It is paid late by
  *     a payment a day or two before the following date once that date has passed (until then the
