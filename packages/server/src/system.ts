@@ -623,24 +623,36 @@ export async function finishDeletionFollowup(
   await sql`select nett.finish_deletion_followup(${kind}, ${subject})`;
 }
 
+/**
+ * A follow-up as a job claimed it. With `createdAt` (the claimed row's), deferring or giving up
+ * changes only that row: one queued again meanwhile is left to start over.
+ */
+export interface FollowupRef {
+  kind: DeletionFollowupKind;
+  subject: string;
+  createdAt?: Date;
+}
+
 /** Due again at `nextAttemptAt`: with `error`, a failed try (counted); without, a skip. */
 export async function deferDeletionFollowup(
   sql: Sql,
-  followup: { kind: DeletionFollowupKind; subject: string },
+  followup: FollowupRef,
   nextAttemptAt: Date,
   error: string | null,
 ): Promise<void> {
   await sql`
-    select nett.defer_deletion_followup(${followup.kind}, ${followup.subject}, ${nextAttemptAt}, ${error})`;
+    select nett.defer_deletion_followup(${followup.kind}, ${followup.subject}, ${nextAttemptAt}, ${error},
+                                        ${followup.createdAt ?? null})`;
 }
 
 /** Gives the follow-up up (7 days without success): kept and counted for an operator. */
 export async function giveUpDeletionFollowup(
   sql: Sql,
-  followup: { kind: DeletionFollowupKind; subject: string },
+  followup: FollowupRef,
   now: Date,
   error: string | null,
 ): Promise<void> {
   await sql`
-    select nett.give_up_deletion_followup(${followup.kind}, ${followup.subject}, ${now}, ${error})`;
+    select nett.give_up_deletion_followup(${followup.kind}, ${followup.subject}, ${now}, ${error},
+                                          ${followup.createdAt ?? null})`;
 }

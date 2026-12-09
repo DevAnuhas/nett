@@ -183,6 +183,20 @@ describe('billing’s hourly jobs', () => {
       await admin`delete from nett.deletion_followups where kind = 'revenuecat_customer' and subject = any(${[a, b]})`;
     });
 
+    it('stops at the job’s own budget without counting a failure, leaving the row as it was', async () => {
+      const gone = await queued('job-budget', at(0), true);
+      const store = fakeRevenueCat();
+      store.answerDelete(gone, new RevenueCatError('aborted'));
+      const run = await runBilling(store, 'billing.revenuecat_deletions', at(HOUR));
+      expect(run.counts).toStrictEqual({ claimed: 1, deleted: 0, skipped: 0, failed: 0, given_up: 0 });
+      await expect(followup(gone)).resolves.toMatchObject({
+        attempts: 0,
+        last_error: null,
+        given_up_at: null,
+      });
+      await admin`delete from nett.deletion_followups where kind = 'revenuecat_customer' and subject = ${gone}`;
+    });
+
     it('is skipped where the function has no RevenueCat key', async () => {
       const run = await runBilling(null, 'billing.revenuecat_deletions', at(HOUR));
       expect(run).toStrictEqual({ outcome: 'skipped', counts: {} });
@@ -238,6 +252,15 @@ describe('billing’s hourly jobs', () => {
       store.answer(user.userId, new RevenueCatError('timeout'));
       const run = await runBilling(store, 'billing.missed_renewals', at(-DAY));
       expect(run.counts).toStrictEqual({ due: 1, read: 0, changed: 0, failed: 1, gone: 0 });
+    });
+
+    it('stops at the job’s own budget without counting a failure', async () => {
+      const user = await scanned('job-missed-budget');
+      await writeEntitlement(testSql(), user.userId, liveEntitlement({ expiresAt: at(-HOUR) }), at(-DAY));
+      const store = fakeRevenueCat();
+      store.answer(user.userId, new RevenueCatError('aborted'));
+      const run = await runBilling(store, 'billing.missed_renewals', ERA);
+      expect(run.counts).toStrictEqual({ due: 1, read: 0, changed: 0, failed: 0, gone: 0 });
     });
 
     it('is skipped where the function has no RevenueCat key', async () => {

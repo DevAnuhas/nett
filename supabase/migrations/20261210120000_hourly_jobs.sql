@@ -139,8 +139,10 @@ alter table nett.deletion_followups enable row level security;
 alter table nett.deletion_followups force row level security;
 revoke all on nett.deletion_followups from public, anon, authenticated, service_role;
 
--- Queues one follow-up, due at once. Queued again (a deletion tried twice), a waiting row stays as
--- it is and a given-up row starts over.
+-- Queues one follow-up, due at once. Queued again (the person deleted again after a deletion that
+-- stopped), the row starts over: its 7 days count from this deletion, and a given-up row is
+-- waiting again. A job still holding the old row cannot give it up or defer it (both are fenced on
+-- created_at).
 create function nett.queue_deletion_followup(p_kind text, p_subject text, p_now timestamptz) returns void
 language sql security definer set search_path = '' as $$
   insert into nett.deletion_followups as f (kind, subject, created_at, next_attempt_at)
@@ -148,7 +150,6 @@ language sql security definer set search_path = '' as $$
   on conflict (kind, subject) do update
     set created_at = excluded.created_at, attempts = 0, next_attempt_at = excluded.next_attempt_at,
         last_error = null, given_up_at = null
-    where f.given_up_at is not null
 $$;
 
 -- Claims up to p_limit due rows of one kind, oldest due first: each is leased for 15 minutes (its
@@ -183,9 +184,11 @@ begin
 end $$;
 
 -- Not yet: due again at p_next_attempt_at. With p_error, a failed try (attempts + 1, last_error);
--- without, a skip (the user still exists), which is not a failure.
+-- without, a skip (the user still exists), which is not a failure. With p_created_at, only the row
+-- the caller claimed: one queued again since is left alone.
 create function nett.defer_deletion_followup(
-  p_kind text, p_subject text, p_next_attempt_at timestamptz, p_error text
+  p_kind text, p_subject text, p_next_attempt_at timestamptz, p_error text,
+  p_created_at timestamptz default null
 ) returns void
 language sql security definer set search_path = '' as $$
   update nett.deletion_followups
@@ -193,17 +196,21 @@ language sql security definer set search_path = '' as $$
       attempts = attempts + case when p_error is null then 0 else 1 end,
       last_error = coalesce(p_error, last_error)
   where kind = p_kind and subject = p_subject and given_up_at is null
+    and (p_created_at is null or created_at = p_created_at)
 $$;
 
 -- Given up (7 days without success): kept, with the last error, for an operator; counted by the
--- admin snapshots; never claimed again unless queued again.
+-- admin snapshots; never claimed again unless queued again. With p_created_at, only the row the
+-- caller claimed: one queued again meanwhile starts its own 7 days.
 create function nett.give_up_deletion_followup(
-  p_kind text, p_subject text, p_now timestamptz, p_error text
+  p_kind text, p_subject text, p_now timestamptz, p_error text,
+  p_created_at timestamptz default null
 ) returns void
 language sql security definer set search_path = '' as $$
   update nett.deletion_followups
   set given_up_at = p_now, last_error = coalesce(p_error, last_error)
   where kind = p_kind and subject = p_subject and given_up_at is null
+    and (p_created_at is null or created_at = p_created_at)
 $$;
 
 revoke all on function nett.begin_job_run(text, timestamptz),
@@ -211,16 +218,16 @@ revoke all on function nett.begin_job_run(text, timestamptz),
   nett.queue_deletion_followup(text, text, timestamptz),
   nett.claim_deletion_followups(text, timestamptz, integer),
   nett.finish_deletion_followup(text, text),
-  nett.defer_deletion_followup(text, text, timestamptz, text),
-  nett.give_up_deletion_followup(text, text, timestamptz, text)
+  nett.defer_deletion_followup(text, text, timestamptz, text, timestamptz),
+  nett.give_up_deletion_followup(text, text, timestamptz, text, timestamptz)
   from public, anon, authenticated;
 grant execute on function nett.begin_job_run(text, timestamptz),
   nett.finish_job_run(uuid, timestamptz, text, jsonb, text),
   nett.queue_deletion_followup(text, text, timestamptz),
   nett.claim_deletion_followups(text, timestamptz, integer),
   nett.finish_deletion_followup(text, text),
-  nett.defer_deletion_followup(text, text, timestamptz, text),
-  nett.give_up_deletion_followup(text, text, timestamptz, text)
+  nett.defer_deletion_followup(text, text, timestamptz, text, timestamptz),
+  nett.give_up_deletion_followup(text, text, timestamptz, text, timestamptz)
   to nett_app, service_role;
 
 -- The schedule (20261205120000_storage_sweep.sql, unchanged otherwise) gains the hourly jobs at :17,

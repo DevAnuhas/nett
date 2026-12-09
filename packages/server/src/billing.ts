@@ -39,7 +39,7 @@ import type { AiPorts } from './contracts-ai-model.ts';
 import { audit, one, withUser } from './db.ts';
 import type { Actor, Ctx, Sql } from './db.ts';
 import { NettError } from './errors.ts';
-import { RevenueCatError } from './billing/revenuecat.ts';
+import { RevenueCatError, isAborted } from './billing/revenuecat.ts';
 import type { RevenueCatPort } from './billing/revenuecat.ts';
 import {
   beginBillingEvent,
@@ -269,7 +269,7 @@ async function refreshRead(
   try {
     return await readStore(port, actor.userId, at);
   } catch (error) {
-    await recordBillingReadError(sql, at.now).catch(() => null);
+    if (!isAborted(error)) await recordBillingReadError(sql, at.now).catch(() => null);
     const code = error instanceof RevenueCatError ? error.code : 'error';
     await audit(sql, actor, { action: REFRESH_ACTION, outcome: 'error', detail: { error: code } }).catch(
       () => null,
@@ -402,12 +402,11 @@ async function applyNewEvent(
       const { answer, readAt } = await readStore(port, owner, at);
       return { owner, answer, readAt };
     }),
-  ).catch((error: unknown) => {
-    opts.onReadError?.(error);
-    return null;
-  });
-  if (answers === null) {
-    await recordBillingReadError(sql, now).catch(() => null);
+  ).catch((error: unknown) => ({ error }));
+  if ('error' in answers) {
+    opts.onReadError?.(answers.error);
+    // The request's own stop (its client went away) is not RevenueCat failing.
+    if (!isAborted(answers.error)) await recordBillingReadError(sql, now).catch(() => null);
     await forgetBillingEvent(sql, event.eventId);
     return 'unavailable';
   }

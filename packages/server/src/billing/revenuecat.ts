@@ -80,6 +80,14 @@ export class RevenueCatError extends Error {
   }
 }
 
+/**
+ * Whether the call was stopped by its caller's own signal (a job's budget, a request whose client
+ * went away): not RevenueCat failing, so never counted as a read error or a failed try.
+ */
+export function isAborted(error: unknown): boolean {
+  return error instanceof RevenueCatError && error.failure === 'aborted';
+}
+
 export interface RevenueCatConfig {
   /** A v2 secret key (`sk_…`) that may read customers and subscriptions and delete customers. */
   secretKey: string;
