@@ -120,6 +120,42 @@ describe('the orientation is code’s, never the model’s (the signs must be pr
     });
   });
 
+  it('refuses a mirrored answer on a card whose unmarked balances are all positive', () => {
+    // A card in credit all month, exported with signed balances: positive is in the person's favour.
+    // Its unmarked positive balances read the same as a card that prints what is owed, so the
+    // balances alone cannot prove the orientation, and a mirrored answer must not pass on a guess.
+    const inCredit = [
+      'Sample Card Services',
+      'Previous Balance,"5,000.00"',
+      'Posting Date,Transaction Details,Debit,Credit,Balance',
+      '01/11/2026,SAMPLE STREAMING SUBSCRIPTION,"1,500.00",,"3,500.00"',
+      '21/11/2026,SAMPLE BOOKSHOP,750.00,,"2,750.00"',
+      '',
+    ].join('\n');
+    const mirrored: StatementLayoutOutput = {
+      ...SAMPLE_BANK_LAYOUT,
+      header_row: 2,
+      value_date_column: null,
+      description_columns: [1],
+      money_out_column: 3,
+      money_in_column: 2,
+      balance_column: 4,
+      balance_is_owed: true,
+      labels: {
+        opening: 'Previous Balance',
+        closing: null,
+        total_out: null,
+        total_in: null,
+        account_number: null,
+        currency: null,
+        period: null,
+      },
+      end_markers: [],
+      currency_code: 'LKR',
+    };
+    expect(learn(bytesOf(inCredit), mirrored, 'credit_card').failure).not.toBeNull();
+  });
+
   it('holds a file whose money in equals money out and that prints no running balance', () => {
     const even = [
       'Opening Balance:,"1,000.00"',
