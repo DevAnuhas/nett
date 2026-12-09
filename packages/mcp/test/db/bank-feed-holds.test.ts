@@ -72,6 +72,21 @@ async function smsOriginals(world: FeedWorld, transactionId: string): Promise<st
   return rows.map((row) => row.original_id);
 }
 
+async function transactionState(world: FeedWorld, transactionId: string): Promise<string | undefined> {
+  const [row] = await asUser(
+    world.user,
+    async (ctx) => ctx.tx<{ state: string }[]>`
+      select state::text from nett.transactions where id = ${transactionId}`,
+  );
+  return row?.state;
+}
+
+/** The review queue's held bank messages on another day than NOW. */
+async function heldOn(world: FeedWorld, now: Date): Promise<unknown> {
+  const queue = await asUser(world.user, async (ctx) => review.getReviewQueue(ctx), { now });
+  return queue.heldMessages ?? [];
+}
+
 function originalIdsOf(held: unknown): unknown[] {
   if (!Array.isArray(held)) return [];
   return held.map((message: unknown) => {
@@ -150,6 +165,63 @@ describe('bank feed holds a person can see and get past', () => {
         select transaction_id from nett.evidence where original_id = ${String(originalId)} and role = 'sms'`,
     );
     return { again: again.id, listedOn: rows.map((row) => row.transaction_id) };
+  }
+
+  /**
+   * A held credit that settled into the typed starting balance of a newly opened account, once the
+   * feed linked that starting balance; and that account's first statement, which replaces it.
+   */
+  async function creditSettledIntoStartingBalance() {
+    const world = await workspace();
+    const opened = await asUser(
+      world.user,
+      async (ctx) => {
+        const account = await accounts.createAccount(ctx, {
+          kind: 'bank',
+          name: 'Sample opened',
+          currency: 'LKR',
+          startingBalanceMinor: 1000,
+        });
+        // The synthetic bank's code, as createBank sets it (the catalog lists only real banks).
+        await ctx.tx`update nett.accounts set bank_code = 'testbank' where id = ${account.id}`;
+        await accounts.addAlias(ctx, account.id, { kind: 'account_number', value: '8000077777' });
+        const [starting] = await ctx.tx<{ id: string }[]>`
+          select t.id from nett.transactions t join nett.ledger_lines l on l.transaction_id = t.id
+          where t.kind = 'opening_balance' and l.account_id = ${account.id}`;
+        return { accountId: account.id, startingId: starting!.id };
+      },
+      { now: NOW },
+    );
+    const today = { purchaseDate: '2026-12-09', bookingDate: undefined };
+    const batch = { ...world.batch, accountId: opened.accountId, sourceId: crypto.randomUUID() };
+    await feed(world, {
+      ...batch,
+      rows: [booked({ ...today, amount: LKR(1080), description: 'Sample refund desk' })],
+    });
+    const credit = await ingestSms(world, {
+      type: 'credit',
+      amount: '10.00',
+      acct: '7777',
+      at: '2026-12-09T09:00:00Z',
+    });
+    // The feed links the typed starting balance, and the held credit settles into it.
+    const link = booked({
+      ...today,
+      amount: LKR(1000),
+      description: 'Sample opening',
+      matchTransactionId: opened.startingId,
+    });
+    await expect(feed(world, nextCapture(batch, [link]))).resolves.toMatchObject({
+      structured: { rows: [{ action: 'link', transactionId: opened.startingId }] },
+    });
+    await expect(smsOriginals(world, opened.startingId)).resolves.toStrictEqual([credit.detail?.originalId]);
+    const firstStatement = statementFile({
+      account: '8000077777',
+      opening: 50_000,
+      period: ['2026-11-01', '2026-11-30'],
+      rows: [{ date: '2026-11-18', desc: 'PURCHASE SAMPLE MART', amount: -1500 }],
+    });
+    return { world, opened, originalId: credit.detail?.originalId, firstStatement };
   }
 
   it('treats a feed posting without a description as no name, for a later SMS and a manual add', async () => {
@@ -477,62 +549,48 @@ describe('bank feed holds a person can see and get past', () => {
     });
 
     it('holds the message again when the first statement replaces the starting balance it settled into', async () => {
-      const world = await workspace();
-      const opened = await asUser(
-        world.user,
-        async (ctx) => {
-          const account = await accounts.createAccount(ctx, {
-            kind: 'bank',
-            name: 'Sample opened',
-            currency: 'LKR',
-            startingBalanceMinor: 1000,
-          });
-          // The synthetic bank's code, as createBank sets it (the catalog lists only real banks).
-          await ctx.tx`update nett.accounts set bank_code = 'testbank' where id = ${account.id}`;
-          await accounts.addAlias(ctx, account.id, { kind: 'account_number', value: '8000077777' });
-          const [starting] = await ctx.tx<{ id: string }[]>`
-            select t.id from nett.transactions t join nett.ledger_lines l on l.transaction_id = t.id
-            where t.kind = 'opening_balance' and l.account_id = ${account.id}`;
-          return { accountId: account.id, startingId: starting!.id };
-        },
-        { now: NOW },
-      );
-      const today = { purchaseDate: '2026-12-09', bookingDate: undefined };
-      const batch = { ...world.batch, accountId: opened.accountId, sourceId: crypto.randomUUID() };
-      await feed(world, {
-        ...batch,
-        rows: [booked({ ...today, amount: LKR(1080), description: 'Sample refund desk' })],
-      });
-      const credit = await ingestSms(world, {
-        type: 'credit',
-        amount: '10.00',
-        acct: '7777',
-        at: '2026-12-09T09:00:00Z',
-      });
-      // The feed links the typed starting balance, and the held credit settles into it.
-      const link = booked({
-        ...today,
-        amount: LKR(1000),
-        description: 'Sample opening',
-        matchTransactionId: opened.startingId,
-      });
-      await expect(feed(world, nextCapture(batch, [link]))).resolves.toMatchObject({
-        structured: { rows: [{ action: 'link', transactionId: opened.startingId }] },
-      });
-      await expect(smsOriginals(world, opened.startingId)).resolves.toStrictEqual([
-        credit.detail?.originalId,
-      ]);
-      const bytes = statementFile({
-        account: '8000077777',
-        opening: 50_000,
-        period: ['2026-11-01', '2026-11-30'],
-        rows: [{ date: '2026-11-18', desc: 'PURCHASE SAMPLE MART', amount: -1500 }],
-      });
-      await expect(importFile(world, 'opened.txt', bytes)).resolves.toMatchObject({ status: 'reconciled' });
+      const { world, opened, originalId, firstStatement } = await creditSettledIntoStartingBalance();
+      const importer = { type: 'web' as const, id: 'sample-import-session', label: 'Sample importer' };
+      await expect(
+        importFile(world, 'opened.txt', firstStatement, { actor: importer }),
+      ).resolves.toMatchObject({ status: 'reconciled' });
       await expect(smsOriginals(world, opened.startingId)).resolves.toStrictEqual([]);
-      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([
-        credit.detail?.originalId,
-      ]);
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([originalId]);
+      const [audit] = await asUser(
+        world.user,
+        async (ctx) => ctx.tx<
+          {
+            actor_type: string;
+            actor_id: string;
+            actor_label: string;
+            target_type: string;
+            detail: unknown;
+          }[]
+        >`
+          select actor_type::text, actor_id, actor_label, target_type, detail from nett.audit_log
+          where action = 'message.held_again' and target_id = ${String(originalId)}`,
+      );
+      expect(audit).toStrictEqual({
+        actor_type: 'web',
+        actor_id: 'sample-import-session',
+        actor_label: 'Sample importer',
+        target_type: 'original',
+        detail: { transactionId: opened.startingId },
+      });
+      await expect(transactionState(world, opened.startingId)).resolves.toBe('void');
+    });
+
+    it('shows a message held again for 31 days from then, however long ago it arrived', async () => {
+      const { world, originalId, firstStatement } = await creditSettledIntoStartingBalance();
+      // The first statement comes 40 days after the credit, which the queue's window has long left.
+      const later = new Date(NOW.getTime() + 40 * 86_400_000);
+      await expect(importFile(world, 'opened.txt', firstStatement, { now: later })).resolves.toMatchObject({
+        status: 'reconciled',
+      });
+      await expect(heldOn(world, later).then(originalIdsOf)).resolves.toStrictEqual([originalId]);
+      // And it leaves the queue 31 days after it was held again, like any held message.
+      const gone = new Date(later.getTime() + 32 * 86_400_000);
+      await expect(heldOn(world, gone).then(originalIdsOf)).resolves.toStrictEqual([]);
     });
 
     it('still refuses to undo an entry an SMS joined on its own', async () => {

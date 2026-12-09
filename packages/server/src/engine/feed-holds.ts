@@ -5,7 +5,7 @@ import type { Ctx } from '../db.ts';
 import { writeAuditRow } from '../db.ts';
 import type { HeldBankMessage } from '../contracts.ts';
 import { loadProfile } from './places.ts';
-import { joinFits, readFeed, tooManyCandidates } from './feed-duplicates.ts';
+import { HELD_REASON, heldMark, joinFits, readFeed, tooManyCandidates } from './feed-duplicates.ts';
 import type { AccountMovement, FeedLine } from './feed-duplicates.ts';
 import { jsonValue, toInstant } from './rows.ts';
 import { insertEvidence } from './write.ts';
@@ -35,7 +35,10 @@ function isMoney(value: unknown): value is Money {
   );
 }
 
-/** Newest first, received in the last HELD_MESSAGE_DAYS of the owner's days, at most `limit`. */
+/**
+ * Most recently held first, held in the last HELD_MESSAGE_DAYS of the owner's days, at most
+ * `limit`. A message held before `heldAt` was kept counts from when it arrived, as before.
+ */
 export async function listHeldBankMessages(
   ctx: Ctx,
   limit: number = HELD_MESSAGE_LIMIT,
@@ -45,9 +48,10 @@ export async function listHeldBankMessages(
   const rows = await ctx.tx<HeldRow[]>`
     select id, parse->>'accountId' as account_id, received_at, parse->'held' as held
     from nett.originals
-    where kind = 'sms' and status = 'unrouted' and parse->>'error' = 'bank_feed_overlap'
-      and received_at >= (${since}::date::timestamp at time zone ${profile.timeZone})
-    order by received_at desc, id limit ${limit}`;
+    where kind = 'sms' and status = 'unrouted' and parse->>'error' = ${HELD_REASON}
+      and coalesce((parse->>'heldAt')::timestamptz, received_at)
+          >= (${since}::date::timestamp at time zone ${profile.timeZone})
+    order by coalesce((parse->>'heldAt')::timestamptz, received_at) desc, id limit ${limit}`;
   return rows.map((row) => ({
     originalId: row.id,
     accountId: row.account_id,
@@ -156,7 +160,7 @@ export async function settleHeldMessages(
     claimed.add(payment);
     // oxlint-disable-next-line no-await-in-loop -- each message claims its payment before the next looks
     await insertEvidence(ctx, [{ transactionId: payment, role: 'sms', originalId: message.id }]);
-    const { error: _error, ...parse } = message.parse;
+    const { error: _error, heldAt: _heldAt, ...parse } = message.parse;
     // oxlint-disable-next-line no-await-in-loop -- see above
     await ctx.tx`update nett.originals set status = 'parsed',
       parse = ${ctx.tx.json(jsonValue({ ...parse, settledBy: payment }))} where id = ${message.id}`;
@@ -167,7 +171,7 @@ export async function settleHeldMessages(
 
 /**
  * A voided or undone payment gives back the held messages that settled into it: each returns to
- * held (`unrouted`, `bank_feed_overlap`, its facts and merchant kept, `settledBy` cleared), its
+ * held (`unrouted`, `bank_feed_overlap` as of now, its facts and merchant kept, `settledBy` cleared), its
  * SMS evidence on the payment is removed so the voided entry no longer lists it, and it is audited
  * (`message.held_again`). It shows in the review queue again instead of vanishing with the void.
  * Runs under the void's lock on the transaction row; repeating it finds nothing left to restore. A
@@ -176,7 +180,7 @@ export async function settleHeldMessages(
 export async function restoreHeldMessages(ctx: Ctx, transactionId: string): Promise<string[]> {
   const rows = await ctx.tx<{ id: string }[]>`
     update nett.originals
-    set status = 'unrouted', parse = (parse - 'settledBy') || jsonb_build_object('error', 'bank_feed_overlap')
+    set status = 'unrouted', parse = (parse - 'settledBy') || ${ctx.tx.json(heldMark(ctx))}
     where kind = 'sms' and status = 'parsed' and parse->>'settledBy' = ${transactionId}
     returning id`;
   if (rows.length === 0) return [];
