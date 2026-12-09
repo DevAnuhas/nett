@@ -3,7 +3,7 @@
  * and what never does, with the version a consent records.
  */
 import { describe, expect, it } from 'vitest';
-import { AI_DISCLOSURE, AI_DISCLOSURE_VERSION } from '../src/ai-disclosure.ts';
+import { AI_DISCLOSURE, AI_DISCLOSURE_FORMATS_DRAFT, AI_DISCLOSURE_VERSION } from '../src/ai-disclosure.ts';
 
 function allText(): string[] {
   const d = AI_DISCLOSURE;
@@ -64,6 +64,50 @@ describe('the AI disclosure', () => {
   it('ends every sentence-length line with a full stop', () => {
     const d = AI_DISCLOSURE;
     for (const line of [d.intro, ...d.sent, ...d.neverSent, d.control]) {
+      expect(line.endsWith('.')).toBe(true);
+    }
+  });
+});
+
+describe('the learned-formats draft (Q108, docs/learned-formats.md §2.5)', () => {
+  const draft = AI_DISCLOSURE_FORMATS_DRAFT;
+
+  it('is a draft no consent can name: not approved, and not the current version', () => {
+    expect(draft.approved).toBe(false);
+    expect(draft.version).toContain('draft');
+    expect(draft.version).not.toBe(AI_DISCLOSURE_VERSION);
+  });
+
+  it('says what learning sends: masked words above the table, headings and first rows, one masked message', () => {
+    const sent = draft.sent.join(' ');
+    expect(sent).toContain(
+      'Every digit is replaced first, so no amount, balance, date or account number is sent.',
+    );
+    expect(sent).toContain('your name and address as the bank printed them');
+    expect(sent).toContain('one example with every digit replaced, and the sender’s name');
+    expect(sent).toContain('read on Nett’s own servers without AI');
+  });
+
+  it('no longer promises that bank messages never go, and still excludes codes and identifiers', () => {
+    const never = draft.neverSent.join(' ');
+    expect(never).not.toContain('raw bank messages');
+    expect(never).toContain('One-time codes and security messages.');
+    expect(never).toContain(
+      'Structured account and card identifiers, balances, bank references and phone numbers.',
+    );
+  });
+
+  it('keeps the approved words it does not change', () => {
+    expect(draft.sent.slice(1, 3)).toStrictEqual(AI_DISCLOSURE.sent.slice(1, 3));
+    expect(draft.neverSent.slice(1)).toStrictEqual(AI_DISCLOSURE.neverSent.slice(1));
+    expect(draft.control).toBe(AI_DISCLOSURE.control);
+    expect(draft.intro.startsWith(AI_DISCLOSURE.intro)).toBe(true);
+  });
+
+  it('writes Nett with a capital N, no markup, every line a sentence', () => {
+    for (const line of [draft.intro, ...draft.sent, ...draft.neverSent, draft.control]) {
+      expect(line).not.toMatch(/\bnett\b/u);
+      expect(line).not.toMatch(/[<>*_`#]/u);
       expect(line.endsWith('.')).toBe(true);
     }
   });

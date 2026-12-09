@@ -1500,3 +1500,16 @@ The owner authorized routine alerts for the opted-in development iPhone on 9 Dec
 Reuse the notification kinds, payload rules, scheduling and one-day outbox lifetime. The activation instant admits new alerts to APNs while web uses its existing eligibility. The dispatcher commits the APNs attempt before provider I/O and revalidates its outbox lease, exact registration and live sign-in before sending. It holds the existing owner and token fence for the bounded send. A known retry response or a pre-send signing failure reopens the attempt. First-success settlement and the same outbox serve both web push and native APNs.
 
 See the [iPhone push runbook](ios/PUSH.md) for rollout and disarming.
+
+## D-131 Learned formats: AI proposes a template, code reads and checks every file
+
+The owner decided on 9 December 2026 that Nett reads statements and SMS from any bank (W2, W3): AI learns a bank's format once, code reads every later file or message in it, and nothing AI produced is written before a deterministic check. The design is [learned formats](learned-formats.md).
+
+- **The model returns a template, never rows.** It maps columns and labels (statements) or wording and slots (SMS). Code reads every value from the real file with that map, so a model error can only make the file fail validation, never put a wrong amount in the ledger.
+- **The model never sees a digit.** Every digit of a statement sample or a bank message is replaced by `#`, shape-preserving. Code infers what depends on digits (the date format, decimals) from the real file; two date readings that both fit are a question, never a guess. This sends less than Q108's draft proposed: PDF text and SMS amounts are masked too.
+- **Validation before any write**: row count, dates, the running balance, opening plus movements equals closing, printed totals, duplicates, and that the signs can be proven at all. A file without balances or printed opening and closing cannot prove its signs and is not imported. A failure holds the import with the exact row and difference (J9), and the failed template is kept `rejected` so the same file is not relearned in a loop.
+- **Templates are per person** in `nett.learned_formats` (owner-only RLS, layout only). Sharing across people waits for the owner (question 1 in the design); the recommendation is to share only templates promoted into code by review.
+- **The plug-ins stay fast paths**, checked first. A file a saved template matches never reaches the model.
+- **Behind an off switch tied to the disclosure.** The learning call stays off until the owner approves `AI_DISCLOSURE_FORMATS_DRAFT` and it becomes the current disclosure; the switch alone cannot turn it on. Off is today's behaviour, byte for byte (the app API's unreadable-file fixture is unchanged).
+- **Same limits as every AI call**: the person's switch and consent, the demo exclusion, the global switch and cap with its latch, the spend reserved before the call and settled after it (an estimated cost for lost calls), a per-person rate, and no transaction held across the call.
+- **Photos and scanned PDFs are not in this decision.** They need the real page sent on every upload, with no deterministic repeat; that is a separate promise for the owner (PR 3).
