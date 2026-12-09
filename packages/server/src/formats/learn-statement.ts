@@ -38,26 +38,28 @@ import type { AiPorts } from '../contracts-ai-model.ts';
 import type { FormatModelPort, StatementLayoutRequest } from '../contracts-formats.ts';
 import type { Actor, Ctx, Sql } from '../db.ts';
 import { audit, isRefusal, withUser } from '../db.ts';
-import { aiUnavailable, aiUnavailableReason, NettError } from '../errors.ts';
-import { reserveLiveBudget } from '../ai/budget.ts';
+import { aiUnavailable, NettError } from '../errors.ts';
 import { categoryOwnerName } from '../ai/category-subject.ts';
 import { callAi, settleCall } from '../ai/explain-calls.ts';
 import type { CallResult } from '../ai/explain-calls.ts';
-import { checkAiGate, requireAiGate } from '../ai/gate.ts';
+import { checkAiGate } from '../ai/gate.ts';
 import { assertFileSize, storeOriginal } from '../engine/import-store.ts';
 import { detectStatement } from '../engine/parsers.ts';
 import { currencyOf, loadPlaces, loadProfile, STATEMENT_KINDS } from '../engine/places.ts';
 import { failedImport, heldByCheck, learnedFormat } from '../engine/import-reading.ts';
 import { importStatement } from '../imports.ts';
-import { FORMAT_SETTINGS, formatLearningOn } from './config.ts';
-import type { FormatSettings } from './config.ts';
+import { formatLearningOn } from './config.ts';
 import { statementLayoutRequest } from './payload.ts';
-import { reserveFormatCall } from './rate.ts';
+import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
+import type { LearnDeps } from './learn-common.ts';
 import { readLearnedStatement } from './statements.ts';
 import { activeStatementTemplates, retireLayout, saveTemplate } from './templates.ts';
 
 /** The institution a template of an account with no bank recorded is filed under. */
 export const LEARNED_BANK = 'learned';
+
+export { LEARN_DEPS } from './learn-common.ts';
+export type { LearnDeps } from './learn-common.ts';
 
 export type LearnAuditAction = 'web.learn_statement_format';
 
@@ -77,24 +79,6 @@ export interface LearnStatementInput {
   relearn?: boolean;
   now: Date;
 }
-
-/** What learning needs from outside the use-case: real in production, doubles in tests. */
-export interface LearnDeps {
-  /** The switch tied to the disclosure (config.ts). */
-  on: () => boolean;
-  gate: (ctx: Ctx, ports: AiPorts | null) => Promise<AiPorts>;
-  reserveBudget: typeof reserveLiveBudget;
-  settings: FormatSettings;
-  clock: () => number;
-}
-
-export const LEARN_DEPS: LearnDeps = {
-  on: () => formatLearningOn(),
-  gate: async (ctx, ports) => requireAiGate(ctx, ports),
-  reserveBudget: reserveLiveBudget,
-  settings: FORMAT_SETTINGS,
-  clock: () => Date.now(),
-};
 
 interface Account {
   id: string;
@@ -191,14 +175,6 @@ export async function learnOffer(
   return { accounts };
 }
 
-async function reserve(ctx: Ctx, deps: LearnDeps): Promise<string> {
-  const callId = await reserveFormatCall(ctx);
-  const refusal = await deps.reserveBudget(ctx, callId);
-  // Throwing rolls the reservation back with this transaction: a refused call leaves no row.
-  if (refusal === 'off' || refusal === 'cap') throw aiUnavailable(refusal);
-  return callId;
-}
-
 /** Step 1, one short transaction. */
 async function prepare(
   ctx: Ctx,
@@ -218,7 +194,7 @@ async function prepare(
   if (sample === null) throw new NettError('invalid_input', 'This file is empty.');
   const live = await deps.gate(ctx, ports);
   if (live.formats === undefined) throw aiUnavailable('off');
-  const callId = await reserve(ctx, deps);
+  const callId = await reserveLearning(ctx, deps);
   const request = statementLayoutRequest(sample, await categoryOwnerName(ctx));
   const profile = await loadProfile(ctx);
   return {
@@ -320,12 +296,6 @@ async function write(
   );
 }
 
-function errorDetail(error: unknown): Record<string, unknown> {
-  if (!(error instanceof NettError)) return { error: 'internal' };
-  const reason = aiUnavailableReason(error);
-  return { error: error.code, ...(reason === null ? {} : { reason }) };
-}
-
 function resultDetail(result: ImportResult, called: boolean): Record<string, unknown> {
   const check = result.heldReason?.kind === 'format_check_failed' ? result.heldReason.check : null;
   return { status: result.status, called, ...(check === null ? {} : { check }) };
@@ -370,7 +340,7 @@ export async function learnStatementFormat(
     await audit(sql, actor, {
       action,
       outcome: isRefusal(error) ? 'denied' : 'error',
-      detail: errorDetail(error),
+      detail: learnErrorDetail(error),
     }).catch(() => null);
     throw error;
   }

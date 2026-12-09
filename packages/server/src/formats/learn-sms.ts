@@ -1,0 +1,227 @@
+// oxlint-disable import/max-dependencies -- the learn flow ties the gate, the call, the template and the SMS pipeline together
+/**
+ * Learning a bank message's wording (docs/learned-formats.md §8.2, D-131), from one message Nett
+ * already stored and could not read (its plug-in or learned wordings did not match). Like the
+ * statement flow, no transaction stays open across the model call:
+ *
+ *   0. the switch: off means no read, no request, no call (`ai_unavailable` off);
+ *   1. a short transaction: the stored message (RLS), its sender still one of the person's banks,
+ *      a reading that already works (then it is processed and nothing is sent), the security
+ *      filter and the mask (a code or security message is refused here, before any request
+ *      exists), the gate, the rate and the reserved spend;
+ *   2. the call; 3. its settlement;
+ *   4. code resolves the answer against the masked example and the real message (core sms.ts):
+ *      the slots each kind needs, the bank's own words agreeing with the direction, a date that
+ *      reads near the day it arrived, a sure reading of the real message;
+ *   5. one transaction: the wording saved and the message processed by it, or the refusal kept.
+ */
+import { maskSmsExample, resolveSmsTemplate } from '@nett/core/formats/sms.ts';
+import type { SmsTemplateOutput } from '@nett/core/formats/sms.ts';
+import type { AiPorts } from '../contracts-ai-model.ts';
+import type { FormatModelPort, SmsTemplateRequest } from '../contracts-formats.ts';
+import type { Actor, Ctx, Sql } from '../db.ts';
+import { audit, isRefusal, withUser } from '../db.ts';
+import { aiUnavailable, NettError } from '../errors.ts';
+import { callAi, settleCall } from '../ai/explain-calls.ts';
+import type { CallResult } from '../ai/explain-calls.ts';
+import { currencyOf, loadPlaces, loadProfile } from '../engine/places.ts';
+import { processSms } from '../engine/sms.ts';
+import { readSms, senderReader } from '../engine/sms-reading.ts';
+import type { StoredSms } from '../engine/sms-reading.ts';
+import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
+import type { LearnDeps } from './learn-common.ts';
+import { boundAccount, senderKey } from './senders.ts';
+import { rejectSmsTemplate, saveSmsTemplate } from './sms-templates.ts';
+
+export type LearnSmsAuditAction = 'web.learn_sms_format';
+
+export interface SmsFormatCaller {
+  actor: Actor;
+  audit: { action: LearnSmsAuditAction };
+}
+
+export interface LearnSmsResult {
+  /** learned: a new wording read the message; read: it already read; refused: code would not keep it. */
+  status: 'learned' | 'read' | 'refused';
+  /** What processing the message did (an estimate, a question, …), when it was processed. */
+  outcome: string | null;
+  transactionId: string | null;
+  /** refused: why, as the resolver said it (a code, never the message). */
+  failure: string | null;
+}
+
+type Prepared =
+  | { kind: 'done'; result: LearnSmsResult }
+  | {
+      kind: 'call';
+      port: FormatModelPort;
+      callId: string;
+      request: SmsTemplateRequest;
+      sms: StoredSms;
+      bankCode: string;
+      accountId: string | null;
+      currency: string;
+      timeZone: string;
+    };
+
+interface OriginalRow {
+  id: string;
+  sender: string | null;
+  body: string | null;
+  received_at: Date;
+  status: string;
+}
+
+async function storedMessage(ctx: Ctx, originalId: string): Promise<StoredSms> {
+  const [row] = await ctx.tx<OriginalRow[]>`
+    select id, sender, body, received_at, status from nett.originals where id = ${originalId} and kind = 'sms'`;
+  if (row === undefined || row.sender === null || row.body === null) {
+    throw new NettError('not_found', 'message not found');
+  }
+  if (row.status !== 'ignored') throw new NettError('invalid_input', 'Nett already read this message.');
+  return { id: row.id, sender: row.sender, text: row.body, receivedAt: row.received_at.toISOString() };
+}
+
+async function processed(
+  ctx: Ctx,
+  sms: StoredSms,
+  status: LearnSmsResult['status'],
+): Promise<LearnSmsResult> {
+  const result = await processSms(ctx, sms);
+  return { status, outcome: result.outcome, transactionId: result.transactionId, failure: null };
+}
+
+/** Step 1, one short transaction. */
+async function prepare(
+  ctx: Ctx,
+  ports: AiPorts | null,
+  job: { originalId: string; deps: LearnDeps },
+): Promise<Prepared> {
+  const sms = await storedMessage(ctx, job.originalId);
+  const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
+  const reader = await senderReader(ctx, sms.sender, places);
+  if (reader === null) throw new NettError('invalid_input', 'No bank of yours sends from this sender.');
+  const already = await readSms(ctx, reader, { sms, profile });
+  if (already.parsed.type !== 'unrecognised') {
+    return { kind: 'done', result: await processed(ctx, sms, 'read') };
+  }
+  // One-time codes never reach storage; security messages from a bank's sender stop here.
+  const masked = maskSmsExample(sms.text);
+  if (masked === null) {
+    throw new NettError(
+      'invalid_input',
+      'Nett doesn’t learn from messages about codes, passwords or your security.',
+    );
+  }
+  const live = await job.deps.gate(ctx, ports);
+  if (live.formats === undefined) throw aiUnavailable('off');
+  const callId = await reserveLearning(ctx, job.deps);
+  const accountId = await boundAccount(ctx, sms.sender);
+  const account = accountId === null ? undefined : places.byId.get(accountId);
+  return {
+    kind: 'call',
+    port: live.formats,
+    callId,
+    request: { sender: senderKey(sms.sender), text: masked },
+    sms,
+    bankCode: reader.bankCode,
+    accountId: account?.id ?? null,
+    currency: account === undefined ? profile.baseCurrency : currencyOf(account),
+    timeZone: profile.timeZone,
+  };
+}
+
+/** Steps 4 and 5: code decides, then one transaction saves and processes, or keeps the refusal. */
+async function write(
+  ctx: Ctx,
+  answer: SmsTemplateOutput,
+  prepared: Extract<Prepared, { kind: 'call' }>,
+): Promise<LearnSmsResult> {
+  const { sms, request } = prepared;
+  const resolved = resolveSmsTemplate(
+    answer,
+    { masked: request.text, text: sms.text },
+    {
+      sender: sms.sender,
+      receivedAt: sms.receivedAt,
+      timeZone: prepared.timeZone,
+      currency: prepared.currency,
+    },
+  );
+  if (!resolved.ok) {
+    await rejectSmsTemplate(ctx, {
+      sender: request.sender,
+      bankCode: prepared.bankCode,
+      failure: resolved.failure,
+      callId: prepared.callId,
+    });
+    return { status: 'refused', outcome: null, transactionId: null, failure: resolved.failure };
+  }
+  await saveSmsTemplate(ctx, {
+    template: resolved.template,
+    bankCode: prepared.bankCode,
+    accountId: prepared.accountId,
+    callId: prepared.callId,
+  });
+  return processed(ctx, sms, 'learned');
+}
+
+/** Learns the wording of one stored message and processes the message by it. See the module comment. */
+export async function learnSmsFormat(
+  sql: Sql,
+  caller: SmsFormatCaller,
+  ports: AiPorts | null,
+  job: { originalId: string; now: Date; deps?: LearnDeps },
+): Promise<LearnSmsResult> {
+  const deps = job.deps ?? LEARN_DEPS;
+  const { actor } = caller;
+  const { action } = caller.audit;
+  const now = { now: job.now };
+  try {
+    if (!deps.on()) throw aiUnavailable('off');
+    const prepared = await withUser(
+      sql,
+      actor,
+      async (ctx) => prepare(ctx, ports, { originalId: job.originalId, deps }),
+      now,
+    );
+    if (prepared.kind === 'done') {
+      await audit(sql, actor, {
+        action,
+        outcome: 'ok',
+        targetType: 'original',
+        targetId: job.originalId,
+        detail: { status: 'read', called: false },
+      });
+      return prepared.result;
+    }
+    const call: CallResult<SmsTemplateOutput> = await callAi(
+      async (signal) => prepared.port.learnSmsTemplate(prepared.request, signal),
+      { startedAt: job.now, timeoutMs: deps.settings.modelTimeoutMs, clock: deps.clock },
+    );
+    await withUser(sql, actor, async (ctx) => settleCall(ctx, prepared.callId, call), now);
+    if (!call.ok) throw call.error;
+    const { value } = call.answer;
+    const result = await withUser(sql, actor, async (ctx) => write(ctx, value, prepared), now);
+    const detail = {
+      status: result.status,
+      called: true,
+      ...(result.failure === null ? {} : { failure: result.failure }),
+    };
+    await audit(sql, actor, {
+      action,
+      outcome: 'ok',
+      targetType: 'original',
+      targetId: job.originalId,
+      detail,
+    });
+    return result;
+  } catch (error) {
+    await audit(sql, actor, {
+      action,
+      outcome: isRefusal(error) ? 'denied' : 'error',
+      detail: learnErrorDetail(error),
+    }).catch(() => null);
+    throw error;
+  }
+}

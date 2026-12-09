@@ -9,8 +9,8 @@ import type { IngestSmsInput, IngestSmsResult } from './contracts.ts';
 import { NettError } from './errors.ts';
 import { advisoryLock, beforeStart, loadPlaces, loadProfile } from './engine/places.ts';
 import { parserBySender, registeredParsers } from './engine/parsers.ts';
-import type { Places } from './engine/places.ts';
-import { allowedParser, hasStatementPlace, parseWith, processSms } from './engine/sms.ts';
+import type { Places, Profile } from './engine/places.ts';
+import { hasStatementPlace, parseWith, processSms, readSms, senderReader } from './engine/sms.ts';
 import type { StoredSms } from './engine/sms.ts';
 
 const MAX_TEXT = 1000;
@@ -85,7 +85,7 @@ export function isNumberShapedSender(sender: string): boolean {
  *     has whose parser reads the text as an alert, stored under that bank's sender id. None, or
  *     more than one, and it is dropped: a guess is never stored.
  */
-function routeSms(input: IngestSmsInput, places: Places, timeZone: string): Route | null {
+function routeByContent(input: IngestSmsInput, places: Places, timeZone: string): Route | null {
   const sender = input.sender.trim();
   const sms = (as: string): StoredSms => ({
     id: '',
@@ -93,10 +93,6 @@ function routeSms(input: IngestSmsInput, places: Places, timeZone: string): Rout
     sender: as,
     receivedAt: input.receivedAt,
   });
-  const bySender = allowedParser(sender, places);
-  if (bySender !== null) {
-    return { parser: bySender, parsed: parseWith(bySender, sms(sender), timeZone), sender };
-  }
   if (parserBySender(sender) !== null || isNumberShapedSender(sender)) return null;
   const readers = registeredParsers()
     .filter((parser) => hasStatementPlace(places, parser.bankCode))
@@ -110,6 +106,23 @@ function routeSms(input: IngestSmsInput, places: Places, timeZone: string): Rout
   return only !== undefined && others.length === 0 ? only : null;
 }
 
+/**
+ * Which of the user's banks a text belongs to, read: by its sender (the bank's plug-in, or a sender
+ * the person bound to an account, D-131, each falling back to the learned wordings), else by content.
+ */
+async function routeSms(
+  ctx: Ctx,
+  input: IngestSmsInput,
+  loaded: { places: Places; profile: Profile },
+): Promise<Route | null> {
+  const sender = input.sender.trim();
+  const bySender = await senderReader(ctx, sender, loaded.places);
+  if (bySender === null) return routeByContent(input, loaded.places, loaded.profile.timeZone);
+  const sms = { id: '', text: input.text, sender, receivedAt: input.receivedAt };
+  const { parsed } = await readSms(ctx, bySender, { sms, profile: loaded.profile });
+  return { parser: bySender, parsed, sender };
+}
+
 /** Idempotent by fingerprint and by the same text within ±15 minutes (a retry). OTPs are dropped before anything is stored. Must finish well under 1 s. */
 export async function ingestSms(ctx: Ctx, input: IngestSmsInput): Promise<IngestSmsResult> {
   validate(input);
@@ -117,7 +130,7 @@ export async function ingestSms(ctx: Ctx, input: IngestSmsInput): Promise<Ingest
   if (isOtp(input.text)) return { status: 'dropped', detail: { outcome: 'otp' } };
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
   // D-030/D-048: a text no bank of the user's reads is never stored, not even as 'ignored'.
-  const route = routeSms(input, places, profile.timeZone);
+  const route = await routeSms(ctx, input, { places, profile });
   if (route === null) return { status: 'dropped', detail: { outcome: 'sender_not_allowed' } };
   const { parser, parsed, sender } = route;
   if (parsed.type === 'otp') return { status: 'dropped', detail: { outcome: 'otp' } };

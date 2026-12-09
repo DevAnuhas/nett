@@ -39,6 +39,10 @@ describe('learnStatementFormat with the switch off', () => {
         },
       },
       formats: {
+        learnSmsTemplate: async () => {
+          calls.push('learn sms');
+          throw new Error('unused');
+        },
         learnStatementLayout: async () => {
           calls.push('learn');
           return {

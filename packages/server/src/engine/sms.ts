@@ -3,21 +3,20 @@ import { planSms } from '@nett/core/reconcile/index.ts';
 import type { BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { afterPosted } from './hooks.ts';
-import { parserBySender } from './parsers.ts';
-import { loadPlaces, loadProfile, STATEMENT_KINDS } from './places.ts';
+import { loadPlaces, loadProfile } from './places.ts';
 import type { Places, Profile } from './places.ts';
 import { routeRef } from './routing.ts';
 import { jsonValue } from './rows.ts';
 import { loadSmsInput } from './sms-load.ts';
+import { readSms, senderReader } from './sms-reading.ts';
+import type { StoredSms } from './sms-reading.ts';
+
 import { writeSmsPlan } from './sms-write.ts';
 import type { SmsWriteResult } from './sms-write.ts';
 
-export interface StoredSms {
-  id: string;
-  text: string;
-  sender: string;
-  receivedAt: string;
-}
+/** The reading helpers, for ingest (one door to the SMS pipeline). */
+export { hasStatementPlace, parseWith, readSms, senderReader } from './sms-reading.ts';
+export type { StoredSms } from './sms-reading.ts';
 
 type OriginalStatus = 'parsed' | 'ignored' | 'unrouted' | 'failed';
 
@@ -28,27 +27,6 @@ async function setStatus(
   parse: Record<string, unknown>,
 ): Promise<void> {
   await ctx.tx`update nett.originals set status = ${status}, parse = ${ctx.tx.json(jsonValue(parse))} where id = ${id}`;
-}
-
-/** Whether the user has a live statement place (bank account or card) at this bank. */
-export function hasStatementPlace(places: Places, bankCode: string): boolean {
-  return places.list.some((p) => STATEMENT_KINDS.has(p.kind) && !p.archived && p.bankCode === bankCode);
-}
-
-/** The bank's plug-in, but only when the user has a (live) statement place at that bank (§5.1 step 3). */
-export function allowedParser(sender: string, places: Places): BankParser | null {
-  const parser = parserBySender(sender);
-  if (!parser) return null;
-  return hasStatementPlace(places, parser.bankCode) ? parser : null;
-}
-
-/** Parses with the plug-in; plug-ins are total, but a throw is still treated as unrecognised. */
-export function parseWith(parser: BankParser, sms: StoredSms, timeZone: string): ParsedSms {
-  try {
-    return parser.parseSms({ text: sms.text, sender: sms.sender, receivedAt: sms.receivedAt, timeZone });
-  } catch {
-    return { type: 'unrecognised' };
-  }
 }
 
 /** Classify structure without retaining any part of the message. */
@@ -84,13 +62,26 @@ export async function processSms(
   const [places, profile] = preloaded
     ? [preloaded.places, preloaded.profile]
     : await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
-  const parser = preloaded ? preloaded.parser : allowedParser(sms.sender, places);
+  const parser = preloaded ? preloaded.parser : await senderReader(ctx, sms.sender, places);
   if (!parser) {
     await setStatus(ctx, sms.id, 'ignored', { error: 'sender_not_allowed' });
     return { outcome: 'sender_not_allowed', transactionId: null, questionIds: [] };
   }
-  const parsed = preloaded?.parsed ?? parseWith(parser, sms, profile.timeZone);
-  const meta = { parser: parser.bankCode, version: parser.parserVersion, result: parsed.type };
+  const reading = preloaded?.parsed
+    ? { parsed: preloaded.parsed, learned: null }
+    : await readSms(ctx, parser, { sms, profile });
+  const { parsed } = reading;
+  const meta = {
+    parser: parser.bankCode,
+    version: parser.parserVersion,
+    result: parsed.type,
+    ...(reading.learned === null
+      ? {}
+      : {
+          learned: reading.learned.id,
+          ...(reading.learned.unsure === null ? {} : { unsure: reading.learned.unsure }),
+        }),
+  };
   if (parsed.type === 'otp' || parsed.type === 'unrecognised') {
     await setStatus(
       ctx,
