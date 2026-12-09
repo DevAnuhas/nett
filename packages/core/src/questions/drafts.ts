@@ -362,9 +362,6 @@ export function personOverpaidQuestion(input: {
   };
 }
 
-/** At most this many accounts are offered, the likely one first: each gives an out and an in option. */
-export const SMS_UNSURE_ACCOUNTS = 4;
-
 /**
  * A bank SMS Nett could not read surely (D-132): which way did the money go, and on which account?
  * Installed iPhone builds show any single question and answer it by option id, so its actions are
@@ -377,7 +374,7 @@ export function smsUnsureQuestion(input: {
   amount: Money;
   /** The sender in its one form, as the person bound it. */
   sender: string;
-  /** The person's live bank accounts and cards. */
+  /** The person's live bank accounts and cards: every one is offered, the likely one first. */
   accounts: readonly Named[];
   /** The account the message names, or the sender's: offered first. */
   likelyAccountId: string | null;
@@ -393,7 +390,7 @@ export function smsUnsureQuestion(input: {
   const offered = [
     ...(likely === null ? [] : [likely]),
     ...input.accounts.filter((a) => a.id !== likely?.id),
-  ].slice(0, SMS_UNSURE_ACCOUNTS);
+  ];
   const amount = formatMoney(input.amount, { sign: 'never' });
   const directions: readonly ('out' | 'in')[] = input.direction === 'in' ? ['in', 'out'] : ['out', 'in'];
   const options: QuestionOption[] = [

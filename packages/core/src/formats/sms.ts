@@ -10,7 +10,7 @@
  * Pure, never throws.
  */
 import { normalizeMerchant } from '../parsers/merchant.ts';
-import { isOtp } from '../parsers/otp.ts';
+import { isOtp, withoutOtpWarnings } from '../parsers/otp.ts';
 import { instantToLocal, localToIso, parseIsoInstant } from '../parsers/shared/dates.ts';
 import { accountRefFromPrinted, parseClock, positiveMoney } from '../parsers/shared/sms.ts';
 import { cleanText } from '../parsers/shared/text.ts';
@@ -85,10 +85,22 @@ const SECURITY = [
   /\bauthori[sz]ation\b/iu,
 ] as const;
 
+/**
+ * A bank's do-not-share footer that lists more than the OTP ('Never share your OTP/PIN with
+ * anyone'), beyond the OTP-only footer otp.ts already strips.
+ */
+const CODE_FOOTER =
+  /(?:do\s*not|don'?t|never)\s+(?:share|disclose|reveal|give)\s+(?:your\s+|the\s+|this\s+|any\s+)?(?:otp|one[\s-]*time[\s-]*password|pin|password|passcode)s?(?:\s*(?:\/|,|or|and|&)\s*(?:otp|one[\s-]*time[\s-]*password|pin|password|passcode)s?)*(?:\s+with\s+anyone)?/giu;
+
+/**
+ * The strict filter for a sender the person bound, and for learning (D-132): a one-time code, or a
+ * message about codes, passwords, sign-ins, devices or blocked cards. A bank's do-not-share footer
+ * is read past first, as `isOtp` reads past Sampath's, so an alert that merely carries one is not.
+ */
 export function isSecurityText(text: string): boolean {
-  if (isOtp(text)) return true;
-  const t = cleanText(text);
-  return SECURITY.some((re) => re.test(t));
+  // The wider footer first ('OTP/PIN'), then the OTP-only one otp.ts reads past.
+  const t = withoutOtpWarnings(cleanText(text).replaceAll(CODE_FOOTER, ' '));
+  return isOtp(t) || SECURITY.some((re) => re.test(t));
 }
 
 /**
@@ -122,11 +134,25 @@ export interface SmsFacts {
 /** Which way the money went, as the template's kind or the bank's own words say; null: neither says. */
 export type SmsDirection = 'out' | 'in' | null;
 
-/** An unsure reading's facts and likely direction: what the person is asked to confirm (D-132). */
+/** An unsure reading's facts, likely direction and kind: what the person is asked to confirm (D-132). */
 export interface SmsUnsureReading {
   facts: SmsFacts;
   direction: SmsDirection;
+  /** The kind the template or the answer gave (an ATM answer posts as a withdrawal); null: none. */
+  smsKind: SmsKind | null;
 }
+
+/**
+ * The account of a bound sender's message whose wording names none: its binding says which, so it
+ * is never routed by (D-132). Only a sender the person bound can learn such a wording.
+ */
+export const NO_ACCOUNT: AccountRef = { kind: 'account_number', value: '' };
+
+/** At most this many free-text slots (merchant, balance, other): each is a lazy match. */
+const MAX_FREE_TEXT_SLOTS = 3;
+
+/** A money-shaped figure in a masked example: '#,###.##', '##.##'. */
+const MONEY_FIGURE = /(?<![#\w])#{1,3}(?:,#{3})*\.#{2}(?![#\w])/gu;
 
 export type SmsResolveResult =
   | { ok: true; template: SmsTemplate; parsed: ParsedSms }
@@ -180,21 +206,27 @@ function count(slots: readonly { name: SlotName }[], name: SlotName): number {
   return slots.filter((s) => s.name === name).length;
 }
 
-/** What each kind needs, so an unsure answer never becomes a template. */
-function checkSlots(kind: SmsKind, slots: readonly { name: SlotName }[]): void {
+/** Slots read as free text, up to the wording after them. */
+const LAZY: ReadonlySet<SlotName> = new Set(['merchant', 'balance', 'other']);
+
+/**
+ * What each kind needs, so an unsure answer never becomes a template. A bound sender's wording may
+ * name no account: the binding says which.
+ */
+function checkSlots(kind: SmsKind, slots: readonly { name: SlotName }[], bound: boolean): void {
   if (count(slots, 'amount') !== 1) refuse('exactly one amount');
   for (const once of ['currency', 'account', 'merchant', 'date', 'time', 'balance'] as const) {
     if (count(slots, once) > 1) refuse(`at most one ${once}`);
   }
-  if (kind !== 'declined' && count(slots, 'account') !== 1) refuse('an account');
+  if (slots.filter((s) => LAZY.has(s.name)).length > MAX_FREE_TEXT_SLOTS) refuse('too many free-text slots');
+  if (kind !== 'declined' && count(slots, 'account') !== 1 && !(bound && count(slots, 'account') === 0)) {
+    refuse('an account');
+  }
   if ((kind === 'card_purchase' || kind === 'declined') && count(slots, 'merchant') !== 1) {
     refuse('a merchant');
   }
   if (count(slots, 'time') === 1 && count(slots, 'date') === 0) refuse('a time needs a date');
 }
-
-/** Slots read as free text, up to the wording after them. */
-const LAZY: ReadonlySet<SlotName> = new Set(['merchant', 'balance', 'other']);
 
 /**
  * The bank's own words must agree with the direction the model learned: a single message has no
@@ -239,15 +271,18 @@ function partsOf(masked: string, slots: readonly { name: SlotName; text: string 
     const found = masked.indexOf(slot.text, at);
     if (found === -1) refuse(`the ${slot.name} slot is not in the example after what came before it`);
     const previous = parts.at(-1);
-    if (found > at) parts.push({ lit: masked.slice(at, found) });
-    else if (
+    const between = masked.slice(at, found);
+    if (
+      between.trim() === '' &&
       previous !== undefined &&
       'slot' in previous &&
       (LAZY.has(previous.slot) || LAZY.has(slot.name))
     ) {
-      // 'LKR1,250.00' is fine; a free-text slot needs wording around it to know where it ends.
+      // 'LKR1,250.00' is fine; a free-text slot needs words around it to know where it ends, or
+      // matching a long message nearly like it takes ever longer.
       refuse('a free-text slot with no wording between it and the next');
     }
+    if (found > at) parts.push({ lit: between });
     parts.push({ slot: slot.name });
     at = found + slot.text.length;
   }
@@ -340,6 +375,8 @@ export interface SmsContext {
   timeZone: string;
   /** The currency of the account the sender is for, used when the message names none. */
   currency: Currency;
+  /** The person bound this sender to an account: its wording may name none (NO_ACCOUNT). */
+  bound?: boolean;
 }
 
 /** The account a slot names: a full number, a masked suffix, or the last four of a card. */
@@ -377,6 +414,10 @@ export type SmsRead =
   | { kind: 'no_match' }
   | ({ kind: 'unsure'; reason: 'amount' | 'account' | 'date' } & SmsUnsureReading);
 
+function hasSlot(template: Pick<SmsTemplate, 'parts'>, name: SlotName): boolean {
+  return template.parts.some((p) => 'slot' in p && p.slot === name);
+}
+
 /** The direction a kind of message means. */
 function kindDirection(kind: SmsKind): SmsDirection {
   if (kind === 'account_credit') return 'in';
@@ -388,13 +429,16 @@ function build(match: RegExpExecArray, template: SmsTemplate, ctx: SmsContext): 
     template.currency.kind === 'slot' ? (group(match, 'currency') ?? '') : template.currency.code;
   const amount = positiveMoney(currency, group(match, 'amount') ?? '');
   const at = occurredAt(match, template, ctx);
-  const account = accountOf(group(match, 'account'), template.kind);
+  const account =
+    accountOf(group(match, 'account'), template.kind) ??
+    (ctx.bound === true && !hasSlot(template, 'account') ? NO_ACCOUNT : null);
   const merchantRaw = group(match, 'merchant') ?? '';
   const unsure = (reason: 'amount' | 'account' | 'date'): SmsRead => ({
     kind: 'unsure',
     reason,
     facts: { amount, occurredAt: at, merchant: merchantRaw === '' ? null : merchantRaw, account },
     direction: kindDirection(template.kind),
+    smsKind: template.kind,
   });
   if (amount === null) return unsure('amount');
   if (at === null) return unsure('date');
@@ -475,27 +519,55 @@ function guarded<T>(
   }
 }
 
-/** The answer's kind, slots and the example cut into wording and slots; null when no transaction. */
-function shapeOf(
-  answer: unknown,
-  masked: string,
-): { kind: SmsKind; slots: readonly { name: SlotName; text: string }[]; parts: SmsPart[] } | null {
+/** An answer cut against its example: its kind (null when it gave none), slots and wording. */
+interface Shape {
+  kind: SmsKind | null;
+  transaction: boolean;
+  slots: readonly { name: SlotName; text: string }[];
+  parts: SmsPart[];
+  masked: string;
+}
+
+/**
+ * The answer cut into wording and slots; null only for a clean "not a transaction" (no kind, no
+ * slot). An answer that contradicts itself is cut too, so it can be asked about.
+ */
+function shapeOf(answer: unknown, masked: string): Shape | null {
   const out = readSmsOutput(answer);
-  if (!out.is_transaction || out.kind === null) return null;
-  checkSlots(out.kind, out.slots);
-  return { kind: out.kind, slots: out.slots, parts: partsOf(masked, out.slots) };
+  if (!out.is_transaction && out.kind === null && out.slots.length === 0) return null;
+  return {
+    kind: out.kind,
+    transaction: out.is_transaction,
+    slots: out.slots,
+    parts: partsOf(masked, out.slots),
+    masked,
+  };
+}
+
+/** Two money figures printed and none marked the balance: which is the amount is a guess. */
+function checkOneAmount(shape: Shape): void {
+  const figures = shape.masked.match(MONEY_FIGURE)?.length ?? 0;
+  if (figures >= 2 && count(shape.slots, 'balance') === 0) {
+    refuse('two amounts are printed and none is marked the balance', 'unsure');
+  }
 }
 
 /** The template a shape makes, read against the real message: one sure reading, or a refusal. */
 function checkedTemplate(
-  shape: { kind: SmsKind; slots: readonly { name: SlotName; text: string }[]; parts: SmsPart[] },
+  shape: Shape,
   text: string,
   ctx: SmsContext,
 ): { template: SmsTemplate; parsed: ParsedSms } {
-  checkDirection(shape.kind, shape.parts);
+  const { kind } = shape;
+  if (!shape.transaction || kind === null) {
+    refuse('the answer says both that it is and is not a transaction', 'unsure');
+  }
+  checkSlots(kind, shape.slots, ctx.bound === true);
+  checkOneAmount(shape);
+  checkDirection(kind, shape.parts);
   const match = compileSms(shape.parts).exec(cleanText(text));
   if (match === null) refuse('the template does not read the message it was learned from', 'no_match');
-  const template = templateOf(shape, match, ctx);
+  const template = templateOf(shape, kind, match, ctx);
   const dateText = group(match, 'date');
   if (dateText !== null && template.dateFormat === null) {
     refuse('the date reads two ways, or not near when it arrived', 'unsure');
@@ -508,17 +580,13 @@ function checkedTemplate(
   return { template, parsed: read.parsed };
 }
 
-function templateOf(
-  shape: { kind: SmsKind; slots: readonly { name: SlotName; text: string }[]; parts: SmsPart[] },
-  match: RegExpExecArray,
-  ctx: SmsContext,
-): SmsTemplate {
+function templateOf(shape: Shape, kind: SmsKind, match: RegExpExecArray, ctx: SmsContext): SmsTemplate {
   const dateText = group(match, 'date');
   const around = receivedDay(ctx.receivedAt, ctx.timeZone);
   return {
     schema: SMS_TEMPLATE_SCHEMA,
     sender: normalizeSender(ctx.sender),
-    kind: shape.kind,
+    kind,
     parts: shape.parts,
     currency: count(shape.slots, 'currency') === 1 ? { kind: 'slot' } : { kind: 'fixed', code: ctx.currency },
     dateFormat: dateText === null || around === null ? null : inferSmsDateFormat(dateText, around),
@@ -530,16 +598,13 @@ function templateOf(
  * (D-132): the facts its slots read, and the direction the bank's own words give (never the
  * model's, which may be what was refused). Null when the wording does not read the message.
  */
-function refusedReading(
-  shape: { kind: SmsKind; slots: readonly { name: SlotName; text: string }[]; parts: SmsPart[] },
-  text: string,
-  ctx: SmsContext,
-): SmsUnsureReading | null {
+function refusedReading(shape: Shape, text: string, ctx: SmsContext): SmsUnsureReading | null {
   const match = compileSms(shape.parts).exec(cleanText(text));
   if (match === null) return null;
-  const read = build(match, templateOf(shape, match, ctx), ctx);
+  // The facts its slots read; a purchase stands in only for an answer that gave no kind.
+  const read = build(match, templateOf(shape, shape.kind ?? 'card_purchase', match, ctx), ctx);
   const direction = wordsDirection(shape.parts);
-  if (read.kind === 'unsure') return { facts: read.facts, direction };
+  if (read.kind === 'unsure') return { facts: read.facts, direction, smsKind: shape.kind };
   if (read.kind === 'no_match') return null;
   const { parsed } = read;
   // The merchant from its slot, whatever kind the refused answer said (a credit carries none).
@@ -551,7 +616,7 @@ function refusedReading(
     merchant,
     account,
   };
-  return { facts, direction };
+  return { facts, direction, smsKind: shape.kind };
 }
 
 /**

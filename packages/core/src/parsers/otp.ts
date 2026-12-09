@@ -56,6 +56,11 @@ const MONEY_ALERT = new RegExp(MONEY_ALERT_SOURCE, 'iu');
 const OTP_WARNING = new RegExp(OTP_WARNING_SOURCE, 'giu');
 const CODE_WORDS = new RegExp(CODE_WORDS_SOURCE, 'iu');
 
+/** The text without its do-not-share-your-OTP footers: what the rest of the message says. */
+export function withoutOtpWarnings(text: string): string {
+  return cleanText(text).replaceAll(OTP_WARNING, ' ');
+}
+
 /**
  * The single exception to "mentions an OTP": a money-moved alert (Sampath debits) whose only OTP
  * mention is the bank's do-not-share footer, with no other code-like words left.
@@ -63,7 +68,7 @@ const CODE_WORDS = new RegExp(CODE_WORDS_SOURCE, 'iu');
 export function isMoneyAlertWithOtpWarningOnly(text: string): boolean {
   const t = cleanText(text);
   if (!MONEY_ALERT.test(t)) return false;
-  const stripped = t.replaceAll(OTP_WARNING, ' ');
+  const stripped = withoutOtpWarnings(t);
   return !OTP_SIGNAL.test(stripped) && !CODE_SIGNAL.test(stripped) && !CODE_WORDS.test(stripped);
 }
 

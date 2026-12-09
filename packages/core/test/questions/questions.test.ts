@@ -401,7 +401,7 @@ describe('smsUnsureQuestion (D-132)', () => {
       reason: 'wording',
     });
 
-  it('offers out and in on the likely account first, then the others, up to four, then Not a payment', () => {
+  it('offers out and in on the likely account first, then every other account, then Not a payment', () => {
     const q = ask('in', 'a2');
     expect(q.options.map((o) => [o.id, o.label])).toStrictEqual([
       ['i1', 'Rs 1,250.00 into Sample savings'],
@@ -412,6 +412,8 @@ describe('smsUnsureQuestion (D-132)', () => {
       ['o3', 'Rs 1,250.00 out of Sample card'],
       ['i4', 'Rs 1,250.00 into Sample loan'],
       ['o4', 'Rs 1,250.00 out of Sample loan'],
+      ['i5', 'Rs 1,250.00 into Sample travel card'],
+      ['o5', 'Rs 1,250.00 out of Sample travel card'],
       ['n', 'Not a payment'],
     ]);
   });

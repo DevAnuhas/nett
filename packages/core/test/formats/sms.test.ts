@@ -28,6 +28,7 @@ import {
   WITHDRAWAL_SMS_AGAIN,
 } from '../../src/formats/fixtures/sms.ts';
 import {
+  NO_ACCOUNT,
   applySmsTemplate,
   compileSms,
   isSecurityText,
@@ -114,6 +115,108 @@ describe('the mask sends no number and no month or day name', () => {
   });
 });
 
+describe('the strict filter: codes and security messages, never a bank’s do-not-share footer', () => {
+  const footed =
+    'Lanka Sample Bank: LKR 1,250.00 debited from A/C XXXX0001 at SAMPLE CAFE. Never share your OTP/PIN with anyone.';
+
+  it('lets an alert whose only code words are its do-not-share footer through, and learnable', () => {
+    expect([isSecurityText(footed), maskSmsExample(footed) === null]).toStrictEqual([false, false]);
+  });
+
+  it('still stops a real code, footer or not', () => {
+    expect(isSecurityText('Your OTP is 000000. Never share your OTP with anyone.')).toBe(true);
+  });
+});
+
+describe('what counts as an answer, and when it is asked instead (D-132)', () => {
+  it.each([
+    ['a transaction of no kind', { is_transaction: true, kind: null, slots: [] }],
+    [
+      'no transaction, yet an amount marked',
+      { is_transaction: false, kind: null, slots: [{ name: 'amount', text: '#,###.##' }] },
+    ],
+  ])('asks about %s, never storing it as not a transaction', (_name, answer) => {
+    expect(resolve(answer, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({ ok: false, failure: 'unsure' });
+  });
+
+  it('takes only a clean "not a transaction": no kind and no slots', () => {
+    const clean = { is_transaction: false, kind: null, slots: [] };
+    expect(resolve(clean, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({
+      ok: false,
+      failure: 'not_a_transaction',
+    });
+  });
+
+  it('asks when two amounts are printed and neither is marked the balance', () => {
+    const noBalance = {
+      ...PURCHASE_ANSWER,
+      slots: PURCHASE_ANSWER.slots.filter((x) => x.name !== 'balance'),
+    };
+    expect(resolve(noBalance, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({
+      ok: false,
+      failure: 'unsure',
+    });
+  });
+
+  it('carries the kind the answer gave, so an ATM wording answered out posts as a withdrawal', () => {
+    expect(resolve(PURCHASE_AS_CREDIT, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({
+      reading: { smsKind: 'account_credit' },
+    });
+  });
+
+  it('learns a bound sender’s wording that names no account: the binding says which', () => {
+    const noAccount = {
+      ...WITHDRAWAL_ANSWER,
+      slots: WITHDRAWAL_ANSWER.slots.filter((x) => x.name !== 'account'),
+    };
+    const bound = { ...ctx(WITHDRAWAL_RECEIVED), bound: true };
+    const unbound = resolveSmsTemplate(
+      noAccount,
+      { masked: masked(WITHDRAWAL_SMS), text: WITHDRAWAL_SMS },
+      ctx(WITHDRAWAL_RECEIVED),
+    );
+    const read = resolveSmsTemplate(
+      noAccount,
+      { masked: masked(WITHDRAWAL_SMS), text: WITHDRAWAL_SMS },
+      bound,
+    );
+    expect(unbound.ok).toBe(false);
+    expect(read).toMatchObject({ ok: true, parsed: { type: 'atm_withdrawal', account: NO_ACCOUNT } });
+  });
+});
+
+describe('free-text slots stay cheap to match', () => {
+  it('refuses more than three free-text slots, and two pressed together with only a space', () => {
+    const four = {
+      ...PURCHASE_ANSWER,
+      slots: [
+        ...PURCHASE_ANSWER.slots.filter((x) => x.name !== 'balance'),
+        { name: 'other', text: 'Dear Customer' },
+        { name: 'other', text: 'Avl Bal' },
+        { name: 'balance', text: 'LKR ##,###.##' },
+      ],
+    };
+    expect(resolve(four, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({ ok: false });
+    const pressed = {
+      ...PURCHASE_ANSWER,
+      slots: [
+        { name: 'other', text: 'Dear' },
+        { name: 'other', text: 'Customer,' },
+        ...PURCHASE_ANSWER.slots,
+      ],
+    };
+    expect(resolve(pressed, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({ ok: false });
+  });
+
+  it('reads a long message that nearly matches in well under a tenth of a second', () => {
+    const template = learned(PURCHASE_ANSWER, PURCHASE_SMS, PURCHASE_RECEIVED);
+    const long = `Dear Customer, your card ending #4321 was used for LKR 1.00 at ${'SAMPLE '.repeat(130)}on`;
+    const started = performance.now();
+    applySmsTemplate(template, long, ctx(PURCHASE_AGAIN_RECEIVED));
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+});
+
 describe('resolveSmsTemplate', () => {
   it('learns a purchase: the real message reads to the cent, the date format from the real date', () => {
     const result = resolve(PURCHASE_ANSWER, PURCHASE_SMS, PURCHASE_RECEIVED);
@@ -194,13 +297,16 @@ describe('resolveSmsTemplate', () => {
     ['an extra key', { ...PURCHASE_ANSWER, confidence: 1 }, 'answer keys'],
     ['an unknown slot', { ...PURCHASE_ANSWER, slots: [{ name: 'iban', text: '##' }] }, 'slot name'],
     ['an unknown kind', { ...PURCHASE_ANSWER, kind: 'refund' }, 'kind'],
-  ])('refuses %s', (_name, answer, detail) => {
-    expect(resolve(answer, PURCHASE_SMS, PURCHASE_RECEIVED)).toStrictEqual({
-      ok: false,
-      failure: 'invalid_template',
-      detail,
-    });
-  });
+  ])(
+    'refuses %s (a refusal that cut the wording also says what it read, to ask)',
+    (_name, answer, detail) => {
+      expect(resolve(answer, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({
+        ok: false,
+        failure: 'invalid_template',
+        detail,
+      });
+    },
+  );
 
   it('says when the model finds no transaction', () => {
     const answer = { is_transaction: false, kind: null, slots: [] };
