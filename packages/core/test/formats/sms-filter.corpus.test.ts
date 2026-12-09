@@ -310,6 +310,12 @@ const ROWS: readonly Row[] = [
   ...Object.entries(COMBANK_SAMPLES)
     .filter(([name]) => !name.startsWith('otp'))
     .map(([name, text]): Row => [`ComBank ${name}`, text, null, null]),
+  [
+    'ComBank purchase with its approval code',
+    `${COMBANK_SAMPLES.purchaseLkr} Approval code 123456.`,
+    null,
+    null,
+  ],
   ['ComBank login OTP', COMBANK_SAMPLES.otpLogin, 'otp', 'otp'],
   ['ComBank merchant OTP', COMBANK_SAMPLES.otpMerchant, 'otp', 'otp'],
   ['Sampath ATM', SAMPATH_SAMPLES.atm, null, null],
