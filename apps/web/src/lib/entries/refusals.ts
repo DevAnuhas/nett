@@ -3,8 +3,9 @@
  * future day with `detail: { field: 'date', reason: 'future' }` (D-071).
  */
 import type { NettError } from '@nett/server/errors.ts';
+import type { ActionResult } from '@/lib/data/result';
 import { explainRefusal } from '@/lib/ui-error';
-import type { UiErrorExplain } from '@/lib/ui-error';
+import type { UiError, UiErrorExplain } from '@/lib/ui-error';
 
 /** The iPhone app's words for a day after today. */
 export const FUTURE_DATE = "The date can't be in the future.";
@@ -36,4 +37,25 @@ export function anywayInput<T extends object>(
   input: T,
 ): (T & { confirmNotDuplicate: true }) | null {
   return error.refusal === 'bank_feed_duplicate' ? { ...input, confirmNotDuplicate: true } : null;
+}
+
+/** What a sheet does after an Add or Settle up write: done, offer "… anyway", or show the problem. */
+export type EntryWriteNext<I, D> =
+  | { kind: 'done'; data: D }
+  | { kind: 'anyway'; error: UiError; resend: I & { confirmNotDuplicate: true } }
+  | { kind: 'problem'; error: UiError };
+
+/**
+ * The branch after an entry write (D-134): a likely bank feed duplicate offers "… anyway", which
+ * resends the same entry with `confirmNotDuplicate`; any other refusal is shown as it is.
+ */
+export function afterEntryWrite<I extends object, D>(
+  result: ActionResult<D>,
+  input: I,
+): EntryWriteNext<I, D> {
+  if (result.ok) return { kind: 'done', data: result.data };
+  const resend = anywayInput(result.error, input);
+  return resend === null
+    ? { kind: 'problem', error: result.error }
+    : { kind: 'anyway', error: result.error, resend };
 }

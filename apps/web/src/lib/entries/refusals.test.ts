@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { NettError } from '@nett/server/errors.ts';
 import { explainRefusal, toUiError } from '@/lib/ui-error';
-import { anywayInput, explainEntryRefusal, explainFutureDate, FUTURE_DATE } from './refusals.ts';
+import {
+  afterEntryWrite,
+  anywayInput,
+  explainEntryRefusal,
+  explainFutureDate,
+  FUTURE_DATE,
+} from './refusals.ts';
 
 const explain = explainFutureDate('Not added');
 
@@ -104,5 +110,48 @@ describe('anywayInput', () => {
   it('offers nothing for any other refusal, or none', () => {
     expect(anywayInput({ refusal: 'bank_message' }, settle)).toBeNull();
     expect(anywayInput({}, settle)).toBeNull();
+  });
+});
+
+describe('afterEntryWrite', () => {
+  const input = {
+    personId: 'p',
+    amount: { minor: 1000, currency: 'LKR' },
+    direction: 'they_paid_me' as const,
+  };
+  const duplicate = {
+    code: 'conflict' as const,
+    title: "That didn't work",
+    message: 'This may already be in the bank feed.',
+    retryable: true,
+    refusal: 'bank_feed_duplicate',
+  };
+  const other = {
+    code: 'unexpected' as const,
+    title: 'Something went wrong',
+    message: 'Try again.',
+    retryable: true,
+  };
+
+  it('is done with the data when the write went through', () => {
+    expect(afterEntryWrite({ ok: true, data: 'saved' }, input)).toStrictEqual({
+      kind: 'done',
+      data: 'saved',
+    });
+  });
+
+  it('offers "… anyway" for a likely bank feed duplicate, resending the same entry with the flag', () => {
+    expect(afterEntryWrite({ ok: false, error: duplicate }, input)).toStrictEqual({
+      kind: 'anyway',
+      error: duplicate,
+      resend: { ...input, confirmNotDuplicate: true },
+    });
+  });
+
+  it('shows any other refusal as a problem and resends nothing', () => {
+    expect(afterEntryWrite({ ok: false, error: other }, input)).toStrictEqual({
+      kind: 'problem',
+      error: other,
+    });
   });
 });

@@ -3,7 +3,7 @@ import { useCallback, useTransition } from 'react';
 import type { SettlePersonInput } from '@nett/server/contracts.ts';
 import { settlePersonAction } from '@/lib/actions/people';
 import { useUndoEntry } from '@/lib/entries/use-undo-entry';
-import { anywayInput } from '@/lib/entries/refusals';
+import { afterEntryWrite } from '@/lib/entries/refusals';
 import { overrideToast, problemToast } from '@/lib/feedback/toasts';
 import { useHydrated } from '@/lib/use-hydrated';
 import { settledMessage } from './settle-form';
@@ -19,19 +19,18 @@ export function useSettle(onDone: () => void) {
   const settle = useCallback(
     function record(input: SettlePersonInput, name: string) {
       startTransition(async () => {
-        const result = await settlePersonAction(input);
-        const anyway = result.ok ? null : anywayInput(result.error, input);
-        if (!result.ok && anyway !== null) {
-          overrideToast(result.error, 'Settle anyway', () => {
-            record(anyway, name);
+        const next = afterEntryWrite(await settlePersonAction(input), input);
+        if (next.kind === 'anyway') {
+          overrideToast(next.error, 'Settle anyway', () => {
+            record(next.resend, name);
           });
           return;
         }
-        if (!result.ok) {
-          problemToast(result.error);
+        if (next.kind === 'problem') {
+          problemToast(next.error);
           return;
         }
-        offerUndo(settledMessage(input.direction, input.amount, name), result.data.undo);
+        offerUndo(settledMessage(input.direction, input.amount, name), next.data.undo);
         onDone();
       });
     },
