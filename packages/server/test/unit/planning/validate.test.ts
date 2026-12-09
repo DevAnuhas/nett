@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { NettError } from '../../../src/errors.ts';
-import { createAccountSchema, parseInput, setPlanSchema } from '../../../src/planning/validate.ts';
+import {
+  assertInstitution,
+  createAccountSchema,
+  parseInput,
+  setPlanSchema,
+} from '../../../src/planning/validate.ts';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const ID2 = '00000000-0000-4000-8000-000000000002';
@@ -124,5 +129,42 @@ describe('createAccountSchema', () => {
     expect(parseInput(createAccountSchema, { kind: 'person', name: '  Kamal ' }, 'account').name).toBe(
       'Kamal',
     );
+  });
+});
+
+/** The refusal assertInstitution gives this place and code. */
+function refusal(kind: Parameters<typeof assertInstitution>[0], bankCode: string): string {
+  try {
+    assertInstitution(kind, bankCode);
+  } catch (error) {
+    if (error instanceof NettError && error.code === 'invalid_input') return error.message;
+    throw error;
+  }
+  throw new Error(`expected ${kind} ${bankCode} to be refused`);
+}
+
+describe('assertInstitution', () => {
+  it.each([
+    ['bank', 'combank'],
+    ['credit_card', 'sampath'],
+    ['wallet', 'paypal'],
+  ] as const)('takes %s %s: a bank on an account or a card, a provider on a wallet', (kind, code) => {
+    expect(() => {
+      assertInstitution(kind, code);
+    }).not.toThrow();
+  });
+
+  it.each([
+    ['bank', 'visa', 'Visa is a card network, not a bank'],
+    ['credit_card', 'visa', 'Visa is a card network, not a bank'],
+    ['credit_card', 'amex', 'American Express is a card network, not a bank'],
+    ['bank', 'frimi', 'FriMi is a wallet, not a bank'],
+    ['credit_card', 'paypal', 'PayPal is a wallet, not a bank'],
+    ['wallet', 'combank', 'Commercial Bank of Ceylon is a bank, not a wallet provider'],
+    ['wallet', 'mastercard', 'Mastercard is a card network, not a wallet provider'],
+    ['bank', 'samplebank', 'Unknown bank or wallet: samplebank'],
+    ['cash', 'genie', 'Only bank accounts, credit cards and wallets have a bank or provider'],
+  ] as const)('refuses %s %s, naming what it is and what the place needs', (kind, code, message) => {
+    expect(refusal(kind, code)).toBe(message);
   });
 });

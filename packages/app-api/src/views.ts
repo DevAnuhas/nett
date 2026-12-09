@@ -128,13 +128,19 @@ export interface AccountDetail {
   recent: Page<TransactionListItem>;
 }
 
+/**
+ * One catalog row (D-050, D-130). Installed iPhone builds decode all seven fields, so none is ever
+ * removed or renamed; new rows (the `card` kind) only ever go after the rows they know.
+ */
 export interface InstitutionView {
   code: string;
   name: string;
   shortCode: string;
+  /** 'bank' | 'card' | 'wallet'. Installed builds decode it openly and list only banks and wallets. */
   kind: InstitutionKind;
   aliases: string[];
   logo: string | null;
+  /** Deprecated (D-130): neither app shows it any more. Still sent, unchanged, for installed builds. */
   support: InstitutionSupport;
 }
 
@@ -236,7 +242,7 @@ export async function accountDetail(ctx: Ctx, id: string): Promise<AccountDetail
   return { account, recent };
 }
 
-/** GET /v1/institutions: every bank and wallet with what Nett can read for it. */
+/** GET /v1/institutions: every bank, card network and wallet, with the deprecated `support`. */
 export function institutionViews(): InstitutionView[] {
   return INSTITUTIONS.map((i) => ({
     code: i.code,

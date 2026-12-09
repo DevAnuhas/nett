@@ -101,6 +101,41 @@ describe('app API writes', () => {
     ]);
   });
 
+  it('refuses a card network on a card, created or re-filed, and leaves the card as it was (D-130)', async () => {
+    const s = await setup('app-w-card-network');
+    const created = await s.api.call(s.seeded.user, 'POST', '/v1/accounts', {
+      body: {
+        kind: 'credit_card',
+        name: 'Sample ComBank card',
+        currency: 'LKR',
+        bankCode: 'combank',
+        aliases: [{ kind: 'card_last4', value: '7319' }],
+      },
+    });
+    const card = text(created, 'id');
+    const asNetwork = await s.api.call(s.seeded.user, 'POST', '/v1/accounts', {
+      body: { kind: 'credit_card', name: 'Sample Visa card', currency: 'LKR', bankCode: 'visa' },
+    });
+    const refiled = await s.api.call(s.seeded.user, 'PATCH', `/v1/accounts/${card}`, {
+      body: { bankCode: 'visa' },
+    });
+    expect([asNetwork, refiled].map((r) => `${r.status} ${errorCode(r)}`)).toStrictEqual([
+      '400 invalid_input',
+      '400 invalid_input',
+    ]);
+    const rows = await asUser(
+      s.seeded.user,
+      async (ctx) =>
+        ctx.tx<{ place: string | null; kind: string; value: string; alias: string | null }[]>`
+        select a.bank_code as place, al.kind, al.value, al.bank_code as alias
+        from nett.accounts a join nett.account_aliases al on al.account_id = a.id
+        where a.id = ${card}`,
+    );
+    expect(rows.map((r) => [r.place, r.kind, r.value, r.alias])).toStrictEqual([
+      ['combank', 'card_last4', '7319', 'combank'],
+    ]);
+  });
+
   it('patch /v1/accounts/:id renames; aliases and archive answer 204', async () => {
     const s = await setup('app-w-account-edit');
     const wallet = ref(s, 'account:wallet');

@@ -197,7 +197,7 @@ struct ScreenModelTests {
   func institutionLogo() {
     let combank = InstitutionView(
       code: "combank", name: "Commercial Bank of Ceylon", shortCode: "COMBANK", kind: .bank, aliases: [],
-      logo: "combank.svg", support: .smsAndStatements)
+      logo: "combank.png", support: .smsAndStatements)
     let amana = InstitutionView(
       code: "amana", name: "Amana Bank", shortCode: "AMANA", kind: .bank, aliases: [], logo: nil, support: .manual)
     #expect(combank.logoAssetName == "Institutions/combank" && combank.id == "combank")
