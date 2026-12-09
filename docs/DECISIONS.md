@@ -1812,6 +1812,7 @@ Cost: a RevenueCat customer can outlive its Nett account by up to an hour, or by
 
 ## D-166 Smaller billing calls: Start over keeps the subscription, and the jobs keep to a budget
 
+- **Withdrawing is never paywalled.** The always-open calls (billing.md §4) include revoking agent tokens and connected apps, deleting AI memory, bound SMS senders and reading the activity log, beside the AI switch and consent (a profile update): a person without a subscription can still take back access, consent or data, and see what was done.
 - **Start over keeps the entitlement.** A subscription is not workspace data; `nett.workspace_kept_tables()` lists it, so a reset never removes access someone paid for.
 - **The refresh limit counts reads that reached RevenueCat.** Ten an hour per person, counted in the activity log; a refused refresh does not count, a failed one does. Two refreshes sent at the same instant can both pass the count: the limit protects RevenueCat's budget, and a handful over does not hurt it.
 - **The missed-renewal job skips rows read in the last 15 minutes**, which a webhook or the app's refresh just did.

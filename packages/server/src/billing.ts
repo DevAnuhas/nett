@@ -27,6 +27,7 @@ import type {
   PeriodType,
   StoreEntitlement,
 } from '@nett/core/billing.ts';
+import { ALWAYS_OPEN_CALLS } from './contracts-billing.ts';
 import type {
   AlwaysOpenCall,
   AccessCall,
@@ -52,30 +53,14 @@ import {
 // ---------------------------------------------------------------------------------------------
 // Access.
 
-/** The always-open calls as data (D-173), one entry per AlwaysOpenCall: the compiler checks it. */
-const ALWAYS_OPEN: Readonly<Record<AlwaysOpenCall, true>> = {
-  'profile.read': true,
-  'subscription.read': true,
-  'subscription.refresh': true,
-  'news.consent': true,
-  'onboarding.save': true,
-  'auth.apple_code': true,
-  'profile.update': true,
-  devices: true,
-  'shortcut.setup': true,
-  push_tokens: true,
-  export: true,
-  sign_out: true,
-  'account.delete': true,
-};
+/** Every call that stays open whatever the subscription's state (contracts-billing.ts, D-173). */
+export { ALWAYS_OPEN_CALLS } from './contracts-billing.ts';
 
-/** Every call that stays open whatever the subscription's state, for adapters and their tests. */
-export const ALWAYS_OPEN_CALLS: readonly AlwaysOpenCall[] = Object.freeze(
-  Object.keys(ALWAYS_OPEN).filter((call): call is AlwaysOpenCall => call in ALWAYS_OPEN),
-);
+/** A Set, so only the listed names count (never `constructor` or another prototype key). */
+const ALWAYS_OPEN: ReadonlySet<string> = new Set(ALWAYS_OPEN_CALLS);
 
-export function isAlwaysOpen(call: AccessCall): call is AlwaysOpenCall {
-  return call !== 'workspace' && ALWAYS_OPEN[call];
+export function isAlwaysOpen(call: string): call is AlwaysOpenCall {
+  return ALWAYS_OPEN.has(call);
 }
 
 /** The refusal's words, for people and agents. Draft wording; never a price. */
