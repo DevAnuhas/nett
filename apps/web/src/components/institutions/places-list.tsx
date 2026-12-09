@@ -1,18 +1,20 @@
 import { Banknote } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { institutionByCode } from '@nett/core/institutions.ts';
 import type { AccountSummary } from '@nett/server/contracts.ts';
+import { SpendingMoneySwitch } from '@/components/settings/spending-money-switch';
+import type { ActionResult } from '@/lib/data/result';
 import { accountDetail } from '@/lib/format/account';
+import { hasSpendingSwitch } from '@/lib/settings/spending-money';
 import { InstitutionTile } from './institution-tile';
 
 const FOLLOWED: ReadonlySet<AccountSummary['kind']> = new Set(['bank', 'credit_card', 'wallet']);
 
 interface PlacesListProps {
   places: readonly AccountSummary[];
-  /** Onboarding lists the cash wallet too (it exists from the start); Settings lists what was added. */
+  /** List the cash wallet too (it exists from the start): onboarding does, and Settings for its switch. */
   withCash: boolean;
-  /** Settings: what goes under a place's name (its spending-money switch); nothing for null. */
-  below?: (place: AccountSummary) => ReactNode;
+  /** Settings: each bank account, wallet and the cash wallet gets its spending-money switch (D-129). */
+  onSpendingChange?: (accountId: string, isSpendable: boolean) => Promise<ActionResult<unknown>>;
 }
 
 /**
@@ -20,14 +22,22 @@ interface PlacesListProps {
  * (onboarding step 1 and Settings). Nothing when there are none. Server component: the registry
  * lookup stays on the server.
  */
-export function PlacesList({ places, withCash, below }: PlacesListProps) {
+export function PlacesList({ places, withCash, onSpendingChange }: PlacesListProps) {
   const shown = places.filter((a) => FOLLOWED.has(a.kind) || (withCash && a.kind === 'cash'));
   if (shown.length === 0) return null;
   return (
     <ul className="flex flex-col divide-y rounded-lg border bg-card">
       {shown.map((a) => {
         const institution = a.bankCode === null ? null : institutionByCode(a.bankCode);
-        const extra = below?.(a) ?? null;
+        const extra =
+          onSpendingChange === undefined || !hasSpendingSwitch(a.kind) ? null : (
+            <SpendingMoneySwitch
+              accountId={a.id}
+              accountName={a.name}
+              checked={a.isSpendable}
+              onChange={onSpendingChange}
+            />
+          );
         const row = (
           <>
             {institution === null ? (
