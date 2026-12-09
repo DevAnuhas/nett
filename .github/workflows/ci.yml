@@ -36,6 +36,10 @@ jobs:
       # The owner's rule (4 Dec 2026): "Nett" wherever a person reads the name; identifiers stay lowercase.
       - name: Product name (scripts/ci/product-name.ts)
         run: bun scripts/ci/product-name.ts
+      # Every Edge Function is listed once (config.jsonc) and bundled, checked, deployed and served
+      # from that list, so a new function can't be served from a bundle nobody built.
+      - name: Edge Functions from one list (scripts/ci/edge-functions.ts)
+        run: bun scripts/ci/edge-functions.ts
       - name: Sender vectors match core normalizeSender (D-132)
         run: bun scripts/export-sender-vectors.ts --check
       - name: Next route types (type-aware lint reads PageProps/LayoutProps)

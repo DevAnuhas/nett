@@ -7,10 +7,10 @@ Both are thin adapters. The logic lives in `packages/server/src/platform/ingest-
 The edge runtime only sees `supabase/functions/`, so each function ships as one file built from its `index.ts`:
 
 ```sh
-bun run bundle:functions          # writes supabase/functions/{ingest,mcp,app,statement-files}/bundle.js (gitignored)
+bun run bundle:functions          # writes supabase/functions/<name>/bundle.js (gitignored) for every function
 ```
 
-`config.jsonc` points each function's `entrypoint` at its bundle. Always rebuild before `serve` and `deploy`; a stale bundle runs old code. npm and URL dependencies stay external and resolve through `deno.json`.
+`config.jsonc` lists every function and points its `entrypoint` at its bundle; that list is the only one (`bun scripts/functions.ts` prints it): bundling, `deno check`, the deploy and the synthetic journeys all read it, and `scripts/ci/edge-functions.ts` fails CI when a script names functions by hand or a function's source isn't listed. Always rebuild before `serve` and `deploy`; a stale bundle runs old code. npm and URL dependencies stay external and resolve through `deno.json`.
 
 ## Environment
 
@@ -42,7 +42,7 @@ supabase functions serve --env-file <file outside the repo>
 The hosted bundler only reads the import map when it is passed explicitly, and refuses URL imports from cdn.sheetjs.com, so SheetJS is inlined into the bundles from the version pinned in bun.lock (see scripts/bundle-functions.sh).
 
 ```sh
-bun run deploy:functions   # = bundle:functions && supabase functions deploy ingest mcp app statement-files --use-api --import-map supabase/functions/deno.json
+bun run deploy:functions   # = bundle:functions && supabase functions deploy <every function> --use-api --import-map supabase/functions/deno.json
 ```
 
 ## Scheduled jobs and instant push (migration 20261202300003)

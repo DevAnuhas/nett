@@ -4,9 +4,13 @@
 # served locally (and are not guaranteed on deploy). Our own TypeScript (@nett/*, via the paths in
 # supabase/functions/tsconfig.json) is inlined; npm and URL dependencies stay external as bare
 # specifiers and the runtime resolves them with supabase/functions/deno.json. See DECISIONS.md D-027.
+# Every function supabase/config.jsonc lists is bundled (scripts/functions.ts prints the list).
 # Usage: scripts/bundle-functions.sh   (then `supabase functions serve` or `functions deploy`)
 set -eu
 cd "$(dirname "$0")/.."
+functions=$(bun scripts/functions.ts)
+# The one function that may carry PDF.js (scripts/lib/functions.ts PDF_FUNCTION).
+pdf_function=statement-files
 externals=$(bun -e '
   const map = JSON.parse(await Bun.file("supabase/functions/deno.json").text()).imports;
   // SheetJS (xlsx) is the one exception: it is not on npm (only an old, vulnerable 0.18 is), and the
@@ -15,7 +19,7 @@ externals=$(bun -e '
   const keys = Object.entries(map).filter(([k, v]) => k !== "xlsx" && /^(npm:|https?:)/.test(v)).map(([k]) => k);
   console.log(keys.map((k) => "--external=" + k).join(" "));
 ')
-for fn in ingest mcp app statement-files; do
+for fn in $functions; do
   # shellcheck disable=SC2086
   bun build "supabase/functions/$fn/index.ts" --target=browser --format=esm $externals \
     --outfile "supabase/functions/$fn/bundle.js" >/dev/null
@@ -25,9 +29,10 @@ for fn in ingest mcp app statement-files; do
 done
 # Only the PDF function may carry PDF.js (docs/learned-formats.md §7.1): a PDF read anywhere else
 # would run a hostile file in a worker other people's requests share, and grow its bundle.
-for fn in ingest mcp app; do
+for fn in $functions; do
+  [ "$fn" = "$pdf_function" ] && continue
   if grep -q "unpdf" "supabase/functions/$fn/bundle.js"; then
-    echo "supabase/functions/$fn/bundle.js references unpdf: only statement-files may read PDFs" >&2
+    echo "supabase/functions/$fn/bundle.js references unpdf: only $pdf_function may read PDFs" >&2
     exit 1
   fi
 done
