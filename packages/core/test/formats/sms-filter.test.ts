@@ -5,8 +5,14 @@
  * And the money figures a message prints. Synthetic texts only; codes are 000000.
  */
 import { describe, expect, it } from 'vitest';
-import { FOOTED_CODES } from '../../src/formats/fixtures/sms.ts';
-import { boundSmsDrop, isCodeForEverySender, moneyFigures } from '../../src/formats/sms-filter.ts';
+import { CREDIT_SMS, FOOTED_CODES, WITHDRAWAL_SMS } from '../../src/formats/fixtures/sms.ts';
+import {
+  boundSmsDrop,
+  hasLooseCode,
+  isCodeForEverySender,
+  moneyFigures,
+  readsAsMoneyMoved,
+} from '../../src/formats/sms-filter.ts';
 import { isSecurityText, maskSmsExample } from '../../src/formats/sms.ts';
 import { isOtp } from '../../src/parsers/otp.ts';
 
@@ -43,7 +49,6 @@ describe('a bound sender’s alert with a do-not-share warning', () => {
   });
 
   it.each([
-    ['a reference', `${ALERT} Ref 123456. Never share your OTP.`],
     ['a number in brackets', `${ALERT} (000000) Never share your OTP.`],
     ['a number at the start', `000000 ${ALERT} Never share your OTP.`],
   ])('drops one with %s standing alone as security, so it is counted, never stored', (_name, text) => {
@@ -51,14 +56,50 @@ describe('a bound sender’s alert with a do-not-share warning', () => {
   });
 
   it.each([
-    ['in two groups', `${ALERT} Ref 000 000. Never share your OTP.`],
-    ['in two groups at the very end', `${ALERT} Never share your OTP. Ref 000 000`],
+    ['in two groups', `${ALERT} 000 000. Never share your OTP.`],
+    ['in two groups at the very end', `${ALERT} Never share your OTP. 000 000`],
+    ['in two parts joined by a dash', `${ALERT} 000-000. Never share your OTP.`],
     ['glued to a letter by a dash', `${ALERT} G-000000. Never share your OTP.`],
     ['with a dash after it', `${ALERT} 000000- Never share your OTP.`],
     ['in Tamil digits', `${ALERT} ௦௦௦௦௦௦ Never share your OTP.`],
     ['before a currency code', `${ALERT} 000000 CAD. Never share your OTP.`],
   ])('drops one with a code %s as security', (_name, text) => {
     expect(boundSmsDrop(text)).toBe('security');
+  });
+
+  it.each([
+    ['a date with dashes', '14-11-2026'],
+    ['a date with its month named', '14-Nov-2026'],
+    ['a date year first', '2026-11-14'],
+    ['a short date with its month in capitals', '14-NOV-26'],
+    ['a date run together', '14NOV26'],
+    ['a date in groups', '14 11 26'],
+    ['a dashed card mask', 'XXXX-XXXX-XXXX-1234'],
+    ['a short dashed mask', '****-1234'],
+    ['a labelled account glued to its mask', 'A/C:XXXX0001'],
+    ['an account after its label and a hash', 'AC#0001'],
+    ['an account after dots', '...0001'],
+    ['an account a space after its label', 'A/C 0001'],
+    ['a card a space after its mask', '**** 0001'],
+    ['a card after "ending"', 'card ending 4321'],
+    ['a reference after its label', 'Ref 000111'],
+    ['a reference after "Ref No:"', 'Ref No: 000111'],
+  ])('keeps an alert that prints %s (%s): it is no code', (_name, words) => {
+    expect(boundSmsDrop(`${ALERT} On ${words}. Never share your OTP.`)).toBeNull();
+  });
+
+  it.each([
+    ['the sample bank’s credit', CREDIT_SMS],
+    ['the sample bank’s withdrawal', WITHDRAWAL_SMS],
+  ])('keeps %s with a footer', (_name, text) => {
+    expect(boundSmsDrop(`${text} Never share your OTP.`)).toBeNull();
+  });
+
+  it('reads digits of any form as digits: superscript and circled ones are a code too', () => {
+    expect([hasLooseCode('SAMPLE ¹²³⁴⁵⁶ end'), hasLooseCode('SAMPLE ①②③④⑤⑥ end')]).toStrictEqual([
+      true,
+      true,
+    ]);
   });
 
   it('drops a warning on anything but money that moved as a code', () => {
@@ -97,6 +138,13 @@ describe('everyday alert words are not security words in an alert of money that 
     },
   );
 
+  it.each([
+    'Approval code 000000 to be used for LKR 5,000.00 purchase at SAMPLE STORE.',
+    'You have received an approval code 000000 for LKR 5,000.00 at SAMPLE STORE.',
+  ])('drops an approval code for money that is still to move: %j', (text) => {
+    expect(boundSmsDrop(text)).toBe('security');
+  });
+
   it('still drops an alert that asks for a code in those words', () => {
     expect(boundSmsDrop(`${ALERT} Your auth code is 123456.`)).toBe('security');
   });
@@ -109,6 +157,12 @@ describe('everyday alert words are not security words in an alert of money that 
   });
 });
 
+describe('money that moved', () => {
+  it('reads a figure printed before its currency code, without cents', () => {
+    expect(readsAsMoneyMoved('5000 LKR debited from A/C XXXX0001')).toBe(true);
+  });
+});
+
 describe('the money figures a message prints', () => {
   it.each([
     ['LKR 2500.00 debited. Avl Bal LKR 45000.00', 2],
@@ -117,6 +171,8 @@ describe('the money figures a message prints', () => {
     ['USD 12.00 (Rs 3,600.00) spent', 2],
     ['LKR2,500.00 debited', 1],
     ['500.00 LKR debited', 1],
+    ['5000 LKR debited', 1],
+    ['1,25,000.00 LKR credited', 1],
     ['Card #4321 used for 1250 at SAMPLE CAFE, ref 000111', 0],
     ['PIN 1234 for 5000 points', 0],
   ])('%j prints %i', (text, figures) => {

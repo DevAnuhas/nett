@@ -333,6 +333,14 @@ const BALANCE_ONLY_SMS =
 /** A debit whose balance follows plain words ('leaving'), not a balance's own. */
 const LEAVING_SMS =
   'Lanka Sample Bank: LKR 1,250.00 debited from A/C XXXX0001 at SAMPLE CAFE, leaving LKR 23,456.78.';
+/** A debit that also prints a limit before its currency code: a figure left over. */
+const LIMIT_SMS =
+  'Lanka Sample Bank: LKR 1,250.00 debited from A/C XXXX0001 at SAMPLE CAFE on 14/11/26. Daily limit 5000 LKR.';
+/** A date, and a time, printed right before the amount's currency ('14/11/26 LKR', '10.15 LKR'). */
+const DATE_BEFORE_CURRENCY_SMS =
+  'Lanka Sample Bank: on 14/11/26 LKR 1,250.00 debited from A/C XXXX0001 at SAMPLE CAFE.';
+const TIME_BEFORE_CURRENCY_SMS =
+  'Lanka Sample Bank: on 14/11/26 at 10.15 LKR 1,250.00 debited from A/C XXXX0001 at SAMPLE CAFE.';
 /** A credit to an account printed with its currency ('LKR 0012345'): the account is no money figure. */
 const CURRENCY_ACCOUNT_SMS = 'Lanka Sample Bank: LKR 2,500.00 credited to LKR 0012345 on 14/11/26.';
 
@@ -413,6 +421,41 @@ describe('the amount and the balance, the right way round (D-132)', () => {
     });
   });
 
+  it('refuses a figure left over that is printed before its currency code, without cents', () => {
+    const marked = {
+      is_transaction: true,
+      kind: 'card_purchase',
+      slots: [
+        { name: 'amount', text: '#,###.##' },
+        { name: 'account', text: '########' },
+        { name: 'merchant', text: 'SAMPLE CAFE' },
+        { name: 'date', text: '##/##/##' },
+      ],
+    };
+    expect(resolve(marked, LIMIT_SMS, TWO_FIGURES_RECEIVED)).toMatchObject({ ok: false, failure: 'unsure' });
+  });
+
+  it.each([
+    ['a date', DATE_BEFORE_CURRENCY_SMS, []],
+    ['a time', TIME_BEFORE_CURRENCY_SMS, [{ name: 'time', text: '##.##' }]],
+  ])('reads past %s printed before the currency: its digits are no money figure', (_name, text, extra) => {
+    const marked = {
+      is_transaction: true,
+      kind: 'card_purchase',
+      slots: [
+        { name: 'date', text: '##/##/##' },
+        ...extra,
+        { name: 'amount', text: '#,###.##' },
+        { name: 'account', text: '########' },
+        { name: 'merchant', text: 'SAMPLE CAFE' },
+      ],
+    };
+    expect(resolve(marked, text, TWO_FIGURES_RECEIVED)).toMatchObject({
+      ok: true,
+      parsed: { amount: { minor: 125_000, currency: 'LKR' } },
+    });
+  });
+
   it('never counts an account printed with its currency as a money figure', () => {
     const credit = {
       is_transaction: true,
@@ -426,6 +469,65 @@ describe('the amount and the balance, the right way round (D-132)', () => {
     expect(resolve(credit, CURRENCY_ACCOUNT_SMS, TWO_FIGURES_RECEIVED)).toMatchObject({
       ok: true,
       parsed: { amount: { minor: 250_000, currency: 'LKR' } },
+    });
+  });
+});
+
+describe('the amount on the ask path: a refused wording never offers a guess as its amount (D-132)', () => {
+  const swapped = [
+    { name: 'account', text: '#####' },
+    { name: 'balance', text: '#,###.##' },
+    { name: 'merchant', text: 'SAMPLE CAFE COLOMBO' },
+    { name: 'date', text: '##/##/##' },
+    { name: 'time', text: '##:## PM' },
+    { name: 'amount', text: '##,###.##' },
+  ];
+
+  it('offers no reading when the balance and the amount are swapped and the kind is wrong too', () => {
+    const result = resolve(
+      { is_transaction: true, kind: 'account_credit', slots: swapped },
+      PURCHASE_SMS,
+      PURCHASE_RECEIVED,
+    );
+    expect(result).toMatchObject({ ok: false, failure: 'unsure' });
+    expect(result).not.toHaveProperty('reading');
+  });
+
+  it('offers no reading when a fee is marked as the amount and the kind is wrong too', () => {
+    const feeAsAmount = {
+      is_transaction: true,
+      kind: 'account_credit',
+      slots: [
+        { name: 'account', text: '########' },
+        { name: 'merchant', text: 'SAMPLE CAFE' },
+        { name: 'date', text: '##/##/##' },
+        { name: 'amount', text: '##.##' },
+        { name: 'balance', text: 'LKR ##,###.##' },
+      ],
+    };
+    expect(resolve(feeAsAmount, FEE_SMS, TWO_FIGURES_RECEIVED)).not.toHaveProperty('reading');
+  });
+
+  it('still offers its reading when the amount is marked right and only the direction is refused', () => {
+    expect(resolve(PURCHASE_AS_CREDIT, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({
+      ok: false,
+      reading: { facts: { amount: { minor: 125_000, currency: 'LKR' } } },
+    });
+  });
+
+  it('reads an ATM answer on a transfer that names no withdrawal by the words: its account stays an account', () => {
+    const atm = {
+      is_transaction: true,
+      kind: 'atm_withdrawal',
+      slots: [
+        { name: 'amount', text: '#,###.##' },
+        { name: 'account', text: '########' },
+        { name: 'time', text: '##:##' },
+      ],
+    };
+    expect(resolve(atm, TRANSFER_SMS, TWO_FIGURES_RECEIVED)).toMatchObject({
+      ok: false,
+      reading: { facts: { account: { kind: 'account_suffix', value: '0001' } }, smsKind: null },
     });
   });
 });

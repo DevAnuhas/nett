@@ -111,7 +111,7 @@ describe('which bank SMS are stored, and how they are read', () => {
 
   it('drops a bound sender’s security message as security, storing nothing, so Capture health can count it', async () => {
     const { user } = await boundUser('sms-route-security', users);
-    const alertWithCode = `Lanka Sample Bank: LKR 1,250.00 debited from A/C XXXX0001 at SAMPLE CAFE. Ref 123456. Never share your OTP.`;
+    const alertWithCode = `Lanka Sample Bank: LKR 1,250.00 debited from A/C XXXX0001 at SAMPLE CAFE. 123456 Never share your OTP.`;
     const results = await Promise.all(
       [LOGIN_SMS, alertWithCode].map(async (text) => send(user, text, 'SAMPLEBNK')),
     );

@@ -659,11 +659,19 @@ function readingKind(shape: Shape): SmsKind {
 /**
  * What a refused wording still read of its own message, for the question the person is asked
  * (D-132): the facts its slots read, and the direction the bank's own words give (never the
- * model's, which may be what was refused). Null when the wording does not read the message.
+ * model's, which may be what was refused). Null when the wording does not read the message, or when
+ * its amount could be the balance or a fee (`checkAmount`).
  */
 function refusedReading(shape: Shape, text: string, ctx: SmsContext): SmsUnsureReading | null {
-  const match = compileSms(shape.parts).exec(cleanText(text));
+  const real = cleanText(text);
+  const match = compileSms(shape.parts).exec(real);
   if (match === null) return null;
+  // Its amount must be what moved, as for a saved wording: else asking would show the balance or
+  // a fee as the amount, so the message stays unread instead.
+  const amountChecked = guarded(() => {
+    checkAmount(shape, real);
+  });
+  if (!amountChecked.ok) return null;
   // The facts its slots read, as the bank's own words give them (its card is a card).
   const read = build(match, templateOf(shape, readingKind(shape), match, ctx), ctx);
   const direction = wordsDirection(shape.parts);
