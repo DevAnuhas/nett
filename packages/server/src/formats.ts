@@ -12,4 +12,6 @@ export { learnSmsFormat } from './formats/learn-sms.ts';
 export type { LearnSmsAuditAction, LearnSmsResult, SmsFormatCaller } from './formats/learn-sms.ts';
 export { bindSmsSender, listSmsSenders, unbindSmsSender } from './formats/senders.ts';
 export type { SmsSender } from './formats/senders.ts';
+export { unreadBoundSms } from './formats/unread-sms.ts';
+export type { UnreadSms } from './formats/unread-sms.ts';
 export type { DateOrder } from '@nett/core/formats/dates.ts';

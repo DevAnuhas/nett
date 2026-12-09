@@ -17,14 +17,14 @@ import type { FeedWorld } from './feed-kit.ts';
 const LKR = (minor: number) => ({ minor, currency: 'LKR' });
 
 /** The same cafe purchase as the plug-in's, in a bank's own words, from a sender the person bound. */
+/** It names no card or account: the sender is bound, so the binding says which account (D-132). */
 const CAFE_SMS =
-  'Lanka Sample Bank: your card ending #2301 was used for LKR 10.00 at SAMPLE CAFE on 03/12/26 at 02:30 PM.';
+  'Lanka Sample Bank: your card was used for LKR 10.00 at SAMPLE CAFE on 03/12/26 at 02:30 PM.';
 
 const CAFE_WORDING: SmsTemplateOutput = {
   is_transaction: true,
   kind: 'card_purchase',
   slots: [
-    { name: 'account', text: '#####' },
     { name: 'currency', text: 'LKR' },
     { name: 'amount', text: '##.##' },
     { name: 'merchant', text: 'SAMPLE CAFE' },

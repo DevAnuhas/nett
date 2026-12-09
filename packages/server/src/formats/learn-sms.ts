@@ -29,6 +29,7 @@ import type { CallResult } from '../ai/explain-calls.ts';
 import { currencyOf, loadPlaces, loadProfile } from '../engine/places.ts';
 import { processSms } from '../engine/sms.ts';
 import { askUnsure } from '../engine/sms-unsure.ts';
+import { mergeSmsStatus } from '../engine/sms-write.ts';
 import { readSms, senderReader } from '../engine/sms-reading.ts';
 import type { StoredSms } from '../engine/sms-reading.ts';
 import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
@@ -177,6 +178,8 @@ async function write(
     // The model found no transaction: the message stays as stored. Any other refusal is unsure,
     // so the example is held for the person, never guessed (D-132).
     if (resolved.failure === 'not_a_transaction') {
+      // Recorded on the message, so it is not offered to learn again (unread-sms.ts).
+      await mergeSmsStatus(ctx, sms.id, 'ignored', { learnRefused: resolved.failure });
       return { status: 'refused', outcome: null, transactionId: null, failure: resolved.failure };
     }
     const asked = await askUnsure(ctx, {

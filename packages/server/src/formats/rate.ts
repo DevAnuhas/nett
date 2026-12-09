@@ -26,7 +26,7 @@ export const FORMAT_RATE: CallRate = {
       select nett.ai_format_rate_anchor(${since}, ${offset}) as started_at`,
     ).started_at,
   refusal: (limit, retryIn) =>
-    `Nett learned ${limit} new layouts for you in the last day. Try again in ${retryIn}, or add the payments by hand.`,
+    `Nett learned ${limit} new layouts and wordings for you in the last day. Try again in ${retryIn}, or add the payments by hand.`,
 };
 
 /** Reserves a learning call's `ai_calls` row of its kind, in flight, or refuses `rate_limited`. */
