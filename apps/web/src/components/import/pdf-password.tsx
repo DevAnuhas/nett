@@ -1,5 +1,5 @@
 'use client';
-import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useActionState, useCallback, useState, useTransition } from 'react';
 import type { ChangeEvent, KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
@@ -51,11 +51,10 @@ export function PdfPassword({
   const [problem, send, opening] = useActionState(run, null);
   const [, startTransition] = useTransition();
   // Each attempt mounts afresh (keyed by the parent), and the field comes back after the progress
-  // screen: focus goes to it each time, so the person can type at once, and again.
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!opening) input.current?.focus();
-  }, [opening]);
+  // screen: focus goes to it whenever it is attached, so the person can type at once, and again.
+  const focusField = useCallback((field: HTMLInputElement | null) => {
+    field?.focus();
+  }, []);
   const open = useCallback(() => {
     if (password === '') return;
     const data = new FormData();
@@ -95,7 +94,7 @@ export function PdfPassword({
       <Field>
         <FieldLabel htmlFor="pdf-password">PDF password</FieldLabel>
         <Input
-          ref={input}
+          ref={focusField}
           id="pdf-password"
           type="password"
           value={password}

@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+// oxlint-disable import/max-dependencies -- one file follows the password through every component that carries it
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ImportStep, LearnStep } from '@/lib/actions/imports';
 import type { ActionResult } from '@/lib/data/result';
 import type { StatementFiles } from '@/lib/import/statement-file';
+import { sleep } from '@/lib/sleep';
 import { ChooseAccount } from './choose-account';
 import { LearnFormat } from './learn-format';
 import { PdfPassword } from './pdf-password';
@@ -131,6 +133,35 @@ describe('<PdfPassword> (a locked PDF: its password, for this upload only)', () 
   });
 });
 
+describe('<PdfPassword> after a problem', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('returns focus to the field when the same attempt comes back with a problem', async () => {
+    // No new step, so no remount: the field comes back after the progress screen and takes focus.
+    const importAction = vi.fn<ImportAction>(async () => ({
+      ok: false,
+      error: { code: 'unexpected', title: 'Nothing was imported', message: 'Synthetic.', retryable: true },
+    }));
+    render(
+      <PdfPassword
+        file={lockedFile()}
+        step={ASKED}
+        onStep={vi.fn<(file: File, step: ImportStep, password: string) => void>()}
+        onCancel={vi.fn<() => void>()}
+        importAction={importAction}
+      />,
+    );
+    type(PASSWORD);
+    await click('Open');
+    expect([
+      screen.getByText('Nothing was imported') !== null,
+      document.activeElement === field(),
+    ]).toStrictEqual([true, true]);
+  });
+});
+
 describe('the password through the later steps of the same upload', () => {
   afterEach(() => {
     cleanup();
@@ -186,10 +217,19 @@ function pick(files: StatementFiles): void {
   fireEvent.change(input, { target: { files: [lockedFile()] } });
 }
 
+/**
+ * After a test that opened the import dialog: unmount, and let the dialog's focus scope (Radix)
+ * give focus back on its timer here, never in the next test (it would take that test's focus).
+ */
+async function closeDialogs(): Promise<void> {
+  cleanup();
+  vi.unstubAllGlobals();
+  await sleep(0);
+}
+
 describe('<StatementDropzone> and PDFs', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
+  afterEach(async () => {
+    await closeDialogs();
   });
 
   it('takes a PDF when this person’s PDFs are read, and offers PDFs in the picker', () => {
@@ -224,9 +264,8 @@ async function open(password: string): Promise<void> {
 }
 
 describe('<StatementImport> with a locked PDF', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
+  afterEach(async () => {
+    await closeDialogs();
   });
 
   it('starts every wrong attempt afresh: the field empty and focused, the words announced', async () => {

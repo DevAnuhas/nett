@@ -52,7 +52,7 @@ describe('submitStatement with learning off', () => {
     });
     await expect(run).rejects.toThrow('no database in a unit test');
     // The switch first; then only the import: its transaction, and the audit row of its failure
-    // (this database refuses everything). Before the fix the offer opened one of its own first.
+    // (this database refuses everything).
     expect(order).toStrictEqual(['switch', 'database begin', 'database begin']);
   });
 });
