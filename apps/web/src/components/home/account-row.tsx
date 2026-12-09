@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import type { AccountSummary } from '@nett/server/contracts.ts';
+import { ChevronLink } from '@/components/nett/chevron-link';
 import { Chip } from '@/components/nett/chip';
 import { NameAmountRow } from '@/components/nett/name-amount-row';
 import { PlaceFigure } from '@/components/nett/place-figure';
@@ -67,13 +68,9 @@ export function AccountRow({ account, today, investment }: AccountRowProps) {
       {/* A sibling, not inside the row link (links never nest), drawn inside the row under the name. */}
       {known ? null : (
         <div className="px-4 pb-1.5">
-          <Link
-            href="/import"
-            aria-describedby={nameId}
-            className="inline-flex min-h-11 items-center rounded-md text-sm font-medium text-positive underline-offset-4 transition-opacity duration-[var(--nett-dur-fast)] hover:underline active:opacity-70"
-          >
+          <ChevronLink href="/import" aria-describedby={nameId}>
             Import a statement
-          </Link>
+          </ChevronLink>
         </div>
       )}
     </li>

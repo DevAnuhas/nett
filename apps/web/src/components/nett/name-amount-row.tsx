@@ -23,7 +23,9 @@ export function NameAmountRow({ children, className }: NameAmountRowProps) {
       data-slot="name-amount-row"
       className={cn(
         'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5',
-        // The name side.
+        // The name side. The iPhone measures the figure and moves it under the name when the name
+        // would get less than 40% of the row; CSS cannot measure, so the name's flex basis is two
+        // fifths: when the figure does not fit beside that, the row wraps and the figure goes under.
         '*:first:min-w-0 *:first:grow *:first:basis-2/5 *:first:break-words',
         // The figure side: never squeezed.
         '*:last:shrink-0',

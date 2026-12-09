@@ -7,6 +7,7 @@ import { AccountMenu } from './account-menu';
 import { ActiveNavItems } from './active-nav-items';
 import { NavItems } from './nav-items';
 import { QuestionBadge } from './question-badge';
+import { SidebarFrame } from './sidebar-frame';
 
 const BADGE = (
   <Suspense fallback={null}>
@@ -15,14 +16,10 @@ const BADGE = (
 );
 const INACTIVE = <NavItems items={NAV_ITEMS} variant="side" pathname={null} questionsBadge={BADGE} />;
 
-/**
- * Desktop navigation from 1024 px. It scrolls on its own: a short window (a laptop at 125% zoom,
- * 200% zoom on a large screen) is shorter than the nine items, and the Account menu (appearance,
- * sign out) at the bottom would otherwise be cut off with no way to reach it.
- */
+/** Desktop navigation from 1024 px, in a frame that scrolls on its own (SidebarFrame). */
 export function Sidebar() {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[var(--nett-sidebar-width)] flex-col overflow-y-auto overscroll-contain border-r px-4 py-6 lg:flex">
+    <SidebarFrame>
       <Link
         href="/"
         aria-label="Nett, home"
@@ -41,6 +38,6 @@ export function Sidebar() {
       <div className="mt-auto">
         <AccountMenu variant="sidebar" />
       </div>
-    </aside>
+    </SidebarFrame>
   );
 }
