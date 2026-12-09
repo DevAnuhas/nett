@@ -4,9 +4,9 @@
  * feed already has. Each test makes its own owner. Synthetic data only.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { planning, review } from '@nett/server';
+import { accounts, entries, planning, review } from '@nett/server';
 import type { QuestionOption } from '@nett/core/types.ts';
-import { asUser, deleteTestUsers } from '../../../server/test/db/helpers.ts';
+import { asUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { booked, feedKit, nextCapture, NOW, swapParsersForTests, testBank } from './feed-kit.ts';
 import type { FeedWorld } from './feed-kit.ts';
@@ -54,8 +54,27 @@ async function answerSavings(
   );
 }
 
+/** The SMS originals a payment has as its evidence. */
+async function smsOriginals(world: FeedWorld, transactionId: string): Promise<string[]> {
+  const rows = await asUser(
+    world.user,
+    async (ctx) => ctx.tx<{ original_id: string }[]>`
+      select original_id from nett.evidence where transaction_id = ${transactionId} and role = 'sms'`,
+  );
+  return rows.map((row) => row.original_id);
+}
+
+function originalIdsOf(held: unknown): unknown[] {
+  if (!Array.isArray(held)) return [];
+  return held.map((message: unknown) => {
+    const id: unknown =
+      typeof message === 'object' && message !== null ? Reflect.get(message, 'originalId') : null;
+    return id;
+  });
+}
+
 const MOVED_WORDS =
-  'This transfer may already be in the bank feed: Rs 50,000.00 out on 9 Dec, Sample savings transfer.';
+  'This transfer may already be in the bank feed: Rs 50,000.00 out on 9 Dec, Sample savings transfer. If that is this transfer, skip the savings.';
 
 describe('bank feed holds a person can see and get past', () => {
   const users: TestUser[] = [];
@@ -80,6 +99,18 @@ describe('bank feed holds a person can see and get past', () => {
     heldMessages,
   } = feedKit(users);
 
+  /** A cafe purchase SMS held over the feed's tipped booking of it (Rs 10.80). */
+  async function heldCafe() {
+    const world = await workspace();
+    await feed(world, {
+      ...world.batch,
+      rows: [booked({ amount: LKR(-1080), description: 'Sample cafe' })],
+    });
+    const sms = await ingestSms(world, { type: 'purchase', amount: '10.00', merchant: 'SAMPLE CAFE' });
+    expect(sms.detail).toMatchObject({ outcome: 'unrouted' });
+    return { world, originalId: sms.detail?.originalId };
+  }
+
   it('treats a feed posting without a description as no name, for a later SMS and a manual add', async () => {
     const world = await workspace();
     // The bank booked 52.50 with a tip; the feed gave no description.
@@ -91,7 +122,7 @@ describe('bank feed holds a person can see and get past', () => {
     );
     expect(refused).toMatchObject({ code: 'conflict', detail: { refusal: 'bank_feed_duplicate' } });
     expect(messageOf(refused)).toBe(
-      'This may already be in the bank feed: Rs 52.50 out on 3 Dec. Check it before adding this again.',
+      'This may already be in the bank feed: Rs 52.50 out on 3 Dec. Nothing was added.',
     );
     await expect(observedMovements(world)).resolves.toMatchObject([{ source: 'agent', amount_minor: -5250 }]);
   });
@@ -186,5 +217,112 @@ describe('bank feed holds a person can see and get past', () => {
         select count(*)::int as n from nett.transactions where kind = 'transfer' and description like 'Savings:%'`,
     );
     expect(transfers[0]?.n).toBe(1);
+  });
+
+  describe('which payment a held message settles into', () => {
+    it('settles only the message whose merchant the added payment names, oldest first among those', async () => {
+      const world = await workspace();
+      // A feed booking with no name holds both messages of the morning.
+      await feed(world, { ...world.batch, rows: [booked({ amount: LKR(-1050), description: undefined })] });
+      const cafe = await ingestSms(world, {
+        type: 'purchase',
+        amount: '10.00',
+        merchant: 'SAMPLE CAFE',
+        at: '2026-12-03T09:00:00Z',
+      });
+      const bus = await ingestSms(world, {
+        type: 'purchase',
+        amount: '10.00',
+        merchant: 'SAMPLE BUS',
+        at: '2026-12-03T09:05:00Z',
+      });
+      const added = await add(world, {
+        description: 'Sample bus',
+        amount: LKR(1000),
+        confirmNotDuplicate: true,
+      });
+      await expect(smsOriginals(world, added.id)).resolves.toStrictEqual([bus.detail?.originalId]);
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([cafe.detail?.originalId]);
+    });
+
+    it('never lets a settlement with a person take a held message, even one it would fit', async () => {
+      const world = await workspace();
+      // A credit names no merchant, so only the amount and day could tie it to a payment.
+      await feed(world, {
+        ...world.batch,
+        rows: [booked({ amount: LKR(1080), description: 'Sample refund desk' })],
+      });
+      const credit = await ingestSms(world, { type: 'credit', amount: '10.00' });
+      expect(credit.detail).toMatchObject({ outcome: 'unrouted' });
+      const settled = await asUser(
+        world.user,
+        async (ctx) => {
+          const person = await accounts.createAccount(ctx, { kind: 'person', name: 'Sample Ama' });
+          return entries.settlePerson(ctx, {
+            personId: person.id,
+            accountId: world.bankId,
+            amount: LKR(1000),
+            direction: 'they_paid_me',
+            date: '2026-12-03',
+          });
+        },
+        { now: NOW },
+      );
+      await expect(smsOriginals(world, settled.id)).resolves.toStrictEqual([]);
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([
+        credit.detail?.originalId,
+      ]);
+    });
+
+    it('keeps a message held from before its merchant was kept, whatever is added', async () => {
+      const world = await workspace();
+      await feed(world, {
+        ...world.batch,
+        rows: [booked({ amount: LKR(1080), description: 'Sample refund desk' })],
+      });
+      const credit = await ingestSms(world, { type: 'credit', amount: '10.00' });
+      // As a message held by the first release stored it: amount and day, no merchant key.
+      await testSql()`update nett.originals set parse = parse #- '{held,merchant}' where id = ${String(credit.detail?.originalId)}`;
+      const added = await add(world, {
+        direction: 'in',
+        description: 'Sample refund',
+        amount: LKR(1000),
+        confirmNotDuplicate: true,
+      });
+      await expect(smsOriginals(world, added.id)).resolves.toStrictEqual([]);
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([
+        credit.detail?.originalId,
+      ]);
+    });
+
+    it('keeps the message held when the added payment is another day or another amount', async () => {
+      const { world, originalId } = await heldCafe();
+      const otherDay = await add(world, {
+        description: 'Sample cafe',
+        amount: LKR(1000),
+        date: '2026-12-04',
+        confirmNotDuplicate: true,
+      });
+      const otherAmount = await add(world, {
+        description: 'Sample cafe',
+        amount: LKR(1001),
+        confirmNotDuplicate: true,
+      });
+      await expect(smsOriginals(world, otherDay.id)).resolves.toStrictEqual([]);
+      await expect(smsOriginals(world, otherAmount.id)).resolves.toStrictEqual([]);
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([originalId]);
+    });
+
+    it('keeps the message held when two new payments could each be it', async () => {
+      const { world, originalId } = await heldCafe();
+      const twins = [
+        booked({ amount: LKR(-1000), description: 'Sample cafe' }),
+        booked({ amount: LKR(-1000), description: 'Sample cafe' }),
+      ];
+      await expect(feed(world, nextCapture(world.batch, twins))).resolves.toMatchObject({
+        structured: { rows: [{ action: 'create' }, { action: 'create' }] },
+      });
+      await expect(heldMessages(world).then(originalIdsOf)).resolves.toStrictEqual([originalId]);
+    });
   });
 });
