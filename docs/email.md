@@ -185,11 +185,16 @@ Nett's own domain is `nettsavings.com`, and mail is sent through Resend on the o
 | Mail                   | From                                   | Through                                       | Key                                          |
 | ---------------------- | -------------------------------------- | --------------------------------------------- | -------------------------------------------- |
 | Sign-in (codes, links) | `Nett <sign-in@mail.nettsavings.com>`  | Supabase Auth custom SMTP, Resend relay       | sending only, restricted to `mail.`          |
-| News (opt-in only)     | `Nett <news@news.nettsavings.com>`     | Resend Broadcasts, from the website           | full access, on the website's server only    |
+| News                   | `Nett <news@news.nettsavings.com>`     | Resend Broadcasts, from the website           | full access, on the website's server only    |
 | Replies and support    | `support@` and `hello@nettsavings.com` | Cloudflare Email Routing to the owner's inbox | none: Cloudflare forwards, nothing is stored |
 
 - **The forwarding address is never in the repository.** It is set in Cloudflare only.
 - **Sign-in mail** follows the plan above: the branded templates, email codes switched on, and links that a scanner cannot spend (a GET shows a button and reveals nothing; only the POST verifies, D-046).
-- **News is opt-in only.** Nothing is pre-ticked anywhere. A signup creates the contact unsubscribed and sends one confirmation email; only the click on its button (a POST, so a scanner's GET confirms nothing) subscribes. Every news email carries Resend's unsubscribe link and one-click `List-Unsubscribe` headers. Sign-in mail never adds anyone to news.
+- **News: who gets it (owner decision, 10 Dec 2026, D-176).**
+  - **The website footer:** typing an address is the request, then a confirmation email (double opt-in): the contact is created unsubscribed, and only the confirm button (a POST, so a scanner's GET confirms nothing) subscribes it. Anyone can type anyone's address, so the footer never subscribes without that click.
+  - **Onboarding's save step:** a box, ticked by default, "Send me tips for my banks and Nett news". The address was just proven by sign-in, so no confirmation email. One setting (`NEWS_OPT_IN_DEFAULT`) turns the default off without a code change, pending legal review (Sri Lanka's PDPA asks for a clear affirmative action).
+  - Nett's database records every consent: when, where (footer, onboarding, Settings), the exact wording's version, and every unsubscribe. Settings shows the switch.
+- **What news is.** A welcome email after the save step, then tips personalised by what the person picked in onboarding (their banks, which setup steps are left), then occasional product news. Only bank codes and setup progress go to Resend as contact properties: never amounts, salary, payday, balances or anything from the ledger.
+- **Every news email** carries Resend's unsubscribe link and one-click `List-Unsubscribe` headers. An unsubscribe in Resend comes back to Nett (Resend webhook), so Settings never shows a stale switch. Sign-in mail never adds anyone to news, and unsubscribing never touches sign-in mail.
 - **One daily budget.** Resend's free plan allows 100 emails a day across everything, sign-in mail included. Supabase's hourly sign-in limit stays below it, and news goes out only in batches that fit.
 - **DNS:** each sending subdomain gets the records Resend issues (DKIM on `resend._domainkey.<sub>`, the return path on `send.<sub>`). The apex MX belongs to Cloudflare Email Routing. `_dmarc` starts at `p=none` and tightens once every source passes.

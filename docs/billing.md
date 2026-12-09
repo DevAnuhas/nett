@@ -67,7 +67,11 @@ One row per webhook event id, so a retried delivery is answered without doing th
 
 - "Active" means RevenueCat said active and `expires_at` is null or after now. A row whose `expires_at` has passed is `lapsed` even before the expiry webhook lands.
 - Sandbox purchases count. App Review buys in the sandbox against the production server, and TestFlight builds only ever buy in the sandbox, so refusing them would fail review. The environment is stored, so production numbers can leave sandbox rows out.
-- What a person in `lapsed` or `none` can still do, and which server paths refuse them, is not decided yet. Until it is, the state is served and the apps gate their screens; no server path refuses on it.
+- **Without access (`lapsed`, `none`; owner decision, 10 Dec 2026, D-173):**
+  - The apps show the paywall in place of every screen except Settings, where the person can see the subscription, Restore Purchases, Manage subscription, export their data, sign out and delete the account.
+  - Bank SMS and the Shortcut keep being stored and processed (`ingest` does not check access), so nothing is lost while the subscription is off and the person comes back to a complete ledger.
+  - The app API and MCP refuse everything else with `subscription_required` (HTTP `402` on the app API; `Error (subscription_required): …` on MCP), checked on the server in one place (`billing.requireAccess`), so an old build or an agent cannot get around the paywall. Reads that Settings needs (profile, the subscription view, export, deletion) stay open.
+  - The web app shows the same Settings-only state and points to the iPhone app to subscribe, with no price and no purchase link.
 
 ## 5. The webhook
 
