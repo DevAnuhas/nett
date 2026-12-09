@@ -7,6 +7,7 @@
  */
 import { normalizeSender } from '@nett/core/sender.ts';
 import type { Ctx } from '../db.ts';
+import { assertNotDemo } from '../access.ts';
 import { NettError } from '../errors.ts';
 import { parserBySender } from '../engine/parsers.ts';
 import { loadPlaces, STATEMENT_KINDS } from '../engine/places.ts';
@@ -21,6 +22,7 @@ export interface SmsSender {
 }
 
 export async function bindSmsSender(ctx: Ctx, input: SmsSender): Promise<SmsSender> {
+  await assertNotDemo(ctx, 'Bank SMS senders');
   const sender = normalizeSender(input.sender);
   if (!BINDABLE.test(sender)) {
     throw new NettError(
@@ -50,6 +52,7 @@ export async function bindSmsSender(ctx: Ctx, input: SmsSender): Promise<SmsSend
 
 /** Removes the person's binding; a sender that was never bound is already unbound. */
 export async function unbindSmsSender(ctx: Ctx, sender: string): Promise<void> {
+  await assertNotDemo(ctx, 'Bank SMS senders');
   await ctx.tx`delete from nett.sms_senders where sender = ${normalizeSender(sender)}`;
 }
 

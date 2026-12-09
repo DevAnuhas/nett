@@ -18,7 +18,7 @@ import {
 } from '@nett/core/formats/fixtures/sms.ts';
 import { reserveFormatCall } from '../../../src/formats/rate.ts';
 import { bindSmsSender, listSmsSenders, unbindSmsSender } from '../../../src/formats/senders.ts';
-import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
+import { asUser, createTestUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { createBank, deps } from './learn-kit.ts';
 import {
@@ -228,6 +228,19 @@ describe('bound SMS senders', () => {
     await asUser(user, async (ctx) => unbindSmsSender(ctx, ' sample bnk '));
     await expect(sms(user, PURCHASE_SMS, PURCHASE_RECEIVED)).resolves.toMatchObject({ status: 'dropped' });
     await expect(asUser(user, async (ctx) => listSmsSenders(ctx))).resolves.toStrictEqual([]);
+  });
+
+  it('refuses binding and unbinding in the shared demo workspace', async () => {
+    const user = await createTestUser('sms-bind-demo');
+    users.push(user);
+    const bank = await createBank(user, { name: 'Sample savings', bankCode: 'samplebank' });
+    await testSql()`update nett.profiles set is_demo = true where owner_id = ${user.userId}`;
+    await expect(
+      asUser(user, async (ctx) => bindSmsSender(ctx, { sender: 'SAMPLEBNK', accountId: bank })),
+    ).rejects.toMatchObject({ code: 'permission_denied' });
+    await expect(asUser(user, async (ctx) => unbindSmsSender(ctx, 'SAMPLEBNK'))).rejects.toMatchObject({
+      code: 'permission_denied',
+    });
   });
 
   it('binds a sender once per account, and not to another account', async () => {

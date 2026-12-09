@@ -209,7 +209,8 @@ async function trackFromPatch(ctx: Ctx, value: string, newTimeZone: string | und
   return requireTrackFrom(value, dateInZone(ctx.now, newTimeZone ?? row?.timezone ?? 'UTC'));
 }
 
-async function assertNotDemo(ctx: Ctx, what: string): Promise<void> {
+/** Refuses what the shared demo workspace must not change (devices, AI settings, bank SMS senders). */
+export async function assertNotDemo(ctx: Ctx, what: string): Promise<void> {
   const rows = await ctx.tx<
     { is_demo: boolean }[]
   >`select is_demo from nett.profiles where owner_id = ${ctx.userId}`;
