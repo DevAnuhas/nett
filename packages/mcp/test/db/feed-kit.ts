@@ -2,11 +2,12 @@
  * The bank feed DB tests' world: a synthetic owner with one bank account, read and write grants,
  * the real MCP handler, and the other sources (SMS, manual entry, statements). Synthetic data only.
  */
+import { AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
 import type { BankFeedBatch, BankFeedRow } from '@nett/server/bank-feed-input.ts';
-import { access, entries, imports, ingest } from '@nett/server';
+import { access, accounts, entries, imports, ingest, planning, review } from '@nett/server';
 import type { AddTransactionInput } from '@nett/server/contracts.ts';
 import { statementFile } from '../../../server/test/db/engine/testbank.ts';
-import { createBank } from '../../../server/test/db/engine/helpers.ts';
+import { createBank, placeId } from '../../../server/test/db/engine/helpers.ts';
 import { createNettMcpHandler } from '../../src/server.ts';
 import { asUser, createTestUser, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
@@ -188,6 +189,74 @@ function buildFeedKit(users: TestUser[]) {
     return importFile(world, 'sample-after-feed.txt', bytes);
   }
 
+  /**
+   * A salary of 250,000.00 due on `expectedDay`, 20 % of it to a savings account, and a rule that
+   * files the employer's credits as that salary.
+   */
+  async function salaried(world: World, expectedDay: number) {
+    return asUser(
+      world.user,
+      async (ctx) => {
+        const savings = await accounts.createAccount(ctx, {
+          kind: 'bank',
+          name: 'Sample savings',
+          currency: 'LKR',
+          isSpendable: false,
+        });
+        await planning.setPlan(ctx, {
+          section: 'income',
+          name: 'Sample Employer salary',
+          isSalary: true,
+          expectedMinor: 25_000_000,
+          expectedDay,
+        });
+        await planning.setPlan(ctx, {
+          section: 'savings',
+          mode: 'percent',
+          value: 2000,
+          fromAccountId: world.bankId,
+          toAccountId: savings.id,
+        });
+        const salaryId = await placeId(ctx, 'Sample Employer salary');
+        await review.addRule(ctx, {
+          matchField: 'description',
+          matchOp: 'contains',
+          pattern: 'SAMPLE EMPLOYER',
+          direction: 'credit',
+          action: { type: 'income', incomeAccountId: salaryId },
+          applyToExisting: false,
+        });
+        return { savingsId: savings.id, salaryId };
+      },
+      { now: NOW },
+    );
+  }
+
+  /** The owner turns AI on and accepts the current disclosure, so a categorize question gets a job. */
+  async function consentToAi(world: World) {
+    await testSql()`update nett.profiles
+      set ai_enabled = true, ai_consent_version = ${AI_DISCLOSURE_VERSION}, ai_consent_at = ${NOW}
+      where owner_id = ${world.user.userId}`;
+  }
+
+  /** Pay cycles, notifications (each a push) and AI jobs the owner has. */
+  async function footprint(world: World) {
+    const [row] = await asUser(
+      world.user,
+      async (ctx) => ctx.tx<{ cycles: number; notices: number; jobs: number }[]>`select
+        (select count(*)::int from nett.pay_cycles) as cycles,
+        (select count(*)::int from nett.notifications) as notices,
+        (select count(*)::int from nett.ai_jobs) as jobs`,
+    );
+    return { ...row };
+  }
+
+  /** The review queue's held bank messages, as MCP reads them (absent: none). */
+  async function heldMessages(world: World): Promise<unknown> {
+    const queue = await call(world.handler, world.read, 'get_review_queue', {});
+    return queue.structured.heldMessages ?? [];
+  }
+
   /** Preview then apply one batch: the receipt's rows, or the error text. */
   async function feed(world: World, batch: BankFeedBatch) {
     return apply(world, await preview(world, batch));
@@ -207,6 +276,10 @@ function buildFeedKit(users: TestUser[]) {
     observedMovements,
     followUpStatement,
     importFile,
+    salaried,
+    consentToAi,
+    footprint,
+    heldMessages,
   };
 }
 

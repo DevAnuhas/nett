@@ -3,8 +3,7 @@
  * receipts, statements and Undo (D-128, D-070). Each test makes its own owner. Synthetic data only.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AI_DISCLOSURE_VERSION } from '@nett/core/ai-disclosure.ts';
-import { accounts, entries, ingest, planning, review } from '@nett/server';
+import { entries, ingest } from '@nett/server';
 import { flagNeverPosted } from '@nett/server/engine/sweep.ts';
 import { loadProfile, placeLockKey } from '@nett/server/engine/places.ts';
 import { asUser, deleteTestUsers, supabaseAdminSql, testSql } from '../../../server/test/db/helpers.ts';
@@ -17,7 +16,6 @@ import {
   newOccurrence,
   nextCapture,
   NOW,
-  placeId,
   swapParsersForTests,
   testBank,
 } from './feed-kit.ts';
@@ -80,6 +78,9 @@ describe('a bank feed against the other sources, in every order', () => {
     ingestSample,
     observedMovements,
     followUpStatement,
+    salaried,
+    consentToAi,
+    footprint,
   } = feedKit(users);
 
   describe('bank messages and the feed', () => {
@@ -400,55 +401,11 @@ describe('a bank feed against the other sources, in every order', () => {
 
     it('opens the pay cycle for a feed-posted salary with no push and no AI job', async () => {
       const world = await workspace();
-      await asUser(
-        world.user,
-        async (ctx) => {
-          const savings = await accounts.createAccount(ctx, {
-            kind: 'bank',
-            name: 'Sample savings',
-            currency: 'LKR',
-            isSpendable: false,
-          });
-          await planning.setPlan(ctx, {
-            section: 'income',
-            name: 'Sample Employer salary',
-            isSalary: true,
-            expectedMinor: 25_000_000,
-            expectedDay: 3,
-          });
-          await planning.setPlan(ctx, {
-            section: 'savings',
-            mode: 'percent',
-            value: 2000,
-            fromAccountId: world.bankId,
-            toAccountId: savings.id,
-          });
-          await review.addRule(ctx, {
-            matchField: 'description',
-            matchOp: 'contains',
-            pattern: 'SAMPLE EMPLOYER',
-            direction: 'credit',
-            action: { type: 'income', incomeAccountId: await placeId(ctx, 'Sample Employer salary') },
-            applyToExisting: false,
-          });
-        },
-        { now: NOW },
-      );
-      await testSql()`update nett.profiles set ai_enabled = true, ai_consent_version = ${AI_DISCLOSURE_VERSION}, ai_consent_at = ${NOW}
-        where owner_id = ${world.user.userId}`;
-      const counts = async () => {
-        const [row] = await asUser(
-          world.user,
-          async (ctx) => ctx.tx<{ cycles: number; notices: number; jobs: number }[]>`select
-            (select count(*)::int from nett.pay_cycles) as cycles,
-            (select count(*)::int from nett.notifications) as notices,
-            (select count(*)::int from nett.ai_jobs) as jobs`,
-        );
-        return { ...row };
-      };
+      await salaried(world, 3);
+      await consentToAi(world);
       // The control: the same kind of unclassified purchase, added by hand, does get an AI job.
       await add(world, { description: 'Sample bookshop', amount: { minor: 500, currency: 'LKR' } });
-      await expect(counts()).resolves.toStrictEqual({ cycles: 0, notices: 0, jobs: 1 });
+      await expect(footprint(world)).resolves.toStrictEqual({ cycles: 0, notices: 0, jobs: 1 });
       const rows = [
         booked({ amount: { minor: 25_000_000, currency: 'LKR' }, description: 'Sample Employer' }),
         booked({ amount: { minor: -700, currency: 'LKR' }, description: 'Sample newsagent' }),
@@ -457,7 +414,7 @@ describe('a bank feed against the other sources, in every order', () => {
         { action: 'create' },
         { action: 'create' },
       ]);
-      await expect(counts()).resolves.toStrictEqual({ cycles: 1, notices: 0, jobs: 1 });
+      await expect(footprint(world)).resolves.toStrictEqual({ cycles: 1, notices: 0, jobs: 1 });
       await expect(questionsOf(world)).resolves.toStrictEqual([
         { kind: 'categorize', notified: false },
         { kind: 'categorize', notified: false },
