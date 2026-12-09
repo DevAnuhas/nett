@@ -91,7 +91,6 @@ function key(route: { method: string; pattern: string; capability: string | null
 }
 
 /** §4.2 plus the web-parity endpoints (docs/ios/API.md), with the audit action of each write. */
-
 const CONTRACT: readonly [string, string, string | null][] = [
   ['GET', '/v1/home', null],
   ['GET', '/v1/me', null],

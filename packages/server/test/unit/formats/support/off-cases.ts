@@ -237,7 +237,13 @@ export async function lockedPdfWithLearningOff(): Promise<{ watched: Watched; op
   return { watched, opened };
 }
 
-/** Where the password could have gone in a watched run: its error, its logs, its database use. */
+/**
+ * Where the password could have gone in a watched run: its error, its logs, the model port's calls
+ * and the names of what the database was asked for. Not the values a query or audit row would
+ * carry: this database refuses every use before any value reaches it. The proof that no audit row,
+ * stored original or import holds the password is the database tests, which search every one
+ * (packages/server/test/db/formats/pdf.test.ts, packages/app-api/test/db/statement-files.test.ts).
+ */
 export function mentionsOfPassword(watched: Watched): number {
   const seen = [watched.error?.text ?? '', ...watched.logs, ...watched.touched, ...watched.calls];
   return seen.filter((s) => s.includes(PASSWORD)).length;

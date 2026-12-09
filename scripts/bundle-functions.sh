@@ -10,7 +10,7 @@ set -eu
 cd "$(dirname "$0")/.."
 functions=$(bun scripts/functions.ts)
 # The one function that may carry PDF.js (scripts/lib/functions.ts PDF_FUNCTION).
-pdf_function=statement-files
+pdf_function=$(bun scripts/functions.ts --pdf)
 externals=$(bun -e '
   const map = JSON.parse(await Bun.file("supabase/functions/deno.json").text()).imports;
   // SheetJS (xlsx) is the one exception: it is not on npm (only an old, vulnerable 0.18 is), and the

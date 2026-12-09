@@ -14,7 +14,6 @@ export type { Cell } from '../parsers/shared/sheet.ts';
 
 export type TableContainer = 'csv' | 'xlsx' | 'pdf_text';
 
-/** What the PDF reader found besides the cells (pdf-table.ts), by row of the one sheet. */
 /** Why a PDF can't be read (§7.1–§7.3), each with its own words for the person (server formats/upload.ts). */
 export const PDF_FAILURES = [
   'locked',
@@ -31,6 +30,7 @@ export const PDF_FAILURES = [
 
 export type PdfFailure = (typeof PDF_FAILURES)[number];
 
+/** What the PDF reader found besides the cells (pdf-table.ts), by row of the one sheet. */
 export interface PdfFacts {
   /** Where each page's rows start. */
   pageStarts: number[];

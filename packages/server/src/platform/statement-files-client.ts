@@ -1,6 +1,6 @@
 /**
- * How the app API and MCP read a PDF (docs/learned-formats.md §7.1, D-135): they hand it to the PDF
- * function (`supabase/functions/statement-files`) and take back the table, so a hostile file can
+ * How the web, the app API and MCP read a PDF (docs/learned-formats.md §7.1, D-135): they hand it
+ * to the PDF function (`supabase/functions/statement-files`) and take back the table, so a hostile file can
  * only exhaust a worker that serves PDFs, and only that function carries PDF.js. Nothing here
  * imports the reader. Runtime-agnostic (Web APIs only).
  *

@@ -1,8 +1,9 @@
 /**
  * The PDF function's endpoint (docs/learned-formats.md §7.1, D-135), runtime-agnostic: the Edge
  * Function `statement-files` is a thin adapter around it, and tests drive it with real Requests in
- * Node. It reads one PDF into a table and nothing else: no database, no storage, no model. Only the
- * app API and MCP call it, with the key statement-files-key.ts derives.
+ * Node. It reads one PDF into a table and nothing else: no database, no storage, no model. The web,
+ * the app API and MCP call it, with a key statement-files-key.ts derives from one of the project's
+ * secret keys; it accepts a key from any it holds.
  *
  * Order of checks, cheapest first: method (405), key (401; 503 without one), content type (415),
  * body size (413), the form (400: a `pdf` file that starts `%PDF-`, an optional `password` of

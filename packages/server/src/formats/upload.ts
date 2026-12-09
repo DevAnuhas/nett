@@ -2,8 +2,8 @@
  * Reading an uploaded statement file before anything is written (docs/learned-formats.md §2.5,
  * §7.1–§7.3, §8.3, D-135). A PDF is opened only when the person has a saved PDF layout or learning
  * is on; otherwise it goes on to the import exactly as today. It is read outside any transaction
- * (it is CPU work, and a hostile file must not hold a connection), through a reader the adapter
- * gives: in-process on the web, the PDF function from Deno. A locked PDF comes back asking for its
+ * (a hostile file must not hold a connection), through the reader the adapter gives: the PDF
+ * function's client, for the web, the app API and MCP alike. A locked PDF comes back asking for its
  * password, with nothing stored; a password is used for this read only and kept nowhere.
  */
 import { isPdf } from '@nett/core/formats/table.ts';
