@@ -1552,7 +1552,7 @@ Sources are in `docs/brand-sources.md`. On 9 Dec 2026, 25 of the 36 rows have a 
 - **A separate card network on each card, beside its bank.** It keeps routing by bank. It needs a column and a form field, so it waits for the owner.
 - **App Store icons edge to edge, with no plate margin.** It would make the icons read as icons. It needs a per-logo field, so it waits for the owner.
 
-## D-128 The iPhone tab bar is the system control, placed by its glass, and floats over the screens
+## D-131 The iPhone tab bar is the system control, placed by its glass, and floats over the screens
 
 The owner reported on 9 December 2026 that the bar was still squeezed, not aligned with Add, and sat on a black band. All three came from the build, not the design. A standalone `UITabBar` draws its glass inside its own frame, not on it (measured on an iPhone 14 Pro: 21 pt in from each side, with 21 pt of empty bar under it). Given the pill's slot as its frame, the glass came out 42 pt narrower than the slot and 11 pt above Add's centre. Giving the bar its own row under the screens (D-126's second paragraph) left the window showing through around it.
 
