@@ -6,15 +6,17 @@
  *
  * It reads each file's syntax tree from TypeScript's own parser (7.x runs it in its native compiler:
  * one process for the whole batch), so strings, regular expressions, comments and JSX text are
- * never mistaken for code. A file that does not parse is a finding of its own, "(unreadable)".
+ * never mistaken for code. A file that does not parse is a finding of its own, "(unreadable)". It
+ * imports `typescript/unstable/*`, so `typescript` stays pinned to an exact version (DECISIONS).
  *
- * May open one: its tests or hooks, a before hook of a block around it, or a function of the file's
- * that they use, call `stubViewport`, render an element named like an overlay (`…Sheet`, `…Picker`,
- * `…Confirm…`, `…Menu`, `…Popover`, `…Dialog`, `…Drawer`, `…Select`, `…Command`), look one up by
- * role (`dialog`, `alertdialog`, `listbox`, `menu`, `menuitem`, `option`; type arguments or not), or
- * select one by `[role=…]`. Only bare `describe`, `it` and `test` calls are blocks and tests, with
- * their chains (`.each`, `.for`, `.skipIf`, `.runIf`, a tagged-template `.each`); a method that
- * shares the name is not.
+ * May open one: its tests or hooks, a before hook of a block around it, or a function or value of
+ * the file's that they use, call `stubViewport` (as a member too), render an element with an
+ * overlay's name in any segment (`…Sheet`, `…Picker`, `…Confirm…`, `…Menu`, `…Popover`, `…Dialog`,
+ * `…Drawer`, `…Select`, `…Command`; `<Dialog.Root>`), look one up by role (`dialog`, `alertdialog`,
+ * `listbox`, `menu`, `menuitem`, `option`; type arguments or not), or select one by `[role=…]` (in a
+ * string, a template, or strings joined with `+`). Only bare `describe`, `it` and `test` calls are
+ * blocks and tests, with their chains (`.each`, `.for`, `.skipIf`, `.runIf`, a tagged-template
+ * `.each`); a method that shares the name is not. A test's body may be passed by reference.
  *
  * Settles focus: an afterEach of the block, of a block around it, or of the file, is
  * `afterSheetTest` or calls it, or calls `focusReturned` or `sheetsClosed` after its own last bare
@@ -25,6 +27,7 @@
 import type { Node, SourceFile } from 'typescript/unstable/ast';
 import {
   isArrowFunction,
+  isBinaryExpression,
   isCallExpression,
   isFunctionDeclaration,
   isFunctionExpression,
@@ -40,6 +43,7 @@ import {
   isPropertyAssignment,
   isStringLiteral,
   isTaggedTemplateExpression,
+  isTemplateExpression,
   isVariableDeclaration,
 } from 'typescript/unstable/ast/is';
 import { createVirtualFileSystem } from 'typescript/unstable/fs';
@@ -78,6 +82,15 @@ const BEFORE: ReadonlySet<string> = new Set(['beforeEach', 'beforeAll']);
 const HOOKS: ReadonlySet<string> = new Set([AFTER, 'afterAll', ...BEFORE]);
 /** lib/testing/sheet, as a path in the web app (`@/` is apps/web/src). */
 const SHEET_MODULE = '/apps/web/src/lib/testing/sheet';
+
+/** Where the parser's virtual project lives, and its config. */
+const VIRTUAL_ROOT = '/guard';
+const TSCONFIG = `${VIRTUAL_ROOT}/tsconfig.json`;
+
+/** A test file's path (as the web test project sees it) in the virtual project. */
+function virtualPath(path: string): string {
+  return `${VIRTUAL_ROOT}/${path.replace(/^\/+/u, '')}`;
+}
 
 /** A file's text and tree. */
 interface Parsed {
@@ -126,14 +139,15 @@ function chainRoot(callee: Node): string | undefined {
 
 /** `/a/b/c.test.ts` + `../d` → `/a/d`: a module specifier resolved against the file it is in. */
 function resolveSpecifier(from: string, specifier: string): string {
-  if (specifier.startsWith('@/')) return `/apps/web/src/${specifier.slice(2)}`;
-  if (!specifier.startsWith('.')) return specifier;
+  const bare = specifier.replace(/\.tsx?$/u, '');
+  if (bare.startsWith('@/')) return `/apps/web/src/${bare.slice(2)}`;
+  if (!bare.startsWith('.')) return bare;
   const parts = from.split('/').slice(0, -1);
-  for (const part of specifier.split('/')) {
+  for (const part of bare.split('/')) {
     if (part === '..') parts.pop();
     else if (part !== '.') parts.push(part);
   }
-  return parts.join('/').replace(/\.tsx?$/u, '');
+  return parts.join('/');
 }
 
 /** What the file imports from lib/testing/sheet: local name → exported name. */
@@ -174,6 +188,21 @@ function ownFunctions(file: Parsed): Map<string, Node> {
     }
   });
   return functions;
+}
+
+/**
+ * The file's own named values that may open something: every function, and every variable's
+ * initializer, whatever it holds (an element, an object of methods, a wrapped function).
+ */
+function ownValues(file: Parsed): Map<string, Node> {
+  const values = new Map<string, Node>();
+  walk(file.tree, (node) => {
+    if (isFunctionDeclaration(node) && node.name !== undefined) values.set(node.name.text, node);
+    if (isVariableDeclaration(node) && isIdentifier(node.name) && node.initializer !== undefined) {
+      values.set(node.name.text, node.initializer);
+    }
+  });
+  return values;
 }
 
 /** The bare calls (`f(…)`, not `x.f(…)`) under `node`, by name, each with where it starts. */
@@ -242,25 +271,42 @@ function isDeclarationName(node: Node): boolean {
   );
 }
 
+/**
+ * The text a selector argument may hold: a string, a template (substitutions and all), or each
+ * string of a `+` join.
+ */
+function selectorTexts(file: Parsed, node: Node): string[] {
+  const plain = stringValue(node);
+  if (plain !== undefined) return [plain];
+  if (isTemplateExpression(node)) return [textOf(file, node)];
+  if (isBinaryExpression(node) && textOf(file, node.operatorToken) === '+') {
+    return [...selectorTexts(file, node.left), ...selectorTexts(file, node.right)];
+  }
+  return [];
+}
+
 /** The sign that `node` itself opens something, if it does. */
 function signOf(file: Parsed, node: Node, openers: ReadonlySet<string>): string | undefined {
   if (isJsxOpeningElement(node) || isJsxSelfClosingElement(node)) {
     const tag = textOf(file, node.tagName);
-    return OVERLAY_NAME.test(tag.split('.').at(-1) ?? '') ? `<${tag}` : undefined;
+    return tag.split('.').some((part) => OVERLAY_NAME.test(part)) ? `<${tag}` : undefined;
   }
   if (isCallExpression(node)) {
     const name = calleeName(node.expression);
     const [first] = node.arguments;
-    if (name === 'stubViewport' && isIdentifier(node.expression)) return 'stubViewport(';
+    if (name === 'stubViewport') return 'stubViewport(';
     if (name !== undefined && ROLE_QUERY.test(name) && ROLES.has(stringValue(first) ?? '')) {
       return `ByRole(${textOf(file, first ?? node)})`;
     }
-    const selector =
-      name !== undefined && SELECTOR_CALLS.has(name) ? ROLE_SELECTOR.exec(stringValue(first) ?? '') : null;
-    if (selector !== null) return selector[0];
+    if (name !== undefined && SELECTOR_CALLS.has(name) && first !== undefined) {
+      const selector = selectorTexts(file, first)
+        .map((text) => ROLE_SELECTOR.exec(text)?.[0])
+        .find((found) => found !== undefined);
+      if (selector !== undefined) return selector;
+    }
   }
   if (isIdentifier(node) && openers.has(node.text) && !isDeclarationName(node)) {
-    return `${node.text} (a function that opens)`;
+    return `${node.text} (opens)`;
   }
   return undefined;
 }
@@ -276,12 +322,12 @@ function firstSign(file: Parsed, node: Node, openers: ReadonlySet<string>): stri
   return undefined;
 }
 
-/** The names of the file's own functions that open something, to a fixed point. */
-function openingFunctions(file: Parsed, functions: ReadonlyMap<string, Node>): Set<string> {
+/** The names of the file's own functions and values that open something, to a fixed point. */
+function openingValues(file: Parsed, values: ReadonlyMap<string, Node>): Set<string> {
   const openers = new Set<string>();
   for (let changed = true; changed;) {
     changed = false;
-    for (const [name, body] of functions) {
+    for (const [name, body] of values) {
       if (!openers.has(name) && firstSign(file, body, openers) !== undefined) {
         openers.add(name);
         changed = true;
@@ -304,13 +350,17 @@ interface Block {
   children: Block[];
 }
 
-/** A describe, it or test call (with its chain), split into what it is, its title and its body. */
+/**
+ * A describe, it or test call (with its chain), split into what it is, its title and its body. A
+ * test's body may be passed by reference (`it('t', openSheet)`, `it('t', withX(async () => …))`):
+ * then its last argument stands for it.
+ */
 function testApiCall(file: Parsed, node: Node): { kind: string; title: string; body: Node } | undefined {
   if (!isCallExpression(node)) return undefined;
   const kind = chainRoot(node.expression);
-  const body = node.arguments.findLast(
-    (argument) => isArrowFunction(argument) || isFunctionExpression(argument),
-  );
+  const { arguments: args } = node;
+  const inline = args.findLast((argument) => isArrowFunction(argument) || isFunctionExpression(argument));
+  const body = inline ?? (kind !== 'describe' && args.length >= 2 ? args.at(-1) : undefined);
   if (kind === undefined || !TEST_API.has(kind) || body === undefined) return undefined;
   const [first] = node.arguments;
   return { kind, title: stringValue(first) ?? (first === undefined ? '' : textOf(file, first)), body };
@@ -361,9 +411,8 @@ function blocksOf(scan: Scan, node: Node, block: Block, isFile: boolean): void {
 
 /** The findings for one parsed file. */
 function judge(file: Parsed): UnsettledBlock[] {
-  const functions = ownFunctions(file);
-  const known = settlers(file, functions);
-  const openers = openingFunctions(file, functions);
+  const known = settlers(file, ownFunctions(file));
+  const openers = openingValues(file, ownValues(file));
   const root: Block = {
     title: '(file)',
     line: 1,
@@ -398,8 +447,6 @@ function judge(file: Parsed): UnsettledBlock[] {
 export function findUnsettledSheetTestsInFiles(
   files: Readonly<Record<string, string>>,
 ): Record<string, UnsettledBlock[]> {
-  const root = '/guard';
-  const at = (path: string) => `${root}/${path.replace(/^\/+/u, '')}`;
   const tsconfig = {
     compilerOptions: {
       jsx: 'preserve',
@@ -409,33 +456,57 @@ export function findUnsettledSheetTestsInFiles(
       target: 'esnext',
       module: 'esnext',
     },
-    files: Object.keys(files).map((path) => at(path)),
+    files: Object.keys(files).map((path) => virtualPath(path)),
   };
   const fs = createVirtualFileSystem({
-    [`${root}/tsconfig.json`]: JSON.stringify(tsconfig),
-    ...Object.fromEntries(Object.entries(files).map(([path, text]) => [at(path), text])),
+    [TSCONFIG]: JSON.stringify(tsconfig),
+    ...Object.fromEntries(Object.entries(files).map(([path, text]) => [virtualPath(path), text])),
   });
-  const api = new API({ cwd: root, fs });
+  const api = new API({ cwd: VIRTUAL_ROOT, fs });
   try {
-    const [project] = api.updateSnapshot({ openProjects: [`${root}/tsconfig.json`] }).getProjects();
-    if (project === undefined) throw new Error('TypeScript opened no project for the files');
-    return Object.fromEntries(
-      Object.entries(files).map(([path, text]) => {
-        const tree = project.program.getSourceFile(at(path));
-        const [broken] = project.program.getSyntacticDiagnostics(at(path));
-        if (tree === undefined || broken !== undefined) {
-          const line = broken === undefined ? 1 : lineAt(text, broken.pos);
-          return [
-            path,
-            [{ line, title: '(unreadable)', opens: broken?.text ?? 'TypeScript did not read it' }],
-          ];
-        }
-        return [path, judge({ path, text, tree })];
-      }),
-    );
-  } finally {
+    const findings = readAll(api, files);
     api.close();
+    return findings;
+  } catch (error) {
+    closeAfterFailure(api);
+    throw error;
   }
+}
+
+/**
+ * Closes the parser after a failure, keeping that failure the one reported. When the compiler process
+ * has died, `close()` itself throws (releasing its snapshots needs the process) before it closes the
+ * client: so its error is dropped, and the client underneath is closed all the same, so the process's
+ * pipes do not outlive the test. (`client` is the API's private field; this reaches it on purpose.)
+ */
+export function closeAfterFailure(api: { close: () => void }): void {
+  try {
+    api.close();
+  } catch {
+    const client: unknown = Reflect.get(api, 'client');
+    if (isClosable(client)) client.close();
+  }
+}
+
+function isClosable(value: unknown): value is { close: () => void } {
+  return typeof value === 'object' && value !== null && typeof Reflect.get(value, 'close') === 'function';
+}
+
+/** Each file's findings, from one snapshot of the virtual project. */
+function readAll(api: API, files: Readonly<Record<string, string>>): Record<string, UnsettledBlock[]> {
+  const [project] = api.updateSnapshot({ openProjects: [TSCONFIG] }).getProjects();
+  if (project === undefined) throw new Error('TypeScript opened no project for the files');
+  return Object.fromEntries(
+    Object.entries(files).map(([path, text]) => {
+      const tree = project.program.getSourceFile(virtualPath(path));
+      const [broken] = project.program.getSyntacticDiagnostics(virtualPath(path));
+      if (tree === undefined || broken !== undefined) {
+        const line = broken === undefined ? 1 : lineAt(text, broken.pos);
+        return [path, [{ line, title: '(unreadable)', opens: broken?.text ?? 'TypeScript did not read it' }]];
+      }
+      return [path, judge({ path, text, tree })];
+    }),
+  );
 }
 
 /** The findings for one test file's source (`path` as the test project sees it). */

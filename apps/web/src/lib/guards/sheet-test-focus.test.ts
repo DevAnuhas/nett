@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { findUnsettledSheetTests, findUnsettledSheetTestsInFiles } from './sheet-test-focus';
+import {
+  closeAfterFailure,
+  findUnsettledSheetTests,
+  findUnsettledSheetTestsInFiles,
+} from './sheet-test-focus';
 
 /** The shared helpers, imported as a test file does (names count only when imported from there). */
 const IMPORTS =
@@ -317,7 +321,122 @@ describe('findUnsettledSheetTests: reads the code as code', () => {
 
   it('says so, with the line, when a file does not parse', () => {
     const source = file("describe('broken', () => {", "  it('a', () => { stubViewport(true); ");
-    expect(findUnsettledSheetTests(source)[0]?.title).toBe('(unreadable)');
+    expect(findUnsettledSheetTests(source)[0]).toMatchObject({ line: 3, title: '(unreadable)' });
+  });
+});
+
+/** One block that ends with a plain cleanup() around `lines` (its tests). */
+function plainBlock(...lines: string[]): string {
+  return file("describe('b', () => {", '  afterEach(() => {', '    cleanup();', '  });', ...lines, '});');
+}
+
+describe('findUnsettledSheetTests: what the parser rewrite must still see', () => {
+  it('takes a test whose body is passed by reference', () => {
+    const helper = ['function openSheet(): void {', '  stubViewport(true);', '}'];
+    expect([
+      flagged([...helper, plainBlock("  it('opens', openSheet);")].join('\n')),
+      flagged([...helper, plainBlock("  it.each([1, 2])('case %s', openSheet);")].join('\n')),
+      flagged(plainBlock("  it('wrapped', withSession(async () => { stubViewport(true); }));")),
+      flagged([IMPORTS, ...helper, "it('top-level', openSheet);"].join('\n')),
+    ]).toStrictEqual([['b'], ['b'], ['b'], ['(file)']]);
+  });
+
+  it('sees an overlay in any segment of a member tag', () => {
+    expect([
+      findUnsettledSheetTests(plainBlock("  it('a', () => { render(<Dialog.Root open />); });"))[0]?.opens,
+      findUnsettledSheetTests(plainBlock("  it('a', () => { render(<Sheet.Content />); });"))[0]?.opens,
+      findUnsettledSheetTests(plainBlock("  it('a', () => { render(<DropdownMenu.Root />); });"))[0]?.opens,
+      findUnsettledSheetTests(plainBlock("  it('a', () => { render(<Popover.Root />); });"))[0]?.opens,
+    ]).toStrictEqual(['<Dialog.Root', '<Sheet.Content', '<DropdownMenu.Root', '<Popover.Root']);
+  });
+
+  it('follows values that open, not only functions', () => {
+    expect([
+      flagged(
+        ['const SHEET = <ConfirmSheet open />;', plainBlock("  it('a', () => { render(SHEET); });")].join(
+          '\n',
+        ),
+      ),
+      flagged(
+        [
+          'const ui = { open: () => render(<Sheet />) };',
+          plainBlock("  it('a', () => { ui.open(); });"),
+        ].join('\n'),
+      ),
+      flagged(
+        [
+          'const renderPicker = withProviders(() => render(<InstitutionPicker />));',
+          plainBlock("  it('a', () => { renderPicker(); });"),
+        ].join('\n'),
+      ),
+    ]).toStrictEqual([['b'], ['b'], ['b']]);
+  });
+
+  it('reads a role selector in a template with substitutions, or in a string joined with +', () => {
+    expect([
+      findUnsettledSheetTests(
+        plainBlock(
+          `  it('a', () => { document.querySelector(\`[role="dialog"][aria-label="\${name}"]\`); });`,
+        ),
+      )[0]?.opens,
+      findUnsettledSheetTests(
+        plainBlock("  it('a', () => { document.querySelector('[role=\"dialog\"]' + suffix); });"),
+      )[0]?.opens,
+    ]).toStrictEqual(['[role="dialog"]', '[role="dialog"]']);
+  });
+
+  it('sees stubViewport called through a namespace import', () => {
+    const source = [
+      "import * as sheet from '@/lib/testing/sheet';",
+      "describe('b', () => {",
+      '  afterEach(() => {',
+      '    cleanup();',
+      '  });',
+      "  it('a', () => { sheet.stubViewport(true); });",
+      '});',
+    ].join('\n');
+    expect(flagged(source)).toStrictEqual(['b']);
+  });
+
+  it('trusts lib/testing/sheet by a relative path from a nested file, and by the alias with its extension', () => {
+    const block = [
+      "describe('b', () => {",
+      '  afterEach(afterSheetTest);',
+      "  it('a', () => { stubViewport(true); });",
+      '});',
+    ];
+    const files = {
+      '/apps/web/src/components/plan/forms/x.test.tsx': [
+        "import { afterSheetTest, stubViewport } from '../../../lib/testing/sheet';",
+        ...block,
+      ].join('\n'),
+      '/apps/web/src/components/y.test.tsx': [
+        "import { afterSheetTest, stubViewport } from '@/lib/testing/sheet.ts';",
+        ...block,
+      ].join('\n'),
+    };
+    expect(findUnsettledSheetTestsInFiles(files)).toStrictEqual({
+      '/apps/web/src/components/plan/forms/x.test.tsx': [],
+      '/apps/web/src/components/y.test.tsx': [],
+    });
+  });
+});
+
+describe('closeAfterFailure', () => {
+  it('keeps the first error: a close that throws is dropped, and the client underneath is still closed', () => {
+    const closed: string[] = [];
+    const api = {
+      client: {
+        close: (): void => {
+          closed.push('client');
+        },
+      },
+      close: (): void => {
+        throw new Error('the compiler process is gone');
+      },
+    };
+    closeAfterFailure(api);
+    expect(closed).toStrictEqual(['client']);
   });
 });
 
