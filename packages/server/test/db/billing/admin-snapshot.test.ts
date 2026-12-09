@@ -3,9 +3,11 @@
  * aggregates only, never an id, and people counts under 5 hidden.
  *
  * The snapshot counts every account in the database, so it is read in one repeatable-read
- * transaction that is rolled back: it reads the baseline, adds known rows, and takes the snapshot,
- * all in one consistent view, leaving nothing behind. The tests then compare the snapshot with
- * baseline + what was added.
+ * transaction that is rolled back: the baseline, then rows added in two phases with a snapshot
+ * after each, all in one consistent view, leaving nothing behind. Phase A leaves some cells small
+ * (hidden, total rounded); phase B brings every cell to 5 or more, so each count is exact and a
+ * miscount fails. Nothing here updates a row other files write (today's daily counters): a
+ * repeatable-read transaction may not.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { StoreEntitlement } from '@nett/core/billing.ts';
@@ -33,30 +35,27 @@ interface Snapshot {
   customer_deletions: { waiting: number; retrying: number; given_up: number };
 }
 
-interface Counters {
-  day: string;
-  read_errors: number;
-  trials_started: number;
-  trials_converted: number;
-}
-
 interface Deletions {
   waiting: number;
   retrying: number;
   given_up: number;
 }
 
-/** What one rolled-back run saw: the baseline, what it added, and the snapshot. */
+/** What one rolled-back run saw: the baseline, the days, the event type, and both snapshots. */
 interface Run {
   base: number[];
-  counters: Counters;
+  today: string;
+  quietDay: string;
   deletions: Deletions;
   type: string;
   received: string;
-  snapshot: Snapshot;
+  phaseA: Snapshot;
+  phaseB: Snapshot;
 }
 
-const GRID: readonly [string, string | null][] = [
+type CellKey = readonly [state: string, environment: string | null];
+
+const GRID: readonly CellKey[] = [
   ['trial', 'production'],
   ['active', 'production'],
   ['grace', 'production'],
@@ -68,25 +67,34 @@ const GRID: readonly [string, string | null][] = [
   ['none', null],
 ];
 
-/** What the run adds per grid cell (see addRows): the admin and the converted one are counted too. */
-const ADDED = [1, 1, 3, 1, 5, 0, 0, 0, 1];
+/** Rows each phase adds per grid cell. Phase A's one `none` is the admin. */
+const PHASE_A = [1, 1, 3, 1, 5, 0, 0, 0, 1];
+const PHASE_B = [4, 4, 2, 4, 0, 5, 5, 5, 4];
 
 function small(n: number): number | null {
   return n < 5 ? null : n;
 }
 
-function expectedCells(run: Run): number[] {
-  return run.base.map((n, i) => n + (ADDED[i] ?? 0));
+function plus(base: readonly number[], ...added: (readonly number[])[]): number[] {
+  return base.map((n, i) => {
+    let sum = n;
+    for (const a of added) sum += a[i] ?? 0;
+    return sum;
+  });
 }
 
-function expectedPeople(run: Run): Cell[] {
-  const cells = expectedCells(run);
-  return GRID.map(([state, environment], i) => ({ state, environment, count: small(cells[i] ?? 0) }));
+function people(counts: readonly number[]): Cell[] {
+  return GRID.map(([state, environment], i) => ({ state, environment, count: small(counts[i] ?? 0) }));
 }
 
-function roundedTotal(cells: number[]): number {
-  const total = cells.reduce((a, b) => a + b, 0);
-  return cells.some((n) => n < 5) ? Math.round(total / 5) * 5 : total;
+function total(counts: readonly number[]): number {
+  let sum = 0;
+  for (const n of counts) sum += n;
+  return sum;
+}
+
+function roundedTotal(counts: readonly number[]): number {
+  return counts.some((n) => n < 5) ? Math.round(total(counts) / 5) * 5 : total(counts);
 }
 
 /** A user inside the transaction (the bootstrap trigger makes its profile). */
@@ -99,10 +107,39 @@ async function userIn(tx: TxSql, label: string): Promise<string> {
   return id;
 }
 
-async function write(tx: TxSql, owner: string, e: StoreEntitlement): Promise<void> {
+/** The entitlement that puts its owner in a cell. */
+function rowFor([state, environment]: CellKey): StoreEntitlement {
+  const future = new Date(Date.now() + 10 * 24 * HOUR);
+  const env = environment === 'sandbox' ? 'sandbox' : 'production';
+  if (state === 'trial') return entitlement({ periodType: 'trial', environment: env, expiresAt: future });
+  if (state === 'grace') return entitlement({ billingIssue: true, environment: env, expiresAt: future });
+  if (state === 'lapsed') return entitlement({ environment: env, expiresAt: new Date(Date.now() - HOUR) });
+  return entitlement({ environment: env, expiresAt: future });
+}
+
+/**
+ * Inserted directly as the table's owner, not through billing_replace_entitlement: the writer also
+ * bumps today's daily counters (other files bump them concurrently). Its counting is tested on its
+ * own in schema.test.ts.
+ */
+async function insertRow(tx: TxSql, owner: string, e: StoreEntitlement): Promise<void> {
   await tx`
-    select nett.billing_replace_entitlement(${owner}, ${e.active}, ${e.periodType}, ${e.store},
-      ${e.environment}, ${e.productId}, ${e.expiresAt}, ${e.willRenew}, ${e.billingIssue}, now())`;
+    insert into nett.entitlements (owner_id, entitlement, active, period_type, store, environment,
+      product_id, expires_at, will_renew, billing_issue_at, refreshed_at)
+    values (${owner}, 'nett', ${e.active}, ${e.periodType}, ${e.store}, ${e.environment}, ${e.productId},
+      ${e.expiresAt}, ${e.willRenew}, ${e.billingIssue ? new Date() : null}, now())`;
+}
+
+/** Adds `counts[i]` people to grid cell i: an entitlement each, or no row for `none`. */
+async function addPeople(tx: TxSql, counts: readonly number[]): Promise<void> {
+  for (const [i, cell] of GRID.entries()) {
+    for (let n = 0; n < (counts[i] ?? 0); n += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one transaction: its statements run in order
+      const owner = await userIn(tx, `snap-${cell[0]}`);
+      // oxlint-disable-next-line no-await-in-loop -- one transaction: its statements run in order
+      if (cell[0] !== 'none') await insertRow(tx, owner, rowFor(cell));
+    }
+  }
 }
 
 /** Each grid cell's raw count, read directly (the state rule itself is tested in schema.test.ts). */
@@ -118,13 +155,12 @@ async function rawCells(tx: TxSql): Promise<number[]> {
   return GRID.map(([state, env]) => rows.find((r) => r.state === state && r.environment === env)?.n ?? 0);
 }
 
-async function todayCounters(tx: TxSql): Promise<Counters> {
-  const [row] = await tx<Counters[]>`
-    select nett.billing_day(now())::text as day,
-      coalesce(b.read_errors, 0) as read_errors, coalesce(b.trials_started, 0) as trials_started,
-      coalesce(b.trials_converted, 0) as trials_converted
-    from (select 1) one left join nett.billing_daily b on b.day = nett.billing_day(now())`;
-  if (row === undefined) throw new Error('no counters');
+async function days(tx: TxSql): Promise<{ today: string; quiet: string; received: string }> {
+  // 20 days back: inside the snapshot's 30 days, and a day no other test writes.
+  const [row] = await tx<{ today: string; quiet: string; received: string }[]>`
+    select nett.billing_day(now())::text as today, (nett.billing_day(now()) - 20)::text as quiet,
+           now()::text as received`;
+  if (row === undefined) throw new Error('no days');
   return row;
 }
 
@@ -138,67 +174,36 @@ async function deletionCounts(tx: TxSql): Promise<Deletions> {
   return row;
 }
 
-/** Owners with these entitlements, one each, written in order. */
-async function ownersWith(tx: TxSql, label: string, rows: StoreEntitlement[]): Promise<string[]> {
-  const owners: string[] = [];
-  for (const row of rows) {
-    // oxlint-disable-next-line no-await-in-loop -- one transaction: its statements run in order
-    const owner = await userIn(tx, label);
-    // oxlint-disable-next-line no-await-in-loop -- one transaction: its statements run in order
-    await write(tx, owner, row);
-    owners.push(owner);
-  }
-  return owners;
-}
-
 /**
- * Adds, per cell (ADDED): an admin with no row (none); a demo with no row (not counted); five sandbox
- * trials, the first written twice (counted once); three production grace rows; one lapsed; one
- * trial converted to a paid period (production active); two events of a type only this run uses;
- * two read errors; two RevenueCat deletions, one given up. Returns the admin's id and the type.
+ * The rest of what phase B adds: a demo with no row (never counted), two events of a type only this
+ * run uses, the quiet day's counters (3 trials started, 6 converted, 7 read errors), and two
+ * RevenueCat deletions, one given up. The event type.
  */
-async function addRows(tx: TxSql): Promise<{ operator: string; type: string }> {
-  const operator = await userIn(tx, 'snap-admin');
-  await tx`insert into nett.admins (user_id) values (${operator})`;
+async function addTheRest(tx: TxSql, quietDay: string): Promise<string> {
   const demo = await userIn(tx, 'snap-demo');
   await tx`update nett.profiles set is_demo = true where owner_id = ${demo}`;
-  const future = new Date(Date.now() + 10 * 24 * HOUR);
-  const trial = entitlement({ periodType: 'trial', environment: 'sandbox', expiresAt: future });
-  const [first = ''] = await ownersWith(
-    tx,
-    'snap-trial',
-    Array.from({ length: 5 }, () => trial),
-  );
-  await write(tx, first, trial);
-  await ownersWith(
-    tx,
-    'snap-grace',
-    Array.from({ length: 3 }, () => entitlement({ billingIssue: true, expiresAt: future })),
-  );
-  await ownersWith(tx, 'snap-lapsed', [entitlement({ expiresAt: new Date(Date.now() - HOUR) })]);
-  const [converted = ''] = await ownersWith(tx, 'snap-convert', [
-    entitlement({ periodType: 'trial', expiresAt: future }),
-  ]);
-  await write(tx, converted, entitlement({ periodType: 'normal', expiresAt: future }));
   const type = `ZZSNAP_${crypto.randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
   await tx`select nett.billing_event_begin(${`evt-${crypto.randomUUID()}`}, ${type}, 'sandbox', now())`;
   const ignored = `evt-${crypto.randomUUID()}`;
   await tx`select nett.billing_event_begin(${ignored}, ${type}, 'sandbox', now())`;
   await tx`select nett.billing_event_finish(${ignored}, 'ignored', 'not_a_person', now())`;
-  await tx`select nett.billing_record_read_error(now()), nett.billing_record_read_error(now())`;
+  await tx`
+    insert into nett.billing_daily (day, read_errors, trials_started, trials_converted)
+    values (${quietDay}::date, 7, 3, 6)`;
   await tx`select nett.queue_deletion_followup('revenuecat_customer', ${crypto.randomUUID()}, now())`;
   const stuck = crypto.randomUUID();
   await tx`select nett.queue_deletion_followup('revenuecat_customer', ${stuck}, now())`;
   await tx`select nett.give_up_deletion_followup('revenuecat_customer', ${stuck}, now(), 'http_500')`;
-  return { operator, type };
+  return type;
 }
 
-/** Calls the snapshot as `userId` (claims and role set for the rest of the transaction). */
+/** The snapshot as `userId`, then back to the owner's role for more writes. */
 async function snapshotAs(tx: TxSql, userId: string): Promise<Snapshot> {
   await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: 'authenticated' })}, true),
                   set_config('request.jwt.claim.sub', ${userId}, true)`;
   await tx.unsafe('set local role authenticated');
   const [row] = await tx<{ s: Snapshot }[]>`select nett.admin_billing_snapshot() as s`;
+  await tx.unsafe('reset role');
   if (row === undefined) throw new Error('no snapshot');
   return row.s;
 }
@@ -207,17 +212,25 @@ async function takeRun(admin: Sql): Promise<Run> {
   return inRollback(
     async (tx) => {
       const base = await rawCells(tx);
-      const counters = await todayCounters(tx);
+      const when = await days(tx);
       const deletions = await deletionCounts(tx);
-      const { operator, type } = await addRows(tx);
-      const [now] = await tx<{ received: string }[]>`select now()::text as received`;
+      const operator = await userIn(tx, 'snap-admin');
+      await tx`insert into nett.admins (user_id) values (${operator})`;
+      // The admin is phase A's one `none`.
+      await addPeople(tx, [...PHASE_A.slice(0, 8), 0]);
+      const phaseA = await snapshotAs(tx, operator);
+      await addPeople(tx, PHASE_B);
+      const type = await addTheRest(tx, when.quiet);
+      const phaseB = await snapshotAs(tx, operator);
       return {
         base,
-        counters,
+        today: when.today,
+        quietDay: when.quiet,
+        received: when.received,
         deletions,
         type,
-        received: now?.received ?? '',
-        snapshot: await snapshotAs(tx, operator),
+        phaseA,
+        phaseB,
       };
     },
     { sql: admin, isolation: 'repeatable read' },
@@ -258,41 +271,47 @@ describe('nett.admin_billing_snapshot', () => {
     expect(outcome).toBe('42501');
   });
 
-  it('counts people in every state and environment, hiding cells under 5, demo left out', () => {
-    expect(run.snapshot.people).toStrictEqual(expectedPeople(run));
+  it('counts people in every state and environment exactly once each cell holds 5, demo left out', () => {
+    const counts = plus(run.base, PHASE_A, PHASE_B);
+    expect(counts.every((n) => n >= 5)).toBe(true);
+    expect(run.phaseB.people).toStrictEqual(people(counts));
+    expect(run.phaseB.people_total).toBe(total(counts));
   });
 
-  it('rounds the people total to 5 when a cell is hidden', () => {
-    expect(run.snapshot.people_total).toBe(roundedTotal(expectedCells(run)));
+  it('hides cells under 5 and rounds the total to 5 while any is hidden', () => {
+    const counts = plus(run.base, PHASE_A);
+    expect(run.phaseA.people).toStrictEqual(people(counts));
+    expect(run.phaseA.people_total).toBe(roundedTotal(counts));
   });
 
-  it('counts trials started (a trial written twice once) and converted, per Colombo day', () => {
-    expect(run.snapshot.trials).toHaveLength(30);
-    expect(run.snapshot.trials[0]).toStrictEqual({
-      day: run.counters.day,
-      started: small(run.counters.trials_started + 6),
-      converted: small(run.counters.trials_converted + 1),
+  it('shows 30 days of trials, hiding counts under 5', () => {
+    expect(run.phaseB.trials).toHaveLength(30);
+    expect(run.phaseB.trials[0]?.day).toBe(run.today);
+    expect(run.phaseB.trials.find((t) => t.day === run.quietDay)).toStrictEqual({
+      day: run.quietDay,
+      started: null,
+      converted: 6,
     });
   });
 
-  it('counts RevenueCat read errors per day, exactly', () => {
-    expect(run.snapshot.read_errors).toHaveLength(30);
-    expect(run.snapshot.read_errors[0]).toStrictEqual({
-      day: run.counters.day,
-      count: run.counters.read_errors + 2,
+  it('shows 30 days of RevenueCat read errors, exactly', () => {
+    expect(run.phaseB.read_errors).toHaveLength(30);
+    expect(run.phaseB.read_errors.find((r) => r.day === run.quietDay)).toStrictEqual({
+      day: run.quietDay,
+      count: 7,
     });
   });
 
   it('counts webhook events by day, type, state and reason, exactly, with the newest one’s time', () => {
-    expect(run.snapshot.events.filter((e) => e.type === run.type)).toStrictEqual([
-      { day: run.counters.day, type: run.type, state: 'ignored', reason: 'not_a_person', count: 1 },
-      { day: run.counters.day, type: run.type, state: 'processing', reason: null, count: 1 },
+    expect(run.phaseB.events.filter((e) => e.type === run.type)).toStrictEqual([
+      { day: run.today, type: run.type, state: 'ignored', reason: 'not_a_person', count: 1 },
+      { day: run.today, type: run.type, state: 'processing', reason: null, count: 1 },
     ]);
-    expect(Date.parse(String(run.snapshot.last_event_at))).toBeGreaterThanOrEqual(Date.parse(run.received));
+    expect(Date.parse(String(run.phaseB.last_event_at))).toBeGreaterThanOrEqual(Date.parse(run.received));
   });
 
   it('counts the RevenueCat customers deleted accounts left: waiting, retrying, given up', () => {
-    expect(run.snapshot.customer_deletions).toStrictEqual({
+    expect(run.phaseB.customer_deletions).toStrictEqual({
       waiting: run.deletions.waiting + 1,
       retrying: run.deletions.retrying,
       given_up: run.deletions.given_up + 1,
@@ -300,7 +319,7 @@ describe('nett.admin_billing_snapshot', () => {
   });
 
   it('never returns an id', () => {
-    expect(UUID_ANYWHERE.test(JSON.stringify(run.snapshot))).toBe(false);
+    expect(UUID_ANYWHERE.test(JSON.stringify([run.phaseA, run.phaseB]))).toBe(false);
   });
 
   it('hides people counts under 5, zero included', async () => {

@@ -61,6 +61,15 @@ function firstState(rows: readonly { state: string }[]): string | undefined {
   return rows[0]?.state;
 }
 
+interface DailyRow {
+  trials_started: number;
+  trials_converted: number;
+}
+
+function dailyRow(rows: readonly DailyRow[]): DailyRow | null {
+  return rows[0] ?? null;
+}
+
 /** The first row's `n`, or 0. */
 function firstCount(rows: readonly { n: number }[]): number {
   return rows[0]?.n ?? 0;
@@ -271,6 +280,34 @@ describe('nett.entitlements', () => {
     } finally {
       await admin.end({ timeout: 5 });
     }
+  });
+
+  it('counts a trial started once however often it is read, and a conversion to a paid period', async () => {
+    // A far-off Colombo day no other test writes, in a transaction that is rolled back.
+    const [trial, converts, lapses] = await Promise.all([
+      user('cnt-trial'),
+      user('cnt-convert'),
+      user('cnt-lapse'),
+    ]);
+    const year = 2090 + Math.floor(Math.random() * 9);
+    const at = new Date(`${year}-03-03T06:00:00.000Z`);
+    const later = new Date(at.getTime() + HOUR);
+    const counted = await inRollback(async (tx) => {
+      const replace = async (owner: TestUser, periodType: string, active: boolean, when: Date) =>
+        tx`select nett.billing_replace_entitlement(${owner.userId}, ${active}, ${periodType}, 'app_store',
+          'production', null, ${new Date(when.getTime() + 14 * 24 * HOUR)}, true, false, ${when})`;
+      await replace(trial, 'trial', true, at);
+      await replace(trial, 'trial', true, later);
+      await replace(converts, 'trial', true, at);
+      await replace(converts, 'normal', true, later);
+      await replace(lapses, 'trial', true, at);
+      await replace(lapses, 'trial', false, later);
+      return dailyRow(
+        await tx<DailyRow[]>`
+        select trials_started, trials_converted from nett.billing_daily where day = ${`${year}-03-03`}::date`,
+      );
+    });
+    expect(counted).toStrictEqual({ trials_started: 3, trials_converted: 1 });
   });
 
   it('goes with the account (cascade on delete)', async () => {
