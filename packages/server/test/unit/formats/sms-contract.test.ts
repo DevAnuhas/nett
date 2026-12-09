@@ -8,6 +8,7 @@ import { ModelCallError } from '../../../src/ai/model-call.ts';
 import { openAiFormats, smsTemplateBody } from '../../../src/ai/openai.ts';
 import type { SmsTemplateRequest } from '../../../src/contracts-formats.ts';
 import { FORMAT_SETTINGS } from '../../../src/formats/config.ts';
+import { smsTemplateRequest, UnmaskedDigitError } from '../../../src/formats/payload.ts';
 import { SMS_TEMPLATE_INSTRUCTIONS, SMS_TEMPLATE_JSON_SCHEMA } from '../../../src/formats/schema.ts';
 
 const REQUEST: SmsTemplateRequest = {
@@ -31,6 +32,19 @@ function completed(text: string): Record<string, unknown> {
 describe('the SMS wording request', () => {
   it('has the sender and the masked text, nothing else', () => {
     expectTypeOf<keyof SmsTemplateRequest>().toEqualTypeOf<'sender' | 'text'>();
+  });
+
+  it('masks a sender that is a phone number the person bound, so no number goes', () => {
+    expect(smsTemplateRequest('+94771234567', 'Debited LKR ##.## at SAMPLE SHOP')).toStrictEqual({
+      sender: '+###########',
+      text: 'Debited LKR ##.## at SAMPLE SHOP',
+    });
+    expect(smsTemplateRequest('SAMPLEBNK', REQUEST.text)).toStrictEqual(REQUEST);
+  });
+
+  it('refuses to build a request that would carry a number, in any script', () => {
+    expect(() => smsTemplateRequest('SAMPLEBNK', 'Debited LKR 25.00')).toThrow(UnmaskedDigitError);
+    expect(() => smsTemplateRequest('SAMPLEBNK', 'Debited LKR ௫௦')).toThrow(UnmaskedDigitError);
   });
 
   it('stores nothing at OpenAI and asks for the strict schema, with the message as data', () => {

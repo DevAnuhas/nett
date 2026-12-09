@@ -30,6 +30,7 @@ import { readSms, senderReader } from '../engine/sms-reading.ts';
 import type { StoredSms } from '../engine/sms-reading.ts';
 import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
 import type { LearnDeps } from './learn-common.ts';
+import { smsTemplateRequest } from './payload.ts';
 import { boundAccount, senderKey } from './senders.ts';
 import { rejectSmsTemplate, saveSmsTemplate } from './sms-templates.ts';
 
@@ -122,7 +123,7 @@ async function prepare(
     kind: 'call',
     port: live.formats,
     callId,
-    request: { sender: senderKey(sms.sender), text: masked },
+    request: smsTemplateRequest(senderKey(sms.sender), masked),
     sms,
     bankCode: reader.bankCode,
     accountId: account?.id ?? null,
