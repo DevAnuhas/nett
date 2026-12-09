@@ -269,6 +269,7 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     now: opts.now,
     appUrl: opts.appUrl,
     aiPorts: opts.aiPorts,
+    requireSubscription: opts.requireSubscription,
   };
   const mcp = createMcpHandler(
     (ctx) => buildServer(deps, principalOf(ctx), ctx.authInfo?.extra?.previewLookup === true),

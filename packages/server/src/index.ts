@@ -22,3 +22,5 @@ export * as recurring from './recurring.ts';
 export * as merchantLogos from './merchant-logos/store.ts';
 /** The OpenAI adapter's ports, built by each runtime's env module from OPENAI_API_KEY (null: none). */
 export { openAiPorts } from './ai/openai.ts';
+export * as billing from './billing.ts';
+export type * from './contracts-billing.ts';

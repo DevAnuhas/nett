@@ -53,6 +53,7 @@ packages/server/              Use-cases over Postgres (postgres.js). Node + Deno
   src/ingest.ts imports.ts review.ts entries.ts transactions.ts   [engine]
   src/accounts.ts planning.ts goals.ts                            [planning]
   src/access.ts notify.ts system.ts account-deletion.ts          [platform]
+  src/billing.ts billing/** contracts-billing.ts jobs/**          billing (docs/billing.md), the hourly jobs' runner (D-180)
 packages/mcp/                 MCP tool definitions + handlers (runtime-agnostic)   [platform]
 supabase/migrations/          SQL. 0001 is [orchestrator]; later migrations: whoever needs them, numbered by timestamp, one concern each.
 supabase/functions/ingest     SMS ingest endpoint (Deno)   [platform]
@@ -445,19 +446,23 @@ Private bucket `originals`, no storage policies: only server code (service key) 
 
 ### 8.7 Environment
 
-| Var                                                                | Where                   | Notes                                         |
-| ------------------------------------------------------------------ | ----------------------- | --------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | web                     | public                                        |
-| `DATABASE_URL`                                                     | web (server)            | Supavisor transaction pooler                  |
-| `SUPABASE_SECRET_KEY`                                              | web (server), functions | storage + admin; never shipped to the browser |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`           | web                     | push                                          |
-| `CRON_SECRET`                                                      | web + DB vault          | cron/dispatch auth                            |
-| `NETT_STORAGE_SWEEP`                                               | web (server)            | `delete` (Production only): clean-up removes  |
-| `DEMO_USER_EMAIL`                                                  | web (server), functions | turns the demo on; session minted server-side |
-| `NETT_DB_URL`                                                      | functions               | `nett_app` role; never `SUPABASE_DB_URL`      |
-| `SUPABASE_URL`                                                     | functions (auto)        |                                               |
-| `NETT_APP_URL`                                                     | functions               | links in tool results                         |
-| `OPENAI_API_KEY`                                                   | web (server), functions | AI (D-117); server secret, never a client     |
+| Var                                                                | Where                        | Notes                                          |
+| ------------------------------------------------------------------ | ---------------------------- | ---------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | web                          | public                                         |
+| `DATABASE_URL`                                                     | web (server)                 | Supavisor transaction pooler                   |
+| `SUPABASE_SECRET_KEY`                                              | web (server), functions      | storage + admin; never shipped to the browser  |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`           | web                          | push                                           |
+| `CRON_SECRET`                                                      | web + DB vault               | cron/dispatch auth                             |
+| `NETT_STORAGE_SWEEP`                                               | web (server)                 | `delete` (Production only): clean-up removes   |
+| `DEMO_USER_EMAIL`                                                  | web (server), functions      | turns the demo on; session minted server-side  |
+| `NETT_DB_URL`                                                      | functions                    | `nett_app` role; never `SUPABASE_DB_URL`       |
+| `SUPABASE_URL`                                                     | functions (auto)             |                                                |
+| `NETT_APP_URL`                                                     | functions                    | links in tool results                          |
+| `OPENAI_API_KEY`                                                   | web (server), functions      | AI (D-117); server secret, never a client      |
+| `REVENUECAT_WEBHOOK_AUTH`                                          | functions (`billing`)        | the webhook's Authorization value (billing.md) |
+| `REVENUECAT_SECRET_KEY`, `REVENUECAT_PROJECT_ID`                   | functions                    | RevenueCat v2; `billing`, `jobs` only          |
+| `NETT_BILLING_ENFORCE`                                             | functions (`mcp` today)      | `on`: subscription check and AI pause; off     |
+| `JOBS_SECRET`                                                      | functions (`jobs`), DB vault | pg_cron's bearer for `/jobs/hourly` (D-180)    |
 
 Env is read in exactly one module per runtime (`apps/web/src/env.ts`, `supabase/functions/_shared/env.ts`) and validated at startup.
 
