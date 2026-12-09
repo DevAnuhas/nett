@@ -35,13 +35,13 @@ function preview(rows: BankFeedRow[], ledger: FeedLedgerLine[] = [], events: Fee
 }
 
 describe('bank feed proposal decisions', () => {
-  it('keeps both identical booked payments when each has an independent stable identity', () => {
+  it('posts both identical booked payments when each has an independent stable identity', () => {
     const rows = [observation(), observation()];
     expect(
       preview(rows).map((row) => [row.action, row.amount.minor, row.purchaseOutsideCoverage]),
     ).toStrictEqual([
-      ['hold', -1201, true],
-      ['hold', -1201, true],
+      ['create', -1201, true],
+      ['create', -1201, true],
     ]);
   });
 
@@ -53,7 +53,7 @@ describe('bank feed proposal decisions', () => {
       observation({ eventId }),
       observation({ state: 'pending' }),
       observation({ state: 'hold' }),
-      observation({ bookingDate: undefined }),
+      observation({ bookingDate: undefined, purchaseDate: undefined }),
       observation({ bookingDate: '2026-12-02' }),
     ];
     expect(preview(rows).map((row) => row.reason)).toStrictEqual([
@@ -62,7 +62,7 @@ describe('bank feed proposal decisions', () => {
       'repeated_event_identity',
       'pending',
       'hold',
-      'booking_date_unknown',
+      'date_unknown',
       'booking_outside_coverage',
     ]);
   });
@@ -95,7 +95,7 @@ describe('bank feed proposal decisions', () => {
     ).toBe('ambiguous_candidates');
     expect(
       preview([observation()], [{ ...line, amount_minor: -1200, purchase_date: '2026-12-02' }])[0]?.reason,
-    ).toBe('statement_reconciliation_required');
+    ).toBe('match_facts_conflict');
     const competing = preview(
       [observation({ matchTransactionId: line.transaction_id }), observation()],
       [line],
@@ -117,15 +117,9 @@ describe('bank feed proposal decisions', () => {
     ]);
   });
 
-  it('holds booked credits and extreme amounts until genuine reconciliation', () => {
-    const rows = [
-      observation({ amount: { minor: 1201, currency: 'LKR' } }),
-      observation({ amount: { minor: -Number.MAX_SAFE_INTEGER, currency: 'LKR' } }),
-    ];
-    expect(preview(rows).map((row) => row.reason)).toStrictEqual([
-      'statement_reconciliation_required',
-      'statement_reconciliation_required',
-    ]);
+  it('posts a booked credit without fabricating a booking date', () => {
+    const rows = [observation({ amount: { minor: 1201, currency: 'LKR' }, bookingDate: undefined })];
+    expect(preview(rows)).toMatchObject([{ action: 'create', bookingDate: null }]);
   });
 
   it('counts a conflicting known event against another proposed link', () => {

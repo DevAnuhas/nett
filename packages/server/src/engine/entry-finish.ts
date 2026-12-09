@@ -2,6 +2,7 @@
 import type { TxnDraft } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { askAbout } from './fresh-questions.ts';
+import { guardBankEntry } from './feed-duplicates.ts';
 import { afterPosted } from './hooks.ts';
 import type { Places, Profile } from './places.ts';
 import { loadSnapshot } from './reclassify.ts';
@@ -19,6 +20,7 @@ export async function finishEntry(
     ruleIds?: readonly string[];
   },
 ): Promise<string> {
+  await guardBankEntry(ctx, args.places, args.draft);
   const id = crypto.randomUUID();
   await insertDrafts(ctx, args.places, [{ id, draft: args.draft, evidence: args.evidence }]);
   await bumpRuleHits(ctx, args.ruleIds ?? []);

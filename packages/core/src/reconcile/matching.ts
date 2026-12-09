@@ -126,7 +126,7 @@ export function matchEstimates(
   const second: Match[] = [];
   for (const row of rows) {
     for (const line of lines) {
-      const dateDistance = windowDistance(line.purchaseDate, row);
+      const dateDistance = line.feedBookedOn === row.txnDate ? 0 : windowDistance(line.purchaseDate, row);
       if (dateDistance === null) continue;
       const similarity = rowSimilarity(line, row);
       const mode = candidateMode(row, line, currency, similarity);

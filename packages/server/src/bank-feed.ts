@@ -1,13 +1,14 @@
 /** A read-only proposal and atomic, owner-scoped feed receipt. Statement verification stays in imports.ts. */
-import { dateInZone } from '@nett/core/ledger/dates.ts';
+import { addDays, dateInZone } from '@nett/core/ledger/dates.ts';
 import { NettError } from './errors.ts';
 import type { Ctx } from './db.ts';
 import { bankFeedBatch } from './bank-feed-input.ts';
 import type { BankFeedApply, BankFeedBatch } from './bank-feed-input.ts';
 import type { FeedDecision, FeedEvent, FeedLedgerLine } from './bank-feed-plan.ts';
 import { loadPlaces, loadProfile, lockPlace } from './engine/places.ts';
-import { feedFacts, planBankFeed } from './bank-feed-plan.ts';
-import { jsonValue } from './engine/rows.ts';
+import { FEED_MATCH_DAYS, planBankFeed, sourceEventKey } from './bank-feed-plan.ts';
+import { checkFeedBalances, FEED_COUNTER_ROLES, writeFeedMovements } from './bank-feed-post.ts';
+import { jsonValue, toInstant } from './engine/rows.ts';
 
 const MAX_LEDGER_LINES = 1200;
 
@@ -95,7 +96,7 @@ async function assertOwner(ctx: Ctx): Promise<void> {
 
 async function evidence(ctx: Ctx, batch: BankFeedBatch, apply: boolean) {
   const booked = batch.rows.filter((row) => row.state === 'booked');
-  const keys = booked.flatMap((row) => (row.eventId === undefined ? [] : [`event:${row.eventId}`]));
+  const keys = booked.flatMap((row) => sourceEventKey(row) ?? []);
   const hints = booked.flatMap((row) => row.matchTransactionId ?? []);
   const [sources, anchors, events] = await Promise.all([
     ctx.tx<{ id: string; account_id: string }[]>`
@@ -137,26 +138,28 @@ async function ledgerCandidates(
     ...events.map((event) => event.transaction_id),
     ...batch.rows.map((row) => row.matchTransactionId),
   ].filter((id): id is string => id !== null && id !== undefined);
-  const amounts = [
-    ...new Set(
-      batch.rows.flatMap((row) => (row.state === 'booked' ? [row.amount.minor, -row.amount.minor] : [])),
-    ),
-  ];
-  const [from = batch.coverage.from] = [
+  const dates = [
     batch.coverage.from,
-    ...batch.rows.flatMap((row) => row.purchaseDate ?? []),
+    batch.coverage.to,
+    ...batch.rows
+      .flatMap((row) =>
+        row.state === 'booked' ? [row.purchaseDate, row.effectiveDate, row.bookingDate] : [],
+      )
+      .filter((date): date is string => date !== undefined),
   ].toSorted();
+  const from = addDays(dates[0] ?? batch.coverage.from, -FEED_MATCH_DAYS);
+  const to = addDays(dates.at(-1) ?? batch.coverage.to, FEED_MATCH_DAYS);
   return ctx.tx<FeedLedgerLine[]>`
     select l.id, l.transaction_id, l.account_id = ${batch.accountId} as on_account,
       l.amount_minor, l.currency, t.state, t.purchase_date, l.cleared_on, l.statement_row_id,
-      t.updated_at::text as revision
+      t.updated_at::text as revision, t.description, e.event_key as feed_event_key
     from nett.ledger_lines l join nett.transactions t on t.id = l.transaction_id
     join nett.accounts a on a.id = l.account_id
+    left join nett.bank_feed_events e on e.source_id = ${batch.sourceId} and e.transaction_id = t.id
     where (a.id = ${batch.accountId} or a.system_role = 'unassigned_payment')
       and l.clear_state is distinct from 'opening'
-      and (t.purchase_date between ${from} and ${batch.coverage.to}
-        or l.cleared_on between ${batch.coverage.from} and ${batch.coverage.to}
-        or l.amount_minor = any(${amounts}::bigint[]) or t.id = any(${ids}::uuid[]))
+      and (t.purchase_date between ${from} and ${to}
+        or l.cleared_on between ${from} and ${to} or t.id = any(${ids}::uuid[]))
     order by l.id limit ${MAX_LEDGER_LINES + 1}
     ${apply ? ctx.tx`for share of l, t nowait` : ctx.tx``}`;
 }
@@ -181,19 +184,26 @@ async function proposal(
     candidateLimitExceeded: snapshot.candidateLimitExceeded,
     today: dateInZone(ctx.now, profile.timeZone),
     trackFrom: profile.trackFrom,
+    verifiedAsOf,
     ledger: snapshot.ledger,
     events: snapshot.events,
   };
-  const rows = planBankFeed(batch, planContext);
+  const { rows, balances } = await checkFeedBalances(ctx, {
+    accountId: batch.accountId,
+    places,
+    rows: planBankFeed(batch, planContext),
+    currency: place.currency,
+  });
   const previewFingerprint = await digest([
     'nett-bank-feed-v1',
     batch.batchId,
     input,
     snapshot,
     planContext,
+    balances,
     rows,
   ]);
-  return { rows, verifiedAsOf, statementAnchorMatches, previewFingerprint };
+  return { places, profile, rows, verifiedAsOf, statementAnchorMatches, previewFingerprint };
 }
 
 export async function previewBankFeed(ctx: Ctx, input: BankFeedBatch): Promise<Preview | Receipt> {
@@ -246,14 +256,15 @@ export async function applyBankFeed(ctx: Ctx, input: BankFeedApply): Promise<Rec
     // The account locks fence new foreign-key references and anchor writes. Existing candidate
     // rows are read under share locks. If a competing owner write holds one, require a new preview.
     await ctx.tx`select id from nett.accounts
-      where id = ${batch.accountId} or system_role = 'unassigned_payment' order by id for update nowait`;
+      where id = ${batch.accountId} or system_role = any(${['unassigned_payment', ...FEED_COUNTER_ROLES]}::text[])
+      order by id for update nowait`;
     const plan = await proposal(ctx, batch, key, true);
     if (plan.previewFingerprint !== input.previewFingerprint) {
       return conflict('The preview is stale. Preview the same batch again.');
     }
     await ctx.tx`insert into nett.bank_feed_sources (id, account_id) values (${batch.sourceId}, ${batch.accountId})
       on conflict (owner_id, id) do nothing`;
-    await writeLinks(ctx, batch, plan.rows);
+    const rows = await writeFeedMovements(ctx, batch, plan);
     const receipt: Receipt = {
       status: 'applied',
       batchId: batch.batchId,
@@ -265,7 +276,7 @@ export async function applyBankFeed(ctx: Ctx, input: BankFeedApply): Promise<Rec
       appliedAt: ctx.now.toISOString(),
       verifiedAsOf: plan.verifiedAsOf,
       coverage: { ...batch.coverage, verifiesBalance: false },
-      rows: plan.rows,
+      rows,
     };
     await ctx.tx`insert into nett.bank_feed_batches (id, source_id, capture_id, capture_hash,
       preview_fingerprint, capability_hash, receipt)
@@ -278,26 +289,6 @@ export async function applyBankFeed(ctx: Ctx, input: BankFeedApply): Promise<Rec
     }
     throw error;
   }
-}
-
-async function writeLinks(ctx: Ctx, batch: BankFeedBatch, rows: readonly FeedDecision[]): Promise<void> {
-  const byOccurrence = new Map(batch.rows.map((row) => [row.occurrenceId, row]));
-  const links = rows.flatMap((decision) => {
-    if (decision.action !== 'link') return [];
-    const row = byOccurrence.get(decision.occurrenceId);
-    if (row === undefined || decision.eventKey === null || decision.transactionId === null) {
-      throw new Error('Feed link lacks evidence');
-    }
-    return [
-      {
-        source_id: batch.sourceId,
-        event_key: decision.eventKey,
-        facts: feedFacts(row),
-        transaction_id: decision.transactionId,
-      },
-    ];
-  });
-  if (links.length > 0) await ctx.tx`insert into nett.bank_feed_events ${ctx.tx(links)}`;
 }
 
 async function capabilityGeneration(ctx: Ctx, apply: boolean): Promise<string> {
@@ -345,5 +336,28 @@ export async function listBankFeedHolds(
     held: batch.rows.flatMap((row) =>
       row.action === 'hold' ? [{ occurrenceId: row.occurrenceId, reason: row.reason }] : [],
     ),
+  }));
+}
+
+export async function listBankFeedSmsHolds(
+  ctx: Ctx,
+  limit: number,
+): Promise<
+  {
+    originalId: string;
+    accountId: string;
+    receivedAt: string;
+    reason: 'bank_feed_overlap';
+  }[]
+> {
+  const rows = await ctx.tx<{ id: string; account_id: string; received_at: Date }[]>`
+    select id, parse->>'accountId' as account_id, received_at from nett.originals
+    where kind = 'sms' and status = 'unrouted' and parse->>'error' = 'bank_feed_overlap'
+    order by received_at desc, id limit ${limit}`;
+  return rows.map((row) => ({
+    originalId: row.id,
+    accountId: row.account_id,
+    receivedAt: toInstant(row.received_at),
+    reason: 'bank_feed_overlap' as const,
   }));
 }

@@ -26,6 +26,10 @@ function booked(overrides: Partial<BankFeedRow> = {}): BankFeedRow {
   };
 }
 
+function newOccurrence(row: BankFeedRow): BankFeedRow {
+  return { ...row, occurrenceId: crypto.randomUUID() };
+}
+
 describe('bank feed through the real MCP and Postgres boundaries', () => {
   const users: TestUser[] = [];
   let restore: () => void;
@@ -209,8 +213,7 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
         .toSorted((a, b) => a.occurrenceId.localeCompare(b.occurrenceId))
         .map((row) => ({
           occurrenceId: row.occurrenceId,
-          action: 'hold',
-          reason: 'statement_reconciliation_required',
+          action: 'create',
           amount: row.amount,
         })),
     );
@@ -224,8 +227,8 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
       (select as_of from nett.latest_checkpoints where account_id=${world.bankId}) verified`,
     );
     expect(receipts[0]).toMatchObject({
-      estimates: 0,
-      event_links: 0,
+      estimates: 2,
+      event_links: 2,
       batches: 1,
       notices: 0,
       verified: '2026-11-30',
@@ -400,14 +403,14 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
     await expect(applyAsClient(current.previewFingerprint)).resolves.toMatchObject({ status: 'applied' });
   });
 
-  it('keeps repeated held rows available for a genuine statement to post and verify', async () => {
+  it('clears each repeated feed posting through the genuine statement', async () => {
     const world = await workspace();
     const anchorId = await anchor(world);
     const batch = { ...world.batch, statementAnchorId: anchorId, rows: [booked(), booked()] };
     const held = await apply(world, await preview(world, batch));
     expect(held.structured).toMatchObject({
       verifiedAsOf: '2026-11-30',
-      rows: [{ action: 'hold' }, { action: 'hold' }],
+      rows: [{ action: 'create' }, { action: 'create' }],
     });
     const bytes = statementFile({
       account: ACCOUNT,
@@ -430,7 +433,7 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
           }),
         { now: NOW },
       ),
-    ).resolves.toMatchObject({ status: 'reconciled' });
+    ).resolves.toMatchObject({ status: 'reconciled', summary: { matchedEstimates: 2, created: 0 } });
     const verified = await asUser(
       world.user,
       async (ctx) => ctx.tx`select
@@ -466,6 +469,29 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
     await expect(apply(world, await preview(world, next))).resolves.toMatchObject({
       structured: { rows: [{ action: 'observe', transactionId: match.id }] },
     });
+  });
+
+  it('allows one posting from concurrent overlapping captures of the same event', async () => {
+    const world = await workspace();
+    const row = booked();
+    const batch = { ...world.batch, rows: [row] };
+    const overlap = {
+      ...batch,
+      batchId: crypto.randomUUID(),
+      captureId: crypto.randomUUID(),
+      rows: [{ ...row, occurrenceId: crypto.randomUUID() }],
+    };
+    const [first, second] = await Promise.all([preview(world, batch), preview(world, overlap)]);
+    const outcomes = await Promise.all([apply(world, first), apply(world, second)]);
+    expect(outcomes.filter((outcome) => outcome.isError)).toHaveLength(1);
+    const missed = one(
+      [first, second].filter((_, i) => outcomes[i]?.isError === true),
+      'stale capture',
+    );
+    await expect(apply(world, await preview(world, missed.batch))).resolves.toMatchObject({
+      structured: { rows: [{ action: 'observe' }] },
+    });
+    await expect(observedMovements(world)).resolves.toMatchObject([{ source: 'agent', amount_minor: -1201 }]);
   });
 
   it('removes feed lineage on Start over without adding keys to the legacy reset result', async () => {
@@ -509,21 +535,65 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
   async function observedMovements(world: World) {
     return asUser(
       world.user,
-      async (ctx) => ctx.tx`select t.source, l.amount_minor
+      async (ctx) => ctx.tx<
+        { id: string; source: string; amount_minor: number }[]
+      >`select t.id, t.source, l.amount_minor
       from nett.transactions t join nett.ledger_lines l on t.id = l.transaction_id
       where l.account_id = ${world.bankId}`,
     );
   }
 
+  async function followUpStatement(world: World, amount: number, desc: string) {
+    const bytes = statementFile({
+      account: ACCOUNT,
+      opening: 0,
+      period: ['2026-12-01', '2026-12-08'],
+      rows: [{ date: '2026-12-04', desc, amount }],
+    });
+    return asUser(
+      world.user,
+      async (ctx) =>
+        imports.importStatement(ctx, {
+          fileName: 'sample-after-feed.txt',
+          bytes,
+          mimeType: 'text/plain',
+          via: 'test',
+        }),
+      { now: NOW },
+    );
+  }
+
   it('allows a delayed credit SMS to post exactly once after feed apply', async () => {
     const world = await workspace();
-    const batch = { ...world.batch, rows: [booked({ amount: { minor: 1201, currency: 'LKR' } })] };
-    await expect(apply(world, await preview(world, batch))).resolves.toMatchObject({
-      structured: { rows: [{ action: 'hold' }] },
+    const batch = {
+      ...world.batch,
+      rows: [
+        booked({
+          amount: { minor: 1201, currency: 'LKR' },
+          bookingDate: undefined,
+        }),
+      ],
+    };
+    const receipt = await apply(world, await preview(world, batch));
+    expect(receipt.structured).toMatchObject({
+      verifiedAsOf: null,
+      rows: [{ action: 'create', bookingDate: null }],
     });
     const message = await ingestSample(world, 'credit');
+    expect(message.detail?.outcome).toBe('joined');
     expect(message.detail?.transactionId).toBeTypeOf('string');
-    await expect(observedMovements(world)).resolves.toMatchObject([{ source: 'sms', amount_minor: 1201 }]);
+    await expect(observedMovements(world)).resolves.toMatchObject([
+      {
+        id: message.detail?.transactionId,
+        source: 'agent',
+        amount_minor: 1201,
+      },
+    ]);
+    await expect(followUpStatement(world, 1201, 'TRANSFER SAMPLE PAYEE')).resolves.toMatchObject({
+      status: 'reconciled',
+      verifiedAsOf: '2026-12-08',
+      summary: { matchedEstimates: 1, created: 0 },
+    });
   });
 
   it('does not double-post while a purchase SMS and feed apply race', async () => {
@@ -532,6 +602,119 @@ describe('bank feed through the real MCP and Postgres boundaries', () => {
     const [receipt, message] = await Promise.all([apply(world, input), ingestSample(world, 'purchase')]);
     expect(receipt.text).toMatch(/"status":"applied"|^Error \(conflict\)/u);
     expect(message.detail?.transactionId).toStrictEqual(expect.any(String));
-    await expect(observedMovements(world)).resolves.toMatchObject([{ source: 'sms', amount_minor: -1201 }]);
+    await expect(observedMovements(world)).resolves.toMatchObject([
+      {
+        id: message.detail?.transactionId,
+        amount_minor: -1201,
+      },
+    ]);
+  });
+
+  it('links an SMS-first purchase and lets a later genuine statement clear the same payment', async () => {
+    const world = await workspace();
+    const message = await ingestSample(world, 'purchase');
+    const id = message.detail?.transactionId;
+    const batch = { ...world.batch, rows: [booked({ matchTransactionId: id })] };
+    await expect(apply(world, await preview(world, batch))).resolves.toMatchObject({
+      structured: { verifiedAsOf: null, rows: [{ action: 'link', transactionId: id }] },
+    });
+    await expect(followUpStatement(world, -1201, 'PURCHASE SAMPLE KIOSK')).resolves.toMatchObject({
+      status: 'reconciled',
+      verifiedAsOf: '2026-12-08',
+      summary: { matchedEstimates: 1, created: 0 },
+    });
+  });
+
+  it('holds an indistinguishable delayed SMS for review without adding a third payment', async () => {
+    const world = await workspace();
+    const batch = { ...world.batch, rows: [booked(), booked()] };
+    await expect(apply(world, await preview(world, batch))).resolves.toMatchObject({
+      structured: { rows: [{ action: 'create' }, { action: 'create' }] },
+    });
+    const sms = await ingestSample(world, 'purchase');
+    expect(sms.detail).toMatchObject({ outcome: 'unrouted' });
+    await expect(
+      call(world.handler, world.read, 'get_review_queue', { includeBankFeed: true }),
+    ).resolves.toMatchObject({ structured: { bankFeedSmsHolds: [{ originalId: sms.detail?.originalId }] } });
+    await expect(observedMovements(world)).resolves.toMatchObject([
+      { source: 'agent', amount_minor: -1201 },
+      { source: 'agent', amount_minor: -1201 },
+    ]);
+  });
+
+  it('posts a principal and fee under one stable group and observes both on overlap', async () => {
+    const world = await workspace();
+    const groupId = crypto.randomUUID();
+    const rows = [
+      booked({ eventId: undefined, posting: { groupId, role: 'principal' }, bookingDate: undefined }),
+      booked({
+        eventId: undefined,
+        posting: { groupId, role: 'fee' },
+        bookingDate: undefined,
+        amount: { minor: -25, currency: 'LKR' },
+        description: 'Synthetic fee',
+      }),
+    ];
+    const batch = { ...world.batch, rows };
+    await expect(apply(world, await preview(world, batch))).resolves.toMatchObject({
+      structured: { rows: [{ action: 'create' }, { action: 'create' }] },
+    });
+    const overlapped = {
+      ...batch,
+      captureId: crypto.randomUUID(),
+      batchId: crypto.randomUUID(),
+      rows: rows.toReversed().map((row) => newOccurrence(row)),
+    };
+    await expect(apply(world, await preview(world, overlapped))).resolves.toMatchObject({
+      structured: { rows: [{ action: 'observe' }, { action: 'observe' }] },
+    });
+    const [principal] = rows;
+    const changed = {
+      ...overlapped,
+      batchId: crypto.randomUUID(),
+      captureId: crypto.randomUUID(),
+      rows: [
+        booked({
+          ...principal,
+          occurrenceId: crypto.randomUUID(),
+          amount: { minor: -1226, currency: 'LKR' },
+        }),
+      ],
+    };
+    await expect(apply(world, await preview(world, changed))).resolves.toMatchObject({
+      structured: { rows: [{ action: 'hold', reason: 'known_event_conflict' }] },
+    });
+    const movements = await observedMovements(world);
+    expect(movements.map((row) => row.amount_minor).toSorted((a, b) => a - b)).toStrictEqual([-1201, -25]);
+    await expect(followUpStatement(world, -1226, 'TRANSFER SAMPLE PAYEE')).resolves.toMatchObject({
+      status: 'held',
+      heldReason: { kind: 'bank_feed_overlap' },
+      verifiedAsOf: null,
+    });
+  });
+
+  it('refuses to add a second manual entry over an existing feed movement', async () => {
+    const world = await workspace();
+    const batch = { ...world.batch, rows: [booked()] };
+    await expect(apply(world, await preview(world, batch))).resolves.toMatchObject({
+      structured: { rows: [{ action: 'create' }] },
+    });
+    await expect(manual(world, 'Sample kiosk')).rejects.toMatchObject({ code: 'conflict' });
+    await expect(observedMovements(world)).resolves.toMatchObject([{ source: 'agent', amount_minor: -1201 }]);
+  });
+
+  it('holds a batch that would put aggregate balances outside safe integer minor units', async () => {
+    const world = await workspace();
+    const amount = { minor: Number.MAX_SAFE_INTEGER, currency: 'LKR' };
+    const input = await preview(world, { ...world.batch, rows: [booked({ amount }), booked({ amount })] });
+    await expect(apply(world, input)).resolves.toMatchObject({
+      structured: {
+        rows: [
+          { action: 'hold', reason: 'balance_limit' },
+          { action: 'hold', reason: 'balance_limit' },
+        ],
+      },
+    });
+    await expect(observedMovements(world)).resolves.toStrictEqual([]);
   });
 });

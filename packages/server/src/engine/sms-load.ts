@@ -104,6 +104,7 @@ async function openAuths(ctx: Ctx, placeId: string, today: string): Promise<Open
     from nett.transactions t join nett.ledger_lines l on l.transaction_id = t.id
     where l.account_id = ${placeId} and l.clear_state = 'pending'
       and t.state = 'estimated' and t.kind = 'purchase' and t.source = 'sms'
+      and not exists (select 1 from nett.bank_feed_events e where e.transaction_id = t.id)
       and t.purchase_date >= ${addDays(today, -7)}::date`;
   return rows.map((r) => ({
     transactionId: r.id,

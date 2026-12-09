@@ -34,12 +34,12 @@ export const TOOL_TEXT: Record<ToolName, ToolText> = {
   preview_bank_feed: {
     title: 'Preview bank feed',
     description:
-      'Returns a read-only proposal for up to 40 normalized observations on one Nett account, using signed integer minor units and an inclusive requested booking window of at most 31 days. Use distinct opaque occurrence IDs and stable event IDs only when independently known. Review every action and hold reason. Unmatched booked observations are held for the genuine statement importer. Coverage and the optional anchor report evidence only. Use the same read+write grant for preview and apply.',
+      'Returns a read-only proposal for up to 40 normalized observations on one Nett account, using signed integer minor units and an inclusive requested booking window of at most 31 days. Use distinct opaque occurrence IDs and stable event IDs only when independently known. Review every action and hold reason. A stable booked event can post a missing pending movement. Use a stable event UUID or a validated group UUID and posting role. Leave unknown booking dates absent and supply an actual purchase or effective date. Coverage and the optional anchor do not verify balances. Use the same read+write grant for preview and apply.',
   },
   apply_bank_feed: {
     title: 'Apply bank feed',
     description:
-      'Returns a durable receipt for the exact reviewed batch and previewFingerprint. Use the same read+write grant that previewed it. Safe links preserve existing facts. Apply creates no ledger transactions. Held rows are recorded as observations. An uncertain response requires get_bank_feed_status with the same batchId. Exact replay is safe. A stale proposal or changed capture requires fresh review.',
+      'Returns a durable receipt for the exact reviewed batch and previewFingerprint. Use the same read+write grant that previewed it. Safe links preserve existing facts. A create action posts an unverified movement and returns its transaction ID. Held rows add no movement. The statement checkpoint does not advance. An uncertain response requires get_bank_feed_status with the same batchId. Exact replay is safe. A stale proposal or changed capture requires fresh review.',
   },
   get_bank_feed_status: {
     title: 'Check bank feed status',
@@ -52,7 +52,7 @@ export const TOOL_TEXT: Record<ToolName, ToolText> = {
 
 Returns {accounts:[{id, kind, name, currency, bankCode, numberMasked, systemRole, isSpendable, archived, balances:[Money], verification:{verifiedAsOf, verifiedBalance, pendingCount, estimatedSince, balanceKnown}|null}], categories:[{id, name}], incomeSources:[{id, name}], people:[{id, name}]}.
 "Verified to the cent up to verifiedAsOf"; pendingCount lines after it are estimates since estimatedSince.
-balanceKnown false: nothing anchors the account yet (no statement, no starting balance), so balances is only the SMS movement since estimatedSince, not what it holds; never report it as a balance, and say a statement import will give the real figure. Safe to spend leaves such accounts out.
+balanceKnown false: nothing anchors the account yet (no statement, no starting balance). The value is the movement Nett has recorded since estimatedSince. Say that an opening balance or statement is needed to report what it holds. Safe to spend leaves such accounts out.
 Use for "how much do I have", "what is my ComBank balance", and to look up ids (accountId, categoryId, incomeAccountId, personId).`,
   },
   list_transactions: {

@@ -10,20 +10,27 @@ const coverage = z
     'Use a booking window of at most 31 days',
   );
 
-const observation = z.strictObject({
-  occurrenceId: id,
-  // A stable, opaque event identity, when the source can actually attest to it.
-  eventId: id.optional(),
-  state: z.enum(['booked', 'pending', 'hold']),
-  amount: z.strictObject({
-    minor: z.int().refine((minor) => minor !== 0),
-    currency: z.string().regex(/^[A-Z]{3}$/u),
-  }),
-  bookingDate: day.optional(),
-  purchaseDate: day.optional(),
-  description: z.string().trim().min(1).max(120).optional(),
-  matchTransactionId: id.optional(),
-});
+const observation = z
+  .strictObject({
+    occurrenceId: id,
+    // A stable, opaque event identity, when the source can actually attest to it.
+    eventId: id.optional(),
+    posting: z.strictObject({ groupId: id, role: z.enum(['principal', 'fee']) }).optional(),
+    state: z.enum(['booked', 'pending', 'hold']),
+    amount: z.strictObject({
+      minor: z.int().refine((minor) => minor !== 0),
+      currency: z.string().regex(/^[A-Z]{3}$/u),
+    }),
+    bookingDate: day.optional(),
+    purchaseDate: day.optional(),
+    effectiveDate: day.optional(),
+    description: z.string().trim().min(1).max(120).optional(),
+    matchTransactionId: id.optional(),
+  })
+  .refine(
+    (row) => row.eventId === undefined || row.posting === undefined,
+    'Choose one stable event identity',
+  );
 
 export const bankFeedBatch = z.strictObject({
   batchId: id,

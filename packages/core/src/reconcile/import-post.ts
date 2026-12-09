@@ -137,6 +137,7 @@ export function planNeverPosted(
   for (const line of candidates) {
     if (
       line.onUnassigned ||
+      line.feedBooked === true ||
       opts.matchedLines.has(line.lineId) ||
       opts.folded.has(line.lineId) ||
       line.state !== 'estimated' ||

@@ -26,5 +26,6 @@ export type HeldReason =
   | { kind: 'unknown_account'; message: string; accountRef: string }
   | { kind: 'currency_mismatch'; message: string }
   | { kind: 'before_track_from'; message: string; trackFrom: string; lastRowDate: string } // ends before profiles.track_from
+  | { kind: 'bank_feed_overlap'; message: string }
   /** status 'failed': the file is not a statement any registered bank plug-in can read. */
   | { kind: 'unsupported'; message: string };
