@@ -85,13 +85,13 @@ export async function sms(
 export async function learnSms(
   user: TestUser,
   originalId: string,
-  run: { ports: AiPorts; deps: LearnDeps },
+  run: { ports: AiPorts; deps: LearnDeps; now?: Date },
 ): Promise<LearnSmsResult> {
   return learnSmsFormat(
     testSql(),
     { actor: { type: 'web', userId: user.userId }, audit: { action: 'web.learn_sms_format' } },
     run.ports,
-    { originalId, now: SMS_NOW, deps: run.deps },
+    { originalId, now: run.now ?? SMS_NOW, deps: run.deps },
   );
 }
 
