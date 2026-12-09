@@ -14,6 +14,7 @@ import {
 } from './engine/import-result.ts';
 import type { ImportDbRow } from './engine/import-result.ts';
 import { loadImportInput, trackedPart } from './engine/import-load.ts';
+import { readStatementFile } from './engine/import-reading.ts';
 import {
   assertFileSize,
   finish,
@@ -21,12 +22,13 @@ import {
   setOriginalStatus,
   storeOriginal,
 } from './engine/import-store.ts';
-import { detectStatement } from './engine/parsers.ts';
 import { currencyOf, loadPlaces, loadProfile, lockPlace } from './engine/places.ts';
 import { accountRefLabel, routeStatement } from './engine/routing.ts';
 
 /** Stores the original, self-checks, matches, creates, pairs, splits fees, checks the closing balance.
- *  All-or-nothing: a held import writes the original + a 'held' statement_imports row only. */
+ *  All-or-nothing: a held import writes the original + a 'held' statement_imports row only.
+ *  Reads the file with a plug-in first, then with the person's learned templates (D-131); never
+ *  with the model. */
 export async function importStatement(ctx: Ctx, input: ImportStatementInput): Promise<ImportResult> {
   assertFileSize(input.bytes);
   const fingerprint = await sha256Hex(input.bytes);
@@ -40,39 +42,23 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
       createdAt: ctx.now.toISOString(),
     };
   }
-  const failed = async (bankCode: string, message: string): Promise<ImportResult> => {
-    await setOriginalStatus(ctx, originalId, 'failed', { parser: bankCode, error: message });
-    const id = await insertImport(ctx, {
-      originalId,
-      accountId: null,
-      bankCode,
-      format: 'unknown',
-      statement: null,
-      status: 'failed',
-      selfCheck: null,
-      ledgerClosing: null,
-      difference: null,
-      heldReason: { kind: 'unsupported', message },
-      summary: null,
-    });
-    return finish(ctx, id);
-  };
-  const parser = detectStatement(input.fileName, input.bytes);
-  if (!parser) return failed('unknown', 'This file is not a statement Nett can read yet.');
-  const parsed = parser.parseStatement(input.fileName, input.bytes);
-  if (!parsed.ok) {
-    return failed(parser.bankCode, `Could not read the ${parser.displayName} statement: ${parsed.error}`);
-  }
-  const file = parsed.statement;
+  const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
+  const outcome = await readStatementFile(ctx, { input, originalId }, { places, profile });
+  if (outcome.kind === 'done') return outcome.result;
+  const { reading } = outcome;
+  const { parser, file } = reading;
   await setOriginalStatus(ctx, originalId, 'parsed', {
     parser: parser.bankCode,
     version: parser.parserVersion,
     format: file.format,
     rows: file.rows.length,
   });
+  const routed =
+    input.accountId === undefined && reading.accountId !== undefined
+      ? { ...input, accountId: reading.accountId }
+      : input;
 
-  const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
-  const place = await routeStatement(ctx, places, input, file);
+  const place = await routeStatement(ctx, places, routed, file);
   const tracked = trackedPart(file, profile.trackFrom);
   const statement = tracked.kind === 'before_start' ? file : tracked.statement;
   const beforeStart = tracked.kind === 'all' ? 0 : tracked.before;
@@ -88,7 +74,10 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
       summary: null,
       heldReason: {
         kind: 'unknown_account',
-        message: `No account matches ${accountRefLabel(statement)}. Add it, then import again.`,
+        message:
+          statement.account.value === ''
+            ? 'This statement doesn’t name its account. Choose the account, then import again.'
+            : `No account matches ${accountRefLabel(statement)}. Add it, then import again.`,
         accountRef: statement.account.value,
       },
     });

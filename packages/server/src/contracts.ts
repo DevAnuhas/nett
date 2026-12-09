@@ -357,6 +357,7 @@ export type * from './contracts-account.ts';
 export type * from './contracts-undo.ts';
 export type * from './contracts-ai.ts';
 export type * from './contracts-ai-model.ts';
+export type * from './contracts-formats.ts';
 
 export interface RuleView {
   id: string;
