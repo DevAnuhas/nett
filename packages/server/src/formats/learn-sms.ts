@@ -27,6 +27,7 @@ import { callAi, settleCall } from '../ai/explain-calls.ts';
 import type { CallResult } from '../ai/explain-calls.ts';
 import { currencyOf, loadPlaces, loadProfile } from '../engine/places.ts';
 import { processSms } from '../engine/sms.ts';
+import { holdUnsure } from '../engine/sms-write.ts';
 import { readSms, senderReader } from '../engine/sms-reading.ts';
 import type { StoredSms } from '../engine/sms-reading.ts';
 import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
@@ -157,7 +158,18 @@ async function write(
       failure: resolved.failure,
       callId: prepared.callId,
     });
-    return { status: 'refused', outcome: null, transactionId: null, failure: resolved.failure };
+    // The model found no transaction: the message stays as stored. Any other refusal is unsure,
+    // so the example is held for the person, never guessed (D-132).
+    if (resolved.failure === 'not_a_transaction') {
+      return { status: 'refused', outcome: null, transactionId: null, failure: resolved.failure };
+    }
+    const held = await holdUnsure(
+      ctx,
+      sms.id,
+      { learned: null },
+      { reason: 'wording', detail: resolved.failure },
+    );
+    return { status: 'refused', outcome: held.outcome, transactionId: null, failure: resolved.failure };
   }
   await saveSmsTemplate(ctx, {
     template: resolved.template,

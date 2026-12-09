@@ -90,7 +90,7 @@ describe('learnSmsFormat', () => {
   it.each([
     ['a wording learned as money in', PURCHASE_SMS, PURCHASE_AS_CREDIT],
     ['the answer of a model that obeyed the message', INJECTED_SMS, INJECTED_OBEYED],
-  ])('refuses %s: no template, no transaction', async (_name, text, answer) => {
+  ])('refuses %s: no template, no transaction, the message held', async (_name, text, answer) => {
     const { user } = await boundUser(`sms-refused-${text.length}`, users);
     const model = scriptedSms(answer);
     const result = await learnSms(user, originalOf(await sms(user, text, PURCHASE_RECEIVED)), {
@@ -99,7 +99,7 @@ describe('learnSmsFormat', () => {
     });
     expect(result).toStrictEqual({
       status: 'refused',
-      outcome: null,
+      outcome: 'unrouted',
       transactionId: null,
       failure: 'unsure',
     });

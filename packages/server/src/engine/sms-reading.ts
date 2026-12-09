@@ -15,6 +15,12 @@ import { learnedParser, parserBySender } from './parsers.ts';
 import { STATEMENT_KINDS } from './places.ts';
 import type { Places, Profile } from './places.ts';
 
+/** The learned wording that read a message, and what it could not read surely (null: all of it). */
+export interface LearnedReading {
+  id: string;
+  unsure: string | null;
+}
+
 export interface StoredSms {
   id: string;
   text: string;
@@ -65,7 +71,7 @@ export async function readSms(
   ctx: Ctx,
   parser: BankParser,
   job: { sms: StoredSms; profile: Profile },
-): Promise<{ parsed: ParsedSms; learned: { id: string; unsure: string | null } | null }> {
+): Promise<{ parsed: ParsedSms; learned: LearnedReading | null }> {
   const { sms, profile } = job;
   const parsed = parseWith(parser, sms, profile.timeZone);
   if (parsed.type !== 'unrecognised') return { parsed, learned: null };

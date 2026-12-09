@@ -18,7 +18,7 @@ import {
   readSms,
   senderReader,
 } from './engine/sms.ts';
-import type { StoredSms } from './engine/sms.ts';
+import type { LearnedReading, StoredSms } from './engine/sms.ts';
 
 const MAX_TEXT = 1000;
 const MAX_SENDER = 32;
@@ -67,6 +67,8 @@ async function sameTextNearby(ctx: Ctx, input: IngestSmsInput): Promise<boolean>
 interface Route {
   parser: BankParser;
   parsed: ParsedSms;
+  /** The learned wording that read it, if one did (D-132): processing holds an unsure reading. */
+  learned: LearnedReading | null;
   sender: string;
 }
 
@@ -107,7 +109,7 @@ function routeByContent(input: IngestSmsInput, places: Places, timeZone: string)
       const [bankSender] = parser.smsSenders;
       if (bankSender === undefined) return [];
       const parsed = parseWith(parser, sms(bankSender), timeZone);
-      return isSmsAlertType(parsed.type) ? [{ parser, parsed, sender: bankSender }] : [];
+      return isSmsAlertType(parsed.type) ? [{ parser, parsed, learned: null, sender: bankSender }] : [];
     });
   const [only, ...others] = readers;
   return only !== undefined && others.length === 0 ? only : null;
@@ -126,8 +128,8 @@ async function routeSms(
   const bySender = await senderReader(ctx, sender, loaded.places);
   if (bySender === null) return routeByContent(input, loaded.places, loaded.profile.timeZone);
   const sms = { id: '', text: input.text, sender, receivedAt: input.receivedAt };
-  const { parsed } = await readSms(ctx, bySender, { sms, profile: loaded.profile });
-  return { parser: bySender, parsed, sender };
+  const { parsed, learned } = await readSms(ctx, bySender, { sms, profile: loaded.profile });
+  return { parser: bySender, parsed, learned, sender };
 }
 
 /**
@@ -165,7 +167,11 @@ export async function ingestSms(ctx: Ctx, raw: IngestSmsInput): Promise<IngestSm
       returning id`,
   );
   if (!inserted) return { status: 'duplicate' };
-  const result = await processSms(ctx, { ...sms, id: inserted.id }, { places, profile, parser, parsed });
+  const result = await processSms(
+    ctx,
+    { ...sms, id: inserted.id },
+    { places, profile, parser, parsed, learned: route.learned },
+  );
   return {
     status: 'accepted',
     detail: {

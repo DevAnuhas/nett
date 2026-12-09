@@ -192,3 +192,28 @@ export async function writeSmsPlan(
     }
   }
 }
+
+/**
+ * A bank message held because a learned wording could not read it surely, or because learning
+ * refused its wording (D-132): never guessed. Stored 'unrouted' with `parse.error`
+ * 'learned_unsure' and what was unsure, beside the bank feed's holds (D-128); nothing is written
+ * for it until the person answers (formats/unsure-sms.ts).
+ */
+export const LEARNED_UNSURE = 'learned_unsure';
+
+export interface UnsureHold {
+  /** read: a learned wording matched, but its amount, date or account did not read. wording: learning refused it. */
+  reason: 'read' | 'wording';
+  /** What was unsure, or the check that refused the wording: a code, never the message. */
+  detail: string;
+}
+
+export async function holdUnsure(
+  ctx: Ctx,
+  originalId: string,
+  parse: Record<string, unknown>,
+  held: UnsureHold,
+): Promise<SmsWriteResult> {
+  await setSmsStatus(ctx, originalId, 'unrouted', { ...parse, error: LEARNED_UNSURE, held });
+  return { outcome: 'unrouted', transactionId: null, questionIds: [] };
+}
