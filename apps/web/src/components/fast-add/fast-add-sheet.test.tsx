@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as actions from '@/lib/actions/picker';
 import type { AddFormData } from '@/lib/data/types';
 import { routerStub, withRouter } from '@/lib/testing/router';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { finishClosing, focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { FastAddSheet } from './fast-add-sheet';
 
 const SPLIT_HINT = 'Pick a category for your share.';
@@ -36,9 +36,15 @@ function addForm(): { ok: true; data: AddFormData } {
   };
 }
 
-async function openSheet(): Promise<void> {
+/** The two layouts the sheet has: a side sheet on wide screens, a bottom drawer (vaul) on phones. */
+const LAYOUTS = [
+  { layout: 'side sheet', wide: true },
+  { layout: 'phone drawer', wide: false },
+] as const;
+
+async function openSheet(wide: boolean): Promise<void> {
   vi.spyOn(actions, 'addFormAction').mockResolvedValue(addForm());
-  stubViewport(true);
+  stubViewport(wide);
   await act(async () => {
     render(withRouter(routerStub(), <FastAddSheet open onOpenChange={noop} />));
   });
@@ -57,6 +63,8 @@ async function choose(field: string, option: string): Promise<void> {
   await act(async () => {
     fireEvent.click(choice);
   });
+  // On a phone the picker is a drawer that closes with an animation.
+  await finishClosing();
 }
 
 async function splitWithAma(): Promise<void> {
@@ -70,7 +78,7 @@ function sheetText(): string {
   return screen.getByRole('dialog', { name: 'Add a payment' }).textContent;
 }
 
-describe('the Add sheet’s split', () => {
+describe.each(LAYOUTS)('the Add sheet in the $layout', ({ wide }) => {
   afterEach(async () => {
     cleanup();
     await focusReturned();
@@ -78,13 +86,17 @@ describe('the Add sheet’s split', () => {
     vi.unstubAllGlobals();
   });
 
-  it('asks for a category for your share once it has an amount, and holds Add until then', async () => {
-    await openSheet();
+  it('reads the typed amount back under the field: what J19 waits for before it picks anything', async () => {
+    await openSheet(wide);
     type('850.01 j19 market');
-    // The read-back J19 waits for before it picks anything.
     expect(
       screen.getByRole('textbox', { name: 'Amount and what for', description: 'Rs 850.01, j19 market' }),
     ).toHaveProperty('value', '850.01 j19 market');
+  });
+
+  it('asks for a category for your share once it has an amount, and holds Add until then', async () => {
+    await openSheet(wide);
+    type('850.01 j19 market');
     await splitWithAma();
     expect(sheetText()).toContain('You and Ama Perera each pay half.');
     expect(sheetText()).toContain(SPLIT_HINT);
@@ -92,7 +104,7 @@ describe('the Add sheet’s split', () => {
   });
 
   it('drops the ask and lets Add through once your share has a category', async () => {
-    await openSheet();
+    await openSheet(wide);
     type('850.01 j19 market');
     await splitWithAma();
     await choose('Your share', 'Groceries');
@@ -101,7 +113,7 @@ describe('the Add sheet’s split', () => {
   });
 
   it('with no amount yet, says only how to start: the amount comes first', async () => {
-    await openSheet();
+    await openSheet(wide);
     await splitWithAma();
     expect(sheetText()).toContain('Start with the amount, like 850 lunch.');
     expect(sheetText()).not.toContain(SPLIT_HINT);
