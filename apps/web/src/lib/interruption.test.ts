@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { personIsBusy } from './interruption';
+import { overlayIsOpen, personIsBusy } from './interruption';
 
 function page(html: string): void {
   document.body.innerHTML = html;
@@ -29,5 +29,38 @@ describe('personIsBusy', () => {
     page('<input id="name" aria-label="Account name" />');
     document.querySelector<HTMLElement>('#name')?.focus();
     expect(personIsBusy(document)).toBe(true);
+  });
+
+  it('is busy while typing in a text area or in content the person edits', () => {
+    page('<textarea id="note" aria-label="Note"></textarea>');
+    document.querySelector<HTMLElement>('#note')?.focus();
+    expect(personIsBusy(document)).toBe(true);
+    page('<div id="edit" contenteditable="true" tabindex="0">Draft</div>');
+    document.querySelector<HTMLElement>('#edit')?.focus();
+    expect(personIsBusy(document)).toBe(true);
+  });
+
+  it('is not busy for what never takes focus from them: a toast, a tooltip', () => {
+    page('<main></main><div role="status">Saved</div><div role="tooltip">Add a payment</div>');
+    expect(personIsBusy(document)).toBe(false);
+  });
+
+  it('is not busy for an overlay on its way out', () => {
+    page('<main></main><div role="dialog" data-state="closed">Closing</div>');
+    expect(personIsBusy(document)).toBe(false);
+  });
+});
+
+describe('overlayIsOpen', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('sees an open confirmation, but not focus in a field', () => {
+    page('<div role="alertdialog" data-state="open">Revoke?</div>');
+    expect(overlayIsOpen(document)).toBe(true);
+    page('<input id="name" aria-label="Name" />');
+    document.querySelector<HTMLElement>('#name')?.focus();
+    expect(overlayIsOpen(document)).toBe(false);
   });
 });

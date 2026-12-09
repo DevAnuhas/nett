@@ -1,6 +1,7 @@
 'use client';
 import { useEffect } from 'react';
-import { isEditableTarget, questionKeyCommand } from './keys';
+import { isEditableTarget } from '@/lib/editable';
+import { questionKeyCommand } from './keys';
 import type { QuestionKeyCommand } from './keys';
 
 /** Listens for the question shortcuts while `enabled`; leaves typing, menus and dialogs alone. */

@@ -56,14 +56,3 @@ export function questionKeyCommand(input: KeyInput, optionCount: number): Questi
     }
   }
 }
-
-/** True when keyboard events from this element should be left alone. */
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  return (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement
-  );
-}

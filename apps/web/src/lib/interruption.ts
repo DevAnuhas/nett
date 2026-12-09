@@ -1,13 +1,24 @@
 /**
- * Whether the person is in the middle of something a notice must not interrupt: an open sheet,
- * confirmation, picker or menu, or typing in a field. A notice that opens on its own waits rather
- * than take focus from them (it would close their picker or sheet, and lose their place).
+ * Whether the person is in the middle of something that must not be interrupted: an open sheet,
+ * confirmation, picker or menu, or typing in a field. What opens on its own (the AI notice) or from
+ * a shortcut (fast add's N) waits rather than take focus from them: it would close their picker or
+ * sheet, or open over a confirmation, and lose their place.
  */
-import { isEditableTarget } from '@/lib/questions/keys';
+import { isEditableTarget } from '@/lib/editable';
 
-/** What renders only while open: Nett's sheets and confirmations, its pickers' lists, menus. */
-const OPEN_OVERLAY = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]';
+/**
+ * What is on the page only while it is open: a sheet or dialog, a confirmation, a menu, and a
+ * picker's list (Nett renders a listbox only inside an open picker: ChoiceList in its popover or
+ * sheet). One on its way out (Radix's exit animation, `data-state="closed"`) no longer counts.
+ */
+const OPEN_OVERLAY =
+  ':is([role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]):not([data-state="closed"])';
+
+/** An open sheet, confirmation, picker or menu. */
+export function overlayIsOpen(doc: Document): boolean {
+  return doc.querySelector(OPEN_OVERLAY) !== null;
+}
 
 export function personIsBusy(doc: Document): boolean {
-  return doc.querySelector(OPEN_OVERLAY) !== null || isEditableTarget(doc.activeElement);
+  return overlayIsOpen(doc) || isEditableTarget(doc.activeElement);
 }
