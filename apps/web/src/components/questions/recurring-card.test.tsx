@@ -6,7 +6,7 @@
  * whether the card leaves before or after the decision settles. A failed decision keeps the card.
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RecurringSuggestion } from '@nett/server/recurring.ts';
 import { SectionHeader } from '@/components/nett/section-header';
@@ -38,34 +38,45 @@ function suggestion(merchant: string, key: string): RecurringSuggestion {
   };
 }
 
+const NO_RESULTS: readonly ActionResult<unknown>[] = [];
+const FAIL_THEN_OK = [FAILED, OK];
+
 const STREAM = suggestion('SAMPLE STREAMING', 'a');
 const GYM = suggestion('SAMPLE GYM', 'b');
 
-/** When the decided card leaves: as the decision settles, or with the refresh after it. */
-type Leaves = 'before' | 'after';
+/**
+ * When the decided card leaves: as the decision settles, with the refresh after it, or later still
+ * (the card is still on the page when the decision has settled).
+ */
+type Leaves = 'before' | 'after' | 'later';
 
 interface QuestionsProps {
   cards: readonly RecurringSuggestion[];
   result: ActionResult<unknown>;
+  /** One result per decision, in order, before `result` takes over. */
+  results?: readonly ActionResult<unknown>[];
   leaves: Leaves;
   /** Holds the decision open, to look at the card while it runs. */
   hold?: Promise<null>;
 }
 
 /** The Questions page as it draws the section: drawn only while it has cards. */
-function Questions({ cards, result, leaves, hold }: QuestionsProps) {
+function Questions({ cards, result, results = NO_RESULTS, leaves, hold }: QuestionsProps) {
   const [shown, setShown] = useState(cards);
   const [refreshed, setRefreshed] = useState<string | null>(null);
+  const calls = useRef(0);
   const decide = useCallback(
     async (input: RecurringDecision) => {
       await hold;
-      if (result.ok && leaves === 'before') {
+      const answer = results[calls.current] ?? result;
+      calls.current += 1;
+      if (answer.ok && leaves === 'before') {
         setShown((now) => now.filter((c) => c.seriesId !== input.seriesId));
       }
-      if (result.ok && leaves === 'after') setRefreshed(input.seriesId);
-      return result;
+      if (answer.ok && leaves === 'after') setRefreshed(input.seriesId);
+      return answer;
     },
-    [hold, leaves, result],
+    [hold, leaves, result, results],
   );
   const visible = refreshed === null ? shown : shown.filter((c) => c.seriesId !== refreshed);
   return (
@@ -188,5 +199,28 @@ describe('<RecurringCard>', () => {
     expect(screen.queryByRole('heading', { name: 'SAMPLE STREAMING' })).not.toBeNull();
     expect(dismiss.hasAttribute('disabled')).toBe(false);
     expect(document.activeElement).toBe(dismiss);
+  });
+
+  it('after a failure then a success on a card still on the page, focus goes on, not back', async () => {
+    render(<Questions cards={BOTH} result={OK} results={FAIL_THEN_OK} leaves="later" />);
+    within(cardFor('SAMPLE STREAMING')).getByRole('button', { name: 'Dismiss' }).focus();
+    await decideOn('SAMPLE STREAMING', 'Dismiss');
+    await decideOn('SAMPLE STREAMING', 'Confirm recurring');
+    expect(document.activeElement).toBe(
+      within(cardFor('SAMPLE GYM')).getByRole('button', { name: 'Confirm recurring' }),
+    );
+  });
+
+  it('leaves focus where the person moved it while a decision that failed was running', async () => {
+    const hold = deferred<null>();
+    render(<Questions cards={BOTH} result={FAILED} leaves="after" hold={hold.promise} />);
+    await decideOn('SAMPLE STREAMING', 'Dismiss');
+    const elsewhere = within(cardFor('SAMPLE GYM')).getByRole('button', { name: 'Dismiss' });
+    elsewhere.focus();
+    await act(async () => {
+      hold.resolve(null);
+      await hold.promise;
+    });
+    expect(document.activeElement).toBe(elsewhere);
   });
 });

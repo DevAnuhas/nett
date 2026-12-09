@@ -36,11 +36,18 @@ export function RecurringCard({ suggestion, today, decide }: RecurringCardProps)
   const card = useRef<HTMLLIElement>(null);
   const [pending, startTransition] = useTransition();
   const [asked, setAsked] = useState<Decision | null>(null);
-  // The button pressed, and how many decisions failed: focus goes back to it once the failed one ends.
+  // The button pressed. A failure asks, once, for focus to go back to it when the decision has
+  // ended, and only if focus fell to the page (the browser dropped it from the disabled button):
+  // never over where the person moved it meanwhile, and never after a later decision.
   const pressed = useRef<HTMLButtonElement | null>(null);
+  const refocus = useRef(false);
   const [failures, setFailures] = useState(0);
   useEffect(() => {
-    if (failures > 0 && !pending) pressed.current?.focus();
+    // Nothing to give back before a decision has failed, or while one is running.
+    if (failures === 0 || pending || !refocus.current) return;
+    refocus.current = false;
+    const active = document.activeElement;
+    if (active === null || active === document.body) pressed.current?.focus();
   }, [failures, pending]);
   const run = useCallback(
     (decision: Decision, button: HTMLButtonElement) => {
@@ -59,6 +66,7 @@ export function RecurringCard({ suggestion, today, decide }: RecurringCardProps)
           next?.focus();
         } else {
           problemToast(result.error);
+          refocus.current = true;
           setFailures((n) => n + 1);
         }
       });
