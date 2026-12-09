@@ -7,12 +7,14 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { runWorkspaceReset } from '../../../../../scripts/lib/reset/run.ts';
 import type { ResetOptions } from '../../../../../scripts/lib/reset/run.ts';
 import { createDevice } from '../../../src/access.ts';
+import { archiveAccount, createAccount } from '../../../src/accounts.ts';
 import { bindSmsSender } from '../../../src/formats/senders.ts';
 import { ingestSms } from '../../../src/ingest.ts';
 import { workspaceCounts } from '../../../src/workspace.ts';
 import { asUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { replay, scenarioLedger } from '../engine/scenario-kit.ts';
+import { registeredParsers, swapParsersForTests, testBank } from '../formats/sms-kit.ts';
 
 /** SMS from mid-November on are kept; Nett starts counting on 20 Nov. */
 const OPTIONS = {
@@ -241,6 +243,40 @@ describe('reset-workspace script', () => {
       bound: [{ sender: '+94771234567', name: combank.name }],
       leaks: [],
     });
+  });
+
+  it('skips and counts a sender a plug-in now claims and one bound to an archived account: the reset completes', async () => {
+    const user = await owner('script-skipped');
+    const combank = await comBankAccount(user);
+    await asUser(user, async (ctx) => bindSmsSender(ctx, { sender: 'TESTBANK', accountId: combank.id }));
+    await asUser(user, async (ctx) => {
+      const savings = await createAccount(ctx, {
+        kind: 'bank',
+        name: 'Sample savings',
+        currency: 'LKR',
+        bankCode: 'samplebank',
+        isSpendable: true,
+      });
+      await bindSmsSender(ctx, { sender: 'SAMPLEBNK', accountId: savings.id });
+      await archiveAccount(ctx, savings.id);
+    });
+    const restore = swapParsersForTests([...registeredParsers(), testBank]);
+    try {
+      const report = await run(user, { ...OPTIONS, apply: true });
+      expect({
+        mode: report.mode,
+        smsSenders: report.smsSenders,
+        restoredBindings: report.restoredBindings,
+        skippedBindings: report.skippedBindings,
+      }).toStrictEqual({
+        mode: 'applied',
+        smsSenders: 2,
+        restoredBindings: 0,
+        skippedBindings: { pluginSender: 1, accountNotRestored: 1 },
+      });
+    } finally {
+      restore();
+    }
   });
 
   it('audits each replayed SMS as the live ingest does: who sent it, the new original, the outcome, no text', async () => {
