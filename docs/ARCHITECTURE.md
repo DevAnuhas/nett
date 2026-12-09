@@ -178,7 +178,9 @@ Rules:
 0. **On the phone** (the prebuilt "nett" Shortcut, `docs/shortcut.md`, D-047): its first line is iOS 27's Message trigger, "Message contains" a single space, so practically every text runs it and becomes its input (on iOS 26 a Message automation runs it instead). Replace Text removes invisible characters and the banks' do-not-share footers; a text that mentions a one-time code stops there (the server's `isOtp`, step for step, from the shared sources in `packages/core/src/parsers/otp.ts`), and so does any text the bank alert pattern does not match. The alert pattern is the union of the content signatures every bank plug-in declares per alert type, each spanning its whole template. The shortcut only sends texts that look like a bank alert; the steps below keep only real ones.
 1. Edge function authenticates the device token first (§8.2; unknown → 401) and enforces limits (atomic per-device per-minute counter in `nett.ingest_rate`). The Shortcut's **test alert** (marker `NETT-TEST`) is answered `202 test` here: the token lookup has marked the device as heard from, `ingest.test` is audited, nothing is stored. Then OTPs (`isOtp`) are dropped before anything else touches the DB: the drop is audited against the device, never with the text.
    An SMS about a day before the first day Nett counts (`profiles.track_from`; the alert's own time, else when it arrived, in the owner's zone) is dropped here too, unstored, with outcome `before_start` (D-057).
-2. Fingerprint = sha256(`sender` ‖ `text` ‖ `receivedAt` truncated to the second), with the sender step 3 decides. Insert into `originals` (`kind sms`, `via shortcut`). Conflict on `(owner_id, fingerprint)` → `duplicate`, nothing else happens.
+2. Fingerprint = sha256(`sender` ‖ `text` ‖ `receivedAt` truncated to the second ‖ the delivery id, when the phone sent one), with the sender step 3 decides. Insert into `originals` (`kind sms`, `via shortcut`, `delivery_id`). Conflict on `(owner_id, fingerprint)` → `duplicate`, nothing else happens. Before the insert, a message the owner already has is a `duplicate` too (D-133), under the delivery id's lock (when there is one) and then the (sender, text) lock:
+   - **with a delivery id** (the iPhone app: one random UUID per message, the same one when it retries that message): the same id received within ±31 days, or the same text within ±15 minutes stored without an id (the Shortcut and the app capturing one alert). Identical texts with different ids are separate messages: two identical purchases in one minute, two "cancelled" alerts;
+   - **without one** (the Shortcut, older app builds): the same text within ±15 minutes, with or without an id, as before ids.
 3. Which bank (D-030 as amended by D-048), before step 2's insert:
    - the sender is the sender id of a bank the user has a place for → that bank;
    - the sender is another bank's id → dropped;
@@ -370,12 +372,14 @@ Server components/actions resolve the user with `supabase.auth.getClaims()` (ver
 POST https://<ref>.supabase.co/functions/v1/ingest
 Authorization: Bearer nett_dev_<32 base62>
 Content-Type: application/json
-{ "text": "<sms text>", "sender": "COMBANK", "received_at": "2026-11-17T14:36:02+05:30" }
+{ "text": "<sms text>", "sender": "COMBANK", "received_at": "2026-11-17T14:36:02+05:30",
+  "delivery_id": "0b6f4f3e-5a52-4b7e-9d21-3f0c1d2e4a51" }
 ```
 
 - Token = per-device, write-only. Lookup by sha256 via `nett.resolve_device_token`. Revoked/unknown → 401 (constant-time path, no detail). The lookup sets the device's `last_used_at`, which Settings → Devices shows as "Used by your shortcut · last seen …". A device no request has used yet can get a new token (`access.reissueDeviceToken`; the old one stops working): the Shortcut guide sets up the device its link names (Settings → Set up the Shortcut) that way, so one setup makes one device; without a link it makes a new device (D-056). `access.renameDevice` keeps the token.
 - Limits: body ≤ 4 KB, `text` ≤ 1,000 chars, ≤ 30 requests/minute/device (429, atomic counter: holds under bursts), `received_at` within 7 days.
 - `sender` is optional. Missing, null, blank or a name longer than 32 chars counts as no sender: the text is then stored only when it is an alert of a bank the user has (§5.1 step 3). A number-shaped sender is never routed by content, whatever its length.
+- `delivery_id` is optional (D-133): the phone's id for this one message, a UUID string of at most 64 characters in either case (not the nil UUID), else `400`. Missing or null is none. The same id again within 31 days answers `200 {"status":"duplicate"}`, like any duplicate (§5.1 step 2).
 - The Shortcut's test alert (`NETT-TEST`, after the token check and rate limit) → `202 {"status":"test"}`, audited as `ingest.test`, nothing stored.
 - OTP → `202 {"status":"dropped"}`: nothing is stored or logged except an audit row without the text. A text no bank of the user's reads is likewise never stored (D-030, D-048).
 - Success → `202 {"status":"accepted"}` or `200 {"status":"duplicate"}`. **The response never contains ledger data.**

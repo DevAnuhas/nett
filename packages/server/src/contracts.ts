@@ -227,6 +227,12 @@ export interface IngestSmsInput {
   receivedAt: string;
   via: 'shortcut' | 'web' | 'seed' | 'test';
   deviceId?: string;
+  /**
+   * The phone's id for this one message (D-133): a UUID, reused only when it retries the same
+   * message. With one, only the same id within 31 days is a duplicate, so identical texts with
+   * different ids are separate messages. Without one, the same text within ±15 minutes is.
+   */
+  deliveryId?: string;
 }
 
 /** Deliberately minimal: the device token is write-only and must learn nothing about the ledger. */
