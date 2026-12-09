@@ -14,7 +14,15 @@ export interface NoticeText {
  * countdown ends (an alert re-read every second would drown everything else); the visible text
  * keeps counting.
  */
-export function LiveNotice({ notice, className }: { notice: NoticeText; className?: string }) {
+export function LiveNotice({
+  notice,
+  id,
+  className,
+}: {
+  notice: NoticeText;
+  id?: string;
+  className?: string;
+}) {
   const { text, final } = notice;
   const [announced, setAnnounced] = useState(text);
   const [announcedFinal, setAnnouncedFinal] = useState(final);
@@ -24,7 +32,7 @@ export function LiveNotice({ notice, className }: { notice: NoticeText; classNam
     setAnnounced(text);
   }
   return (
-    <div role="alert" className={cn('text-sm font-medium text-attention', className)}>
+    <div id={id} role="alert" className={cn('text-sm font-medium text-attention', className)}>
       <span className="sr-only">{announced}</span>
       <span aria-hidden="true">{text}</span>
     </div>

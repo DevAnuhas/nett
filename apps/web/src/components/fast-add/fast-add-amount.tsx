@@ -29,9 +29,10 @@ export function FastAddAmount({ text, parsed, currency, direction, onText }: Fas
         placeholder={EXAMPLE[direction]}
         autoComplete="off"
         enterKeyHint="done"
+        aria-describedby="fast-add-text-readback"
         className="nett-amount text-lg pointer-coarse:text-lg"
       />
-      <FieldDescription aria-live="polite">
+      <FieldDescription id="fast-add-text-readback" aria-live="polite">
         {parsed.minor === null
           ? `Start with the amount, like ${EXAMPLE[direction]}.`
           : `${formatMoney({ minor: parsed.minor, currency })}${parsed.description === '' ? '' : `, ${parsed.description}`}`}

@@ -80,8 +80,9 @@ export function EmailStep(props: EmailStepProps) {
             onChange={handleEmail}
             required
             aria-invalid={invalid}
+            aria-describedby={invalid ? 'email-error' : undefined}
           />
-          {invalid ? <FieldError>{send.message}</FieldError> : null}
+          {invalid ? <FieldError id="email-error">{send.message}</FieldError> : null}
         </Field>
         {showSendResult && send.status === 'limited' ? (
           <LiveNotice notice={sendNotice(send.limit, now, codes)} />

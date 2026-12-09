@@ -85,8 +85,10 @@ export function GoalTargetFields({ fields, currency, onPatch }: GoalTargetFields
               onChange={handleQuantity}
               inputMode="decimal"
               placeholder="15"
+              aria-invalid={fields.quantity !== '' && quantityMilli === null}
+              aria-describedby={refusal === null ? undefined : 'goal-quantity-error'}
             />
-            {refusal === null ? null : <FieldError>{refusal}</FieldError>}
+            {refusal === null ? null : <FieldError id="goal-quantity-error">{refusal}</FieldError>}
           </Field>
           <AmountField
             label="Price per unit"

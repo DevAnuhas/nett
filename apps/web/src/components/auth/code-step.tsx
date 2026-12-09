@@ -116,10 +116,11 @@ export function CodeStep(props: CodeStepProps) {
             autoFocus={entry === 'sent'}
             required
             aria-invalid={refused !== null}
+            aria-describedby={refused === null ? undefined : 'code-refused'}
             className="h-14 text-center font-mono text-2xl tracking-[0.35em]"
           />
         </Field>
-        {refused === null ? null : <LiveNotice notice={refused} />}
+        {refused === null ? null : <LiveNotice id="code-refused" notice={refused} />}
         <Button type="submit" size="lg" disabled={verifying} aria-busy={verifying}>
           {verifying ? 'Signing you in' : 'Sign in'}
         </Button>
