@@ -59,6 +59,7 @@ export async function QuestionsSection() {
           picker={pickerData}
           canExplain={canExplain}
           variant="home"
+          today={viewer.today}
         />
       )}
     </section>

@@ -1,12 +1,12 @@
 'use client';
 import { UserPlus } from 'lucide-react';
 import { useCallback, useId, useState, useTransition } from 'react';
-import { toast } from 'sonner';
 import { ResponsiveSheet } from '@/components/nett/responsive-sheet';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { addPersonAction } from '@/lib/actions/people';
+import { problemToast, showToast } from '@/lib/feedback/toasts';
 import { useFormSubmit } from '@/lib/use-form-submit';
 
 function text(data: FormData, key: string): string {
@@ -32,10 +32,10 @@ export function AddPersonSheet() {
         payeePattern: payeePattern === '' ? undefined : payeePattern,
       });
       if (!result.ok) {
-        toast(result.error.title, { description: result.error.message });
+        problemToast(result.error);
         return;
       }
-      toast(`Added ${name}`);
+      showToast(`Added ${name}`);
       setOpen(false);
     });
   }, []);

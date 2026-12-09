@@ -178,6 +178,32 @@
         "jsx-a11y/prefer-tag-over-role": "off",
         "typescript/no-unsafe-type-assertion": "off"
       }
+    },
+    {
+      "files": ["apps/web/src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "sonner",
+                "message": "Send toasts through lib/feedback/toasts (showToast, problemToast, undoToast, overrideToast): they keep each amount whole and give a toast with an action its time."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/lib/feedback/**",
+        "apps/web/src/components/ui/sonner.tsx",
+        "apps/web/src/dev/design/toast-demo.tsx"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": "off"
+      }
     }
   ],
   "ignorePatterns": [

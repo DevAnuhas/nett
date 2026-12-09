@@ -26,6 +26,8 @@ interface SomethingElseSheetProps {
   onAnswer: (custom: PickerAnswer, saveAsRule: boolean, label: string) => void;
   /** Answered, the question's card leaves with this sheet: where focus goes then (the stack's next card). */
   returnFocus?: () => HTMLElement | null;
+  /** Today in the owner's time zone, by the server's clock (the AI preview's dates). */
+  today: string;
 }
 
 const CLOSED_PICKER: Pick<PickerTarget, 'ai' | 'tabs' | 'subject' | 'alwaysRule'> = {
@@ -61,6 +63,7 @@ export function SomethingElseSheet({
   onOpenChange,
   onAnswer,
   returnFocus,
+  today,
 }: SomethingElseSheetProps) {
   const { ai, tabs, subject, alwaysRule } = target ?? CLOSED_PICKER;
   const words = useProposalWords(ai?.questionId ?? null);
@@ -159,6 +162,7 @@ export function SomethingElseSheet({
             onWritingChange={onWritingChange}
             onRefused={setConfirmationError}
             onCommitted={committed}
+            today={today}
           />
         )}
         {confirmationError === null ? null : (

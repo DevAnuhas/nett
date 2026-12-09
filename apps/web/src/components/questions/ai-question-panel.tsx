@@ -23,6 +23,8 @@ interface AiQuestionPanelProps {
   onWritingChange: (writing: boolean) => void;
   onRefused: (message: string) => void;
   onCommitted: (result: ConfirmResult, offer: RememberOffer | null, refresh: () => void) => void;
+  /** Today in the owner's time zone, by the server's clock: the preview dates its drafts by it. */
+  today: string;
 }
 
 function canConfirm(proposal: ProposalView | null, explanation: ExplainResult | null): boolean {
@@ -42,6 +44,7 @@ export function AiQuestionPanel({
   onWritingChange,
   onRefused,
   onCommitted,
+  today,
 }: AiQuestionPanelProps) {
   const router = useRouter();
   const wordsId = useId();
@@ -79,7 +82,7 @@ export function AiQuestionPanel({
   return (
     <div className="flex flex-col gap-3">
       {remembered !== null && explanation === null ? <p className="text-sm">{remembered.fact}</p> : null}
-      {proposal === null ? null : <ProposalPreview drafts={proposal.preview} />}
+      {proposal === null ? null : <ProposalPreview drafts={proposal.preview} today={today} />}
       {confirmable ? (
         <Button type="button" disabled={busy} onClick={confirm}>
           Confirm

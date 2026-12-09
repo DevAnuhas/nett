@@ -13,7 +13,7 @@ export function GuideStep({ n, id, title, children }: GuideStepProps) {
     <li aria-labelledby={id} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 gap-y-3">
       <span
         aria-hidden="true"
-        className="nett-amount flex size-8 items-center justify-center rounded-full border border-border-strong text-sm font-semibold text-muted-foreground"
+        className="nett-amount flex size-8 items-center justify-center rounded-full border border-border-strong text-sm font-semibold text-foreground"
       >
         {n}
       </span>

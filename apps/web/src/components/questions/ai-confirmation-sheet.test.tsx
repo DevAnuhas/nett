@@ -3,12 +3,13 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConfirmResult, RememberedSplitProposal } from '@nett/server/contracts-ai.ts';
-import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 // oxlint-disable-next-line import/no-namespace -- spy on the already-loaded action without replacing its module
 import * as actions from '@/lib/actions/ai';
 import type { ActionResult } from '@/lib/data/result';
 import type { PickerTarget } from '@/lib/questions/options';
 import { deferred } from '@/lib/testing/deferred';
+import { routerStub, withRouter } from '@/lib/testing/router';
+import { focusReturned } from '@/lib/testing/sheet';
 import { SomethingElseSheet } from './something-else-sheet';
 
 function testViewport() {
@@ -33,8 +34,9 @@ function testViewport() {
 }
 
 describe('something else confirmation', () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -72,22 +74,18 @@ describe('something else confirmation', () => {
     const confirm = vi.spyOn(actions, 'confirmProposalAction').mockReturnValueOnce(pending.promise);
     const onOpenChange = vi.fn<(open: boolean) => void>();
     const onAnswer = vi.fn<() => void>();
-    const router = {
-      back: vi.fn<() => void>(),
-      forward: vi.fn<() => void>(),
-      refresh: vi.fn<() => void>(),
-      hmrRefresh: vi.fn<() => void>(),
-      push: vi.fn<() => void>(),
-      replace: vi.fn<() => void>(),
-      prefetch: vi.fn<() => void>(),
-      bfcacheId: 'sample-cache',
-    };
-    const sheet = () => (
-      // oxlint-disable-next-line react/jsx-no-constructed-context-values -- one router value per scenario
-      <AppRouterContext.Provider value={router}>
-        <SomethingElseSheet target={target} picker={null} onOpenChange={onOpenChange} onAnswer={onAnswer} />
-      </AppRouterContext.Provider>
-    );
+    const router = routerStub();
+    const sheet = () =>
+      withRouter(
+        router,
+        <SomethingElseSheet
+          target={target}
+          picker={null}
+          onOpenChange={onOpenChange}
+          onAnswer={onAnswer}
+          today="2026-12-04"
+        />,
+      );
     const shrink = testViewport();
     render(sheet());
     expect(screen.getByRole('dialog').dataset.slot).toBe('sheet-content');
