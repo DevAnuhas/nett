@@ -260,17 +260,25 @@ Covered in §5.1 and §5.2. A refund is always its own transaction linked `refun
 
 - **Income landing**: `onTransactionsPosted` sees a transaction with an income line from an `income_profiles.is_salary` source (or matching `payer_pattern`/expected amount ±15 %). If no cycle started in the last 10 days for it: open `pay_cycles(starts_on = txn date, ends_on = next expected payday − 1, or + default_cycle_days − 1)`, compute `savings_proposed` (fixed, or percent in basis points of the income, rounded down to the rupee), status `proposed`, raise a `savings_transfer` question (+ payday notification).
 - **Confirm** (answer or `set_plan savings_decision`): create an _estimated_ transfer from → to for the amount (both lines pending; the statements clear them later), status `confirmed`. Skip → `skipped`.
-- **Safe to spend today** for the current cycle:
+- **Safe to spend today** for the current cycle (the owner's rule, D-129: last payday's income, less upcoming bills and the savings target, spread over the days to the next payday; only spending money counts):
   ```
-  pool        = cycle.income − savings(confirmed or proposed) − plan.reserved
-  spent       = Σ personal spending lines (expense places, excluding project-tagged, excluding
-                transfers/asset moves) with purchase date in [cycle.starts_on, yesterday]
-  daysLeft    = cycle.ends_on − today + 1   (≥ 1)
-  dailyBudget = floor((pool − spent) / daysLeft)
-  today       = max(0, min(dailyBudget − spentToday, spendableBalance))
-  overBy      = dailyBudget − spentToday < 0 ? its absolute value : null
+  upcomingBills = Σ confirmed recurring charges with an estimate in [today, nextPayday), not paid
+                  already this cycle (a purchase with the same merchant and amount at most the
+                  cadence's tolerance before the estimate)
+  spent         = Σ personal spending lines (expense places, excluding project-tagged, excluding
+                  transfers/asset moves) with purchase date in [cycle.starts_on, yesterday]
+  incomeLeft    = cycle.income − savings(confirmed or proposed) − plan.reserved − upcomingBills − spent
+  balanceLeft   = spending money at the start of today − upcomingBills
+  available     = min(incomeLeft, balanceLeft)   (incomeLeft alone while no spending balance is known)
+  nextPayday    = cycle.ends_on + 1, or tomorrow once that has passed (payday late)
+  daysLeft      = nextPayday − today               (≥ 1)
+  dailyBudget   = whole(available / daysLeft)
+  today         = available ≤ 0 ? 0 : max(0, whole(dailyBudget − spentToday))
+  overBy        = spentToday − dailyBudget when available > 0 and that is positive
+  remaining     = available − spentToday
   ```
-  `spendableBalance` = Σ current balances of places with `is_spendable` (bank/cash/wallet) minus amounts owed on credit cards. No cycle yet → `provisional`: `floor(spendableBalance / 30)` with an explanation. All arithmetic in integer minor units, flooring toward zero.
+  _Spending money_ = Σ current balances of places marked `is_spendable` (bank/cash/wallet, balance known) minus amounts owed on credit cards; "at the start of today" puts back each place's lines from today's personal spending, so today's spending comes off today's share once. It is unknown (not zero) until a spending bank account or wallet has a known balance. `spendableBalance` in the contract is the same sum now. `state` names the case: `no_payday`, `normal`, `limited_by_balance`, `over_today`, `used_up`, `payday_late`, each with its one-line `explanation`. `whole()` cuts down toward zero to whole currency units by the currency's exponent (`truncateToWholeMajor` in core money): the figure is a share of an estimate, so cents would be false precision, and the contract carries the cut value so every client shows the same number. No cycle yet (or the last one is stale) → `no_payday`: no number at all (`today` 0, `cycle` null, `provisional` true for installed apps), and an explanation that asks for an account only when the person has added none (bank, card or wallet). All arithmetic in integer minor units, truncating toward zero.
+- **Spending money** (`accounts.is_spendable`): on for a new bank account, cash or wallet; never on a card or any other kind. The account the plan saves into (`savings_to_account_id`, savings on) is switched off when it becomes the destination, unless the person set its switch themselves (`spendable_chosen`). Nothing switches an account back on but the person.
 - **Caps** only on categories the user chooses (`category_caps`), per cycle.
 - **Asset sales** (`kind asset_sale`, against `asset_sales`) are never income and never start a cycle.
 
