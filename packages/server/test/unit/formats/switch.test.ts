@@ -1,6 +1,6 @@
 /**
  * The learning switch (docs/learned-formats.md §2.5, D-131): off, and tied to the disclosure, so
- * no file or message text can reach the model before the owner approves new words (Q108).
+ * no file or message text can reach the model before the owner approves new words.
  */
 import { describe, expect, it } from 'vitest';
 import { AI_DISCLOSURE, AI_DISCLOSURE_FORMATS_DRAFT } from '@nett/core/ai-disclosure.ts';
@@ -30,6 +30,25 @@ describe('formatLearningOn', () => {
     expect(formatLearningOn(on, approved('2027-01-15'))).toBe(true);
     expect(formatLearningOn(FORMAT_LEARNING, approved(FORMAT_LEARNING.disclosureVersion))).toBe(false);
     expect(formatLearningOn(on, approved(`${FORMAT_LEARNING.disclosureVersion}-draft`))).toBe(false);
+  });
+
+  it('stays off for the learned-formats version until it is approved', () => {
+    const on = { ...FORMAT_LEARNING, enabled: true };
+    const unapproved: AiDisclosure = {
+      ...AI_DISCLOSURE_FORMATS_DRAFT,
+      version: FORMAT_LEARNING.disclosureVersion,
+    };
+    expect(formatLearningOn(on, unapproved)).toBe(false);
+  });
+
+  it('stays off for a later approved disclosure that no longer says it covers learning', () => {
+    const on = { ...FORMAT_LEARNING, enabled: true };
+    const later: AiDisclosure = { ...AI_DISCLOSURE, version: '2027-02-01', approved: true };
+    expect(formatLearningOn(on, later)).toBe(false);
+  });
+
+  it('cannot be switched on at run time', () => {
+    expect(Object.isFrozen(FORMAT_LEARNING)).toBe(true);
   });
 
   it('names the version the draft becomes once approved', () => {

@@ -3,7 +3,12 @@
  * and what never does, with the version a consent records.
  */
 import { describe, expect, it } from 'vitest';
-import { AI_DISCLOSURE, AI_DISCLOSURE_FORMATS_DRAFT, AI_DISCLOSURE_VERSION } from '../src/ai-disclosure.ts';
+import {
+  AI_DISCLOSURE,
+  AI_DISCLOSURE_FORMATS_DRAFT,
+  AI_DISCLOSURE_VERSION,
+  LEARNING_SENT,
+} from '../src/ai-disclosure.ts';
 
 function allText(): string[] {
   const d = AI_DISCLOSURE;
@@ -69,7 +74,7 @@ describe('the AI disclosure', () => {
   });
 });
 
-describe('the learned-formats draft (Q108, docs/learned-formats.md §2.5)', () => {
+describe('the learned-formats draft (docs/learned-formats.md §2.5)', () => {
   const draft = AI_DISCLOSURE_FORMATS_DRAFT;
 
   it('is a draft no consent can name: not approved, and not the current version', () => {
@@ -78,14 +83,40 @@ describe('the learned-formats draft (Q108, docs/learned-formats.md §2.5)', () =
     expect(draft.version).not.toBe(AI_DISCLOSURE_VERSION);
   });
 
-  it('says what learning sends: masked words above the table, headings and first rows, one masked message', () => {
-    const sent = draft.sent.join(' ');
-    expect(sent).toContain(
-      'Every digit is replaced first, so no amount, balance, date or account number is sent.',
+  it('says it covers learning formats; the approved disclosure does not', () => {
+    expect(draft.learnsFormats).toBe(true);
+    expect(AI_DISCLOSURE).not.toHaveProperty('learnsFormats');
+  });
+
+  it('keeps every approved sentence word for word, and adds the learning sentences after them', () => {
+    expect(draft.sent.slice(0, AI_DISCLOSURE.sent.length)).toStrictEqual([...AI_DISCLOSURE.sent]);
+    expect(draft.sent.slice(AI_DISCLOSURE.sent.length)).toStrictEqual([
+      LEARNING_SENT.statements,
+      LEARNING_SENT.messages,
+      LEARNING_SENT.repeats,
+    ]);
+    expect(draft.neverSent.slice(1)).toStrictEqual(AI_DISCLOSURE.neverSent.slice(1));
+    expect(draft.control).toBe(AI_DISCLOSURE.control);
+    expect(draft.intro.startsWith(AI_DISCLOSURE.intro)).toBe(true);
+  });
+
+  it('says what a statement sample is: numbers, months and days masked, words as printed', () => {
+    const s = LEARNING_SENT.statements;
+    expect(s).toContain('up to 19 rows from the top of the file');
+    expect(s).toContain('Every number is replaced first, and so are the names of months and days');
+    expect(s).toContain('the names of people you paid');
+    expect(s).toContain('your name and address as the bank printed them');
+    expect(s).toContain('except the words of your profile name, which Nett removes');
+  });
+
+  it('says what a message example is: one message, masked, its words can name merchants and people', () => {
+    const m = LEARNING_SENT.messages;
+    expect(m).toContain('that one message and its sender’s name');
+    expect(m).toContain('every number and every month and day name replaced');
+    expect(m).toContain('merchant names and the names of people');
+    expect(m).toContain(
+      'One-time codes and messages about codes, passwords, sign-ins or security are never sent.',
     );
-    expect(sent).toContain('your name and address as the bank printed them');
-    expect(sent).toContain('one example with every digit replaced, and the sender’s name');
-    expect(sent).toContain('read on Nett’s own servers without AI');
   });
 
   it('no longer promises that bank messages never go, and still excludes codes and identifiers', () => {
@@ -95,13 +126,6 @@ describe('the learned-formats draft (Q108, docs/learned-formats.md §2.5)', () =
     expect(never).toContain(
       'Structured account and card identifiers, balances, bank references and phone numbers.',
     );
-  });
-
-  it('keeps the approved words it does not change', () => {
-    expect(draft.sent.slice(1, 3)).toStrictEqual(AI_DISCLOSURE.sent.slice(1, 3));
-    expect(draft.neverSent.slice(1)).toStrictEqual(AI_DISCLOSURE.neverSent.slice(1));
-    expect(draft.control).toBe(AI_DISCLOSURE.control);
-    expect(draft.intro.startsWith(AI_DISCLOSURE.intro)).toBe(true);
   });
 
   it('writes Nett with a capital N, no markup, every line a sentence', () => {

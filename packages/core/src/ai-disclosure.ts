@@ -25,6 +25,11 @@ export interface AiDisclosure {
   neverSent: readonly string[];
   /** The switch, in one sentence. */
   control: string;
+  /**
+   * True only on a disclosure whose words cover learning statement and bank message formats
+   * (LEARNING_SENT). Learning runs only while the current, approved disclosure says so.
+   */
+  learnsFormats?: true;
 }
 
 export const AI_DISCLOSURE = {
@@ -53,12 +58,24 @@ export const AI_DISCLOSURE = {
 export const AI_DISCLOSURE_VERSION: string = AI_DISCLOSURE.version;
 
 /**
- * DRAFT for owner question Q108 (docs/learned-formats.md §2.5): the disclosure once Nett learns
- * statement and bank message formats with AI. Not approved, not shown, not exported to the iPhone
+ * What learning formats sends (docs/learned-formats.md §2), in the one set of words every app
+ * shows: the draft below lists them, and the web's learn step renders them as they are. Each
+ * sentence is what `packages/server/src/contracts-formats.ts` sends, literally.
+ */
+export const LEARNING_SENT = {
+  statements:
+    'When you import a statement in a layout Nett hasn’t learned, Nett sends up to 19 rows from the top of the file: the words above its table, its column headings and its first rows. Every number is replaced first, and so are the names of months and days, so no amount, balance, date or account number goes. The other words are sent as the bank printed them. They can include merchant names, the names of people you paid, and your name and address as the bank printed them, except the words of your profile name, which Nett removes.',
+  messages:
+    'When Nett meets a bank message in a wording it hasn’t learned, it sends that one message and its sender’s name, with every number and every month and day name replaced. Its other words are sent as the bank wrote them and can include merchant names and the names of people. One-time codes and messages about codes, passwords, sign-ins or security are never sent.',
+  repeats:
+    'Once Nett has learned a layout or a wording, later statements and messages in it are read on Nett’s own servers without AI.',
+} as const;
+
+/**
+ * The draft disclosure for learning formats: not approved, not shown, not exported to the iPhone
  * app, and no consent can name it. When the owner approves the words, this becomes `AI_DISCLOSURE`
  * (version without `-draft`, `approved: true`), people agree again, and only then can format
- * learning be switched on (`packages/server/src/formats/config.ts`). Every sentence about formats
- * describes exactly what `packages/server/src/contracts-formats.ts` sends.
+ * learning be switched on (`packages/server/src/formats/config.ts`).
  */
 export const AI_DISCLOSURE_FORMATS_DRAFT = {
   version: '2026-12-10-draft',
@@ -66,14 +83,7 @@ export const AI_DISCLOSURE_FORMATS_DRAFT = {
   title: AI_DISCLOSURE.title,
   intro: `${AI_DISCLOSURE.intro} Nett also uses OpenAI to learn the layout of a bank’s statements and messages that it can’t read yet.`,
   sentHeading: AI_DISCLOSURE.sentHeading,
-  sent: [
-    'To suggest a category, Nett sends a cleaned merchant or payment description, whether money went in or out, the currency, and the country Sri Lanka. Nett uses a generic description for bank transfers and bank payments without a merchant name. Bank descriptions are sent as your bank printed them and can contain names, including your own.',
-    AI_DISCLOSURE.sent[1],
-    AI_DISCLOSURE.sent[2],
-    'When you import a statement in a layout Nett hasn’t learned, Nett sends the words printed above its table, its column headings and its first few rows. Every digit is replaced first, so no amount, balance, date or account number is sent. The words can include merchant names, the names of people you paid, and your name and address as the bank printed them.',
-    'When Nett meets a bank message in a wording it hasn’t learned, it sends one example with every digit replaced, and the sender’s name. One-time codes and security messages are never sent.',
-    'Once Nett has learned a layout or a wording, later statements and messages in it are read on Nett’s own servers without AI.',
-  ],
+  sent: [...AI_DISCLOSURE.sent, LEARNING_SENT.statements, LEARNING_SENT.messages, LEARNING_SENT.repeats],
   neverSentHeading: AI_DISCLOSURE.neverSentHeading,
   neverSent: [
     'Structured account and card identifiers, balances, bank references and phone numbers. One-time codes and security messages.',
@@ -81,4 +91,5 @@ export const AI_DISCLOSURE_FORMATS_DRAFT = {
     AI_DISCLOSURE.neverSent[2],
   ],
   control: AI_DISCLOSURE.control,
+  learnsFormats: true,
 } as const satisfies AiDisclosure;
