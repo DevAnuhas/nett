@@ -267,8 +267,8 @@ const ROWS: readonly Row[] = [
     null,
   ],
   [
-    'a glued reference, then a weak word elsewhere',
-    'Lanka Sample Bank: LKR 1,250.00 credited to A/C XXXX0001. Ref FT26318ABC12. Funds can be used now.',
+    'a labelled identifier, then a weak word elsewhere',
+    'Lanka Sample Bank: LKR 1,250.00 credited to A/C XXXX0001. Txn ID 00012345. Funds can be used now.',
     null,
     null,
   ],
