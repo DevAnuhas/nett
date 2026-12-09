@@ -1,8 +1,8 @@
 /**
  * Safe to spend's reads and its contract view (ARCHITECTURE.md §5.8, D-129). The maths is core's
- * (computeSafeToSpend, upcomingBills); this file gathers what it needs from the ledger: the
- * spending-money places as they stood at the start of today, the confirmed recurring charges still
- * to pay before the next payday, and this cycle's purchases that may be those bills paid already.
+ * (computeSafeToSpend, upcomingBills, spendingMoneyAtStartOfDay); this file gathers what it needs
+ * from the ledger: the spending-money places, the confirmed recurring charges still to pay before
+ * the next payday, and this cycle's purchases that may be those bills paid already.
  */
 import { billsTotal, explainSafeToSpend, nextPaydayFor, upcomingBills } from '@nett/core/planning/index.ts';
 import type { CyclePurchase, CycleSafeToSpend, NoPayday, SpendablePlace } from '@nett/core/planning/index.ts';
@@ -13,7 +13,6 @@ import { confirmedRecurringCharges } from '../recurring.ts';
 import type { Cycle } from './cycles.ts';
 import { placeSummaries } from './places.ts';
 import { toMinor } from './rows.ts';
-import { personalSpendingMoves } from './spending-sql.ts';
 
 const money = (minor: Minor, currency: Currency) => ({ minor, currency });
 
@@ -24,32 +23,27 @@ const SPENDING_KINDS: readonly AccountKind[] = ['bank', 'cash', 'wallet', 'credi
 const ACCOUNT_KINDS: ReadonlySet<AccountKind> = new Set(['bank', 'credit_card', 'wallet']);
 
 /**
- * The spending-money places in one currency, each with its balance now and what today's personal
- * spending moved on it, and whether the person has added any account at all (in any currency).
- * Reads the same place summaries the UI shows, so "balance known" means one thing everywhere.
+ * The spending-money places in one currency with their balances now, and whether the person has
+ * added any account at all (in any currency). Reads the same place summaries the UI shows, so
+ * "balance known" means one thing everywhere (places.ts).
  */
 export async function spendingPlaces(
   ctx: Ctx,
   currency: Currency,
-  today: string,
 ): Promise<{ places: SpendablePlace[]; hasAccounts: boolean }> {
   const all = await placeSummaries(ctx, { kinds: SPENDING_KINDS, includeArchived: false });
-  const inCurrency = all.filter((p) => p.currency === currency);
-  const moved = await personalSpendingMoves(ctx, {
-    placeIds: inCurrency.map((p) => p.id),
-    on: today,
-    currency,
-  });
   return {
     hasAccounts: all.some((p) => ACCOUNT_KINDS.has(p.kind)),
-    places: inCurrency.map((p) => ({
-      kind: p.kind,
-      isSpendable: p.isSpendable,
-      // Only bank accounts and cards carry verification; cash and wallets are what you count.
-      balanceKnown: p.verification?.balanceKnown ?? true,
-      balanceMinor: p.balances.find((b) => b.currency === currency)?.minor ?? 0,
-      movedTodayMinor: moved.get(p.id) ?? 0,
-    })),
+    places: all
+      .filter((p) => p.currency === currency)
+      .map((p) => ({
+        id: p.id,
+        kind: p.kind,
+        isSpendable: p.isSpendable,
+        // Only bank accounts and cards carry verification; cash and wallets are what you count.
+        balanceKnown: p.verification?.balanceKnown ?? true,
+        balanceMinor: p.balances.find((b) => b.currency === currency)?.minor ?? 0,
+      })),
   };
 }
 
@@ -61,8 +55,8 @@ async function purchasesBetween(
   ctx: Ctx,
   w: { from: string; to: string; currency: Currency },
 ): Promise<CyclePurchase[]> {
-  const rows = await ctx.tx<{ merchant: string; date: string; amount: string }[]>`
-    select t.merchant, t.purchase_date::text as date, (-sum(l.amount_minor))::text as amount
+  const rows = await ctx.tx<{ id: string; merchant: string; date: string; amount: string }[]>`
+    select t.id, t.merchant, t.purchase_date::text as date, (-sum(l.amount_minor))::text as amount
     from nett.transactions t
     join nett.ledger_lines l on l.transaction_id = t.id and l.amount_minor < 0 and l.currency = ${w.currency}
     where t.kind = 'purchase' and t.state <> 'void' and t.merchant is not null
@@ -70,6 +64,7 @@ async function purchasesBetween(
     group by t.id, t.merchant, t.purchase_date
     order by t.purchase_date, t.id`;
   return rows.map((r) => ({
+    id: r.id,
     merchant: r.merchant,
     date: r.date,
     amount: money(toMinor(r.amount), w.currency),
@@ -77,16 +72,16 @@ async function purchasesBetween(
 }
 
 /**
- * The confirmed recurring charges still to pay before the next payday (late ones included) and
- * today's purchases that paid one of them (core bills.ts): a bill paid today still counts as a bill
- * today, so Safe to spend takes that payment out of today's spending instead of counting it twice.
+ * The confirmed recurring charges still to pay before the next payday (late and lapsed ones
+ * included) and today's purchases that paid one of them (core bills.ts): a bill paid today still
+ * counts as a bill today, so Safe to spend takes those transactions out of today's spending.
  */
 export async function billsForToday(
   ctx: Ctx,
   w: { cycle: Pick<Cycle, 'startsOn' | 'endsOn'>; today: string; currency: Currency },
-): Promise<{ billsMinor: Minor; paidTodayMinor: Minor }> {
+): Promise<{ billsMinor: Minor; paidTodayIds: string[] }> {
   const charges = await confirmedRecurringCharges(ctx);
-  if (charges.length === 0) return { billsMinor: 0, paidTodayMinor: 0 };
+  if (charges.length === 0) return { billsMinor: 0, paidTodayIds: [] };
   const purchases = await purchasesBetween(ctx, {
     from: w.cycle.startsOn,
     to: w.today,
@@ -98,7 +93,7 @@ export async function billsForToday(
     cycleStart: w.cycle.startsOn,
     currency: w.currency,
   });
-  return { billsMinor: billsTotal(bills.due), paidTodayMinor: bills.paidTodayMinor };
+  return { billsMinor: billsTotal(bills.due), paidTodayIds: bills.paidTodayIds };
 }
 
 /** What the contract needs besides the maths: the cycle row, the set-asides and what was spent. */

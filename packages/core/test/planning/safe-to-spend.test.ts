@@ -13,6 +13,7 @@ import type {
   SafeToSpendInput,
   SafeToSpendResult,
   SpendablePlace,
+  TodaysTransaction,
 } from '../../src/planning/index.ts';
 
 /** Cycle 25 Nov - 24 Dec (next payday 25 Dec): pay Rs 250,000, savings Rs 50,000, set aside Rs 40,000. */
@@ -337,12 +338,21 @@ describe('computeSafeToSpend with a payday', () => {
 
 function place(over: Partial<SpendablePlace>): SpendablePlace {
   return {
+    id: 'bank',
     kind: 'bank',
     isSpendable: true,
     balanceKnown: true,
     balanceMinor: 0,
-    movedTodayMinor: 0,
     ...over,
+  };
+}
+
+/** One of today's spending transactions: what the person spent in it, and its lines on places. */
+function spent(spentMinor: number, lines: [string, number][], wholeOutflow = false): TodaysTransaction {
+  return {
+    spentMinor,
+    wholeOutflow,
+    lines: lines.map(([placeId, amountMinor]) => ({ placeId, amountMinor })),
   };
 }
 
@@ -388,54 +398,101 @@ describe('spendableBalance', () => {
   });
 });
 
+const bank = (balanceMinor: number) => place({ id: 'bank', balanceMinor });
+const cash = (balanceMinor: number) => place({ id: 'cash', kind: 'cash', balanceMinor });
+const card = (balanceMinor: number) =>
+  place({ id: 'card', kind: 'credit_card', isSpendable: false, balanceMinor });
+const savings = (balanceMinor: number) => place({ id: 'savings', isSpendable: false, balanceMinor });
+
 describe('spendingMoneyAtStartOfDay', () => {
   it('puts back today’s spending, so it comes off today’s share only once', () => {
     expect(
-      spendingMoneyAtStartOfDay([
-        place({ balanceMinor: 9_000_000, movedTodayMinor: -1_000_000 }),
-        place({
-          kind: 'credit_card',
-          isSpendable: false,
-          balanceMinor: -2_000_000,
-          movedTodayMinor: -500_000,
-        }),
-      ]),
+      spendingMoneyAtStartOfDay(
+        [bank(9_000_000), card(-2_000_000)],
+        [spent(1_000_000, [['bank', -1_000_000]]), spent(500_000, [['card', -500_000]])],
+      ),
     ).toBe(10_000_000 - 1_500_000);
   });
+
+  it('puts back only the fee of a transfer to savings: the money moved is not spending', () => {
+    // 10,000.00 to savings with a 25.00 fee folded into the bank line
+    const transfer = spent(2500, [
+      ['bank', -1_002_500],
+      ['savings', 1_000_000],
+    ]);
+    expect(spendingMoneyAtStartOfDay([bank(4_997_500), savings(1_000_000)], [transfer])).toBe(5_000_000);
+  });
+
+  it('counts an ATM withdrawal’s fee once: bank to cash moves money between counted places', () => {
+    // 10,000.00 from the bank into cash with a 30.00 fee: only the fee is spending, and it went
+    const atm = spent(3000, [
+      ['bank', -1_003_000],
+      ['cash', 1_000_000],
+    ]);
+    expect(spendingMoneyAtStartOfDay([bank(4_000_000), cash(1_000_000)], [atm])).toBe(5_000_000 + 3000);
+  });
+
+  it('puts back only the person’s own share of a payment split with a friend', () => {
+    // 6,000.00 from the bank, 3,000.00 of it the friend's (they owe it back)
+    const split = spent(300_000, [['bank', -600_000]]);
+    expect(spendingMoneyAtStartOfDay([bank(1_000_000)], [split])).toBe(1_300_000);
+  });
+
+  it('puts back a bill paid today whole, as the bill counts it whole (split or project alike)', () => {
+    const bill = spent(300_000, [['bank', -600_000]], true);
+    expect(spendingMoneyAtStartOfDay([bank(1_000_000)], [bill])).toBe(1_600_000);
+  });
+
+  it('takes a refund back out: the money that came in today was not there at the start', () => {
+    expect(spendingMoneyAtStartOfDay([bank(1_000_000)], [spent(-10_000, [['bank', 10_000]])])).toBe(990_000);
+  });
+
   it('follows the same rules as the balance now: savings and unknown balances stay out', () => {
     expect(
-      spendingMoneyAtStartOfDay([
-        place({ balanceMinor: 1_000_000 }),
-        place({ isSpendable: false, balanceMinor: 5_000_000, movedTodayMinor: -300_000 }),
-        place({ balanceKnown: false, balanceMinor: -400_000, movedTodayMinor: -400_000 }),
-      ]),
+      spendingMoneyAtStartOfDay(
+        [
+          bank(1_000_000),
+          savings(5_000_000),
+          place({ id: 'sms', balanceKnown: false, balanceMinor: -400_000 }),
+        ],
+        [spent(300_000, [['savings', -300_000]]), spent(400_000, [['sms', -400_000]])],
+      ),
     ).toBe(1_000_000);
   });
+
   it('is unknown (null) while no spending bank account or wallet has a known balance', () => {
     expect(
-      spendingMoneyAtStartOfDay([
-        place({ balanceKnown: false, balanceMinor: 3_000_000 }),
-        place({ kind: 'cash', balanceMinor: 50_000 }),
-        place({ kind: 'credit_card', isSpendable: false, balanceKnown: false, balanceMinor: -100_000 }),
-        place({ isSpendable: false, balanceMinor: 9_000_000 }),
-      ]),
+      spendingMoneyAtStartOfDay(
+        [
+          place({ balanceKnown: false, balanceMinor: 3_000_000 }),
+          cash(50_000),
+          place({
+            id: 'card',
+            kind: 'credit_card',
+            isSpendable: false,
+            balanceKnown: false,
+            balanceMinor: -100_000,
+          }),
+          savings(9_000_000),
+        ],
+        [],
+      ),
     ).toBeNull();
-    expect(spendingMoneyAtStartOfDay([])).toBeNull();
+    expect(spendingMoneyAtStartOfDay([], [])).toBeNull();
   });
+
   it('is known once one spending wallet has a known balance', () => {
     expect(
-      spendingMoneyAtStartOfDay([
-        place({ kind: 'wallet', balanceMinor: 70_000 }),
-        place({ kind: 'cash', balanceMinor: 50_000 }),
-      ]),
+      spendingMoneyAtStartOfDay(
+        [place({ id: 'wallet', kind: 'wallet', balanceMinor: 70_000 }), cash(50_000)],
+        [],
+      ),
     ).toBe(120_000);
   });
+
   it('counts a card that was in credit before today’s purchase as owing nothing', () => {
     expect(
-      spendingMoneyAtStartOfDay([
-        place({ balanceMinor: 1_000_000 }),
-        place({ kind: 'credit_card', isSpendable: false, balanceMinor: -200_000, movedTodayMinor: -300_000 }),
-      ]),
+      spendingMoneyAtStartOfDay([bank(1_000_000), card(-200_000)], [spent(300_000, [['card', -300_000]])]),
     ).toBe(1_000_000);
   });
 });
@@ -485,6 +542,18 @@ describe('explainSafeToSpend', () => {
     const lastDay = 'You are Rs 1.00 over today’s Rs 140,000, and this cycle has no days left to make it up.';
     expect(explain({ today: '2026-12-24', spentTodayMinor: 14_000_100 })).toBe(lastDay);
     expect(explain({ today: '2026-12-27', spentTodayMinor: 14_000_100 })).toBe(lastDay);
+  });
+  it('never says Rs 0 is left while payday is late and a little is', () => {
+    // 0.50 left of the last cycle, one day left
+    expect(explain({ today: '2026-12-27', spentBeforeTodayMinor: 15_999_950 })).toBe(
+      'Payday is late: less than Rs 1 is left of the last cycle, so that is today’s limit until money comes in.',
+    );
+  });
+  it('never says over today’s Rs 0: the share was less than a rupee', () => {
+    // 20.00 left over 23 days is 0.86 a day, cut to 0; 5.00 spent today
+    expect(explain({ spentBeforeTodayMinor: 15_998_000, spentTodayMinor: 500 })).toBe(
+      'You are Rs 5.00 over today’s share, which was less than Rs 1; the rest of the cycle shrinks to cover it.',
+    );
   });
   it('says less than a rupee a day, not Rs 0 a day, when a little is left', () => {
     // 20.00 left over 23 days is 0.86 a day, cut down to Rs 0

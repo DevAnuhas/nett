@@ -20,7 +20,7 @@
  * Both sides are taken at the start of today, so today's spending comes off today's share once.
  * No payday seen → no number at all (state 'no_payday').
  */
-import { exponent, formatMoney, formatMoneyWhole, truncateToWholeMajor } from '../money.ts';
+import { add, allocate, exponent, formatMoney, formatMoneyWhole, truncateToWholeMajor } from '../money.ts';
 import type { AccountKind, Currency, Minor } from '../types.ts';
 import { addDays, daysBetween, PlanningError } from './dates.ts';
 import { formatDayMonth } from './format.ts';
@@ -153,18 +153,32 @@ export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
 }
 
 export interface SpendablePlace {
+  id: string;
   kind: AccountKind;
   /** Marked as spending money (the account's "Counts toward Safe to spend" switch). */
   isSpendable: boolean;
   /** False for a place known only from SMS: its balance is movement from zero, not money held. */
   balanceKnown: boolean;
   balanceMinor: Minor;
-  /** This place's lines in today's personal spending (money out is negative). */
-  movedTodayMinor: Minor;
+}
+
+/** One of today's spending transactions, as it moved the places that make up spending money. */
+export interface TodaysTransaction {
+  /** Σ its expense lines: what the person spent in it (negative for a refund). */
+  spentMinor: Minor;
+  /** A bill paid today: its whole outflow goes back, as the bill counts it whole (D-129). */
+  wholeOutflow: boolean;
+  /** Its lines on money places, by place id. */
+  lines: { placeId: string; amountMinor: Minor }[];
 }
 
 function counts(p: SpendablePlace): boolean {
   return p.balanceKnown && p.isSpendable && (p.kind === 'bank' || p.kind === 'cash' || p.kind === 'wallet');
+}
+
+/** Places whose balance makes up spending money: counted money places, and cards for what they owe. */
+function inSpendingMoney(p: SpendablePlace): boolean {
+  return p.kind === 'credit_card' || counts(p);
 }
 
 function spendingMoney(places: readonly SpendablePlace[], balance: (p: SpendablePlace) => Minor): Minor {
@@ -188,13 +202,51 @@ export function spendableBalance(places: readonly SpendablePlace[]): Minor {
 }
 
 /**
+ * What one of today's transactions moved on the spending-money places, as it is put back. Its net
+ * over those places goes back whole when it is no more than what was spent (a purchase; money moved
+ * between counted places, an ATM withdrawal, nets to its fee). A larger net is cut to what was spent:
+ * a transfer to savings puts back its fee, a payment split with a friend the person's own share.
+ * A bill paid today goes back whole. The cut is shared over the lines that moved money the net's way.
+ */
+function putBack(tx: TodaysTransaction, counted: ReadonlySet<string>): Map<string, Minor> {
+  const lines = tx.lines.filter((l) => counted.has(l.placeId));
+  const moved = new Map<string, Minor>();
+  const net = add(...lines.map((l) => l.amountMinor));
+  const cap = Math.abs(tx.spentMinor);
+  if (tx.wholeOutflow || Math.abs(net) <= cap) {
+    for (const l of lines) moved.set(l.placeId, add(moved.get(l.placeId) ?? 0, l.amountMinor));
+    return moved;
+  }
+  const sameWay = lines.filter((l) => Math.sign(l.amountMinor) === Math.sign(net));
+  const otherWay = lines.filter((l) => Math.sign(l.amountMinor) !== Math.sign(net));
+  for (const l of otherWay) moved.set(l.placeId, add(moved.get(l.placeId) ?? 0, l.amountMinor));
+  const target = Math.sign(net) * cap - add(...otherWay.map((l) => l.amountMinor));
+  const shares = allocate(
+    target,
+    sameWay.map((l) => Math.abs(l.amountMinor)),
+  );
+  for (const [i, l] of sameWay.entries()) {
+    moved.set(l.placeId, add(moved.get(l.placeId) ?? 0, shares[i] ?? 0));
+  }
+  return moved;
+}
+
+/**
  * The same sum as each place stood at the start of today (today's spending put back), or null while
  * no spending-money bank account or wallet has a known balance: then what the person holds is
  * unknown, not zero (the cash wallet alone reads 0 until it is counted, so it does not anchor it).
  */
-export function spendingMoneyAtStartOfDay(places: readonly SpendablePlace[]): Minor | null {
+export function spendingMoneyAtStartOfDay(
+  places: readonly SpendablePlace[],
+  today: readonly TodaysTransaction[],
+): Minor | null {
   if (!places.some((p) => counts(p) && p.kind !== 'cash')) return null;
-  return spendingMoney(places, (p) => p.balanceMinor - p.movedTodayMinor);
+  const counted = new Set(places.filter((p) => inSpendingMoney(p)).map((p) => p.id));
+  const moved = new Map<string, Minor>();
+  for (const tx of today) {
+    for (const [id, minor] of putBack(tx, counted)) moved.set(id, add(moved.get(id) ?? 0, minor));
+  }
+  return spendingMoney(places, (p) => p.balanceMinor - (moved.get(p.id) ?? 0));
 }
 
 const NO_PAYDAY_EXPLANATION =
@@ -255,14 +307,20 @@ export function explainSafeToSpend(r: SafeToSpendResult, currency: Currency): st
   };
   if (r.state === 'used_up') return explainUsedUp(r, fmt);
   if (r.state === 'over_today') {
-    const over = `You are ${fmt.exact(r.overByMinor ?? 0)} over today’s ${fmt.whole(r.dailyBudgetMinor)}`;
+    const by = fmt.exact(r.overByMinor ?? 0);
+    const over =
+      r.dailyBudgetMinor === 0
+        ? `You are ${by} over today’s share, which was less than ${fmt.unit}`
+        : `You are ${by} over today’s ${fmt.whole(r.dailyBudgetMinor)}`;
     // On the last day (or once payday is late) there is no rest of the cycle to shrink.
     return r.daysLeft === 1
       ? `${over}, and this cycle has no days left to make it up.`
       : `${over}; the rest of the cycle shrinks to cover it.`;
   }
   if (r.state === 'payday_late') {
-    return `Payday is late: ${fmt.whole(r.dailyBudgetMinor)} is left of the last cycle, so that is today’s limit until money comes in.`;
+    // Something is left (else it would be used up), but it may be less than one whole unit.
+    const left = r.dailyBudgetMinor === 0 ? `less than ${fmt.unit}` : fmt.whole(r.dailyBudgetMinor);
+    return `Payday is late: ${left} is left of the last cycle, so that is today’s limit until money comes in.`;
   }
   return explainShare(r, fmt);
 }

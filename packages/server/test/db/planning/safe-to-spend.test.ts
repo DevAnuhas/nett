@@ -4,127 +4,28 @@
  * end. Every scenario has its own synthetic user.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addMonths } from '@nett/core/planning/dates.ts';
 import { createAccount, listAccounts, updateAccount } from '../../../src/accounts.ts';
-import { one } from '../../../src/db.ts';
 import type { Ctx } from '../../../src/db.ts';
 import { setPlanningHooks } from '../../../src/planning/hooks.ts';
 import type { PlanningHooks } from '../../../src/planning/hooks.ts';
 import { getSafeToSpend, onTransactionsPosted, setPlan } from '../../../src/planning.ts';
-import { decideRecurringCharge, listRecurringCharges } from '../../../src/recurring.ts';
 import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import type { SafeToSpend } from '../../../src/contracts.ts';
 import { placeByName, placeByRole, postTxn, recordingHooks, spend } from './fixtures.ts';
+import {
+  at,
+  confirmedMonthlyCharge,
+  HOSTING,
+  LKR,
+  payday,
+  payHostingOn,
+  workspace,
+} from './safe-to-spend-kit.ts';
+import type { Ws } from './safe-to-spend-kit.ts';
 
-/** 09:30 in Colombo on the given day. */
-const at = (day: string) => ({ now: new Date(`${day}T04:00:00Z`) });
-const LKR = (minor: number) => ({ minor, currency: 'LKR' });
-
-const HOSTING = 129_900;
 const NO_PAYDAY =
   'No payday seen yet: once your pay lands, Nett shares it, less bills and savings, over the days to the next payday.';
-
-interface Ws {
-  user: TestUser;
-  bank: string;
-  salary: string;
-  subscriptions: string;
-  eatingOut: string;
-}
-
-/** A user with a current account (salary on the 25th, so a cycle 25 Nov - 24 Dec) and a known balance. */
-async function workspace(users: TestUser[], label: string, opening = 50_000_000): Promise<Ws> {
-  const user = await createTestUser(label);
-  users.push(user);
-  return asUser(user, async (ctx) => {
-    const bank = await createAccount(ctx, {
-      kind: 'bank',
-      name: 'Sample current',
-      currency: 'LKR',
-      startingBalanceMinor: opening,
-    });
-    await setPlan(ctx, { section: 'income', name: 'Sample salary', isSalary: true, expectedDay: 25 });
-    return {
-      user,
-      bank: bank.id,
-      salary: await placeByName(ctx, 'Sample salary'),
-      subscriptions: await placeByName(ctx, 'Subscriptions'),
-      eatingOut: await placeByName(ctx, 'Eating out'),
-    };
-  });
-}
-
-async function payday(ctx: Ctx, ws: Ws, date = '2026-11-25', amount = 25_000_000): Promise<void> {
-  const id = await postTxn(ctx, {
-    kind: 'income',
-    date,
-    lines: [
-      [ws.bank, amount],
-      [ws.salary, -amount],
-    ],
-  });
-  await onTransactionsPosted(ctx, [id]);
-}
-
-/**
- * Four monthly SAMPLE HOSTING charges on the bank's statement, the last on `last`, so detection
- * expects the next one a month later; then the series is confirmed, as Plan's Confirm does.
- */
-async function confirmedMonthlyCharge(ctx: Ctx, ws: Ws, last: string, amount = HOSTING): Promise<void> {
-  const original = one(
-    await ctx.tx<{ id: string }[]>`
-      insert into nett.originals (kind, fingerprint, storage_path, received_at, via)
-      values ('statement', ${crypto.randomUUID()}, ${`${ctx.userId}/sample.csv`}, ${ctx.now}, 'test') returning id`,
-  ).id;
-  const importId = one(
-    await ctx.tx<{ id: string }[]>`
-      insert into nett.statement_imports (original_id, account_id, bank_code, format, status)
-      values (${original}, ${ws.bank}, 'combank', 'combank-csv-v1', 'reconciled') returning id`,
-  ).id;
-  const dates = [-3, -2, -1, 0].map((months) => addMonths(last, months));
-  for (const [seq, date] of dates.entries()) {
-    const row = one(
-      // oxlint-disable-next-line no-await-in-loop -- each charge has its own statement row
-      await ctx.tx<{ id: string }[]>`
-        insert into nett.statement_rows (import_id, account_id, seq, txn_date, description, amount_minor, fingerprint, outcome)
-        values (${importId}, ${ws.bank}, ${seq}, ${date}, 'SAMPLE HOSTING', ${-amount}, ${crypto.randomUUID()}, 'created')
-        returning id`,
-    ).id;
-    const txn = one(
-      // oxlint-disable-next-line no-await-in-loop -- the purchase this statement row clears
-      await ctx.tx<{ id: string }[]>`
-        insert into nett.transactions (kind, state, source, purchase_date, posted_date, description, merchant)
-        values ('purchase', 'confirmed', 'statement', ${date}, ${date}, 'SAMPLE HOSTING', 'SAMPLE HOSTING')
-        returning id`,
-    ).id;
-    // oxlint-disable-next-line no-await-in-loop -- both lines of the purchase above
-    await ctx.tx`
-      insert into nett.ledger_lines (transaction_id, account_id, amount_minor, currency, clear_state, cleared_on, statement_row_id)
-      values (${txn}, ${ws.bank}, ${-amount}, 'LKR', 'cleared', ${date}, ${row}),
-             (${txn}, ${ws.subscriptions}, ${amount}, 'LKR', null, null, null)`;
-  }
-  const charges = await listRecurringCharges(ctx);
-  const pattern = one(charges.suggestions, 'SAMPLE HOSTING suggestion');
-  await decideRecurringCharge(ctx, {
-    seriesId: pattern.seriesId,
-    evidenceVersion: pattern.evidenceVersion,
-    decision: 'confirmed',
-  });
-}
-
-/** The SAMPLE HOSTING charge arriving by SMS on `date`, before its statement. */
-function payHostingOn(date: string): (ctx: Ctx, ws: Ws) => Promise<void> {
-  return async (ctx, ws) => {
-    await spend(ctx, {
-      from: ws.bank,
-      category: ws.subscriptions,
-      amount: HOSTING,
-      date,
-      merchant: 'SAMPLE HOSTING',
-    });
-  };
-}
 
 /** A user whose SAMPLE HOSTING series last charged on `last`, paid on 25 Nov, read on 2 Dec. */
 async function billsOn(
@@ -469,6 +370,27 @@ describe('safe to spend (D-129)', () => {
         'limited_by_balance',
         LKR(4_997_500),
         LKR(214_800),
+      ]);
+    });
+
+    it('counts an ATM withdrawal’s fee once: bank to cash keeps the money in spending money', async () => {
+      // 10,000.00 from the bank into the cash wallet today, with a 30.00 fee folded in.
+      const safe = await short(users, 'sts-atm-fee', 0, async (ctx, ws) => {
+        await postTxn(ctx, {
+          kind: 'transfer',
+          date: '2026-12-02',
+          lines: [
+            [ws.bank, -1_003_000],
+            [await placeByRole(ctx, 'cash_wallet'), 1_000_000],
+            [await placeByRole(ctx, 'bank_fees'), 3000],
+          ],
+        });
+      });
+      // start of day 60,000.00 over 23 days -> Rs 2,608; less the 30.00 fee, once
+      expect([safe.state, safe.spendableBalance, safe.today]).toStrictEqual([
+        'limited_by_balance',
+        LKR(5_997_000),
+        LKR(257_800),
       ]);
     });
 

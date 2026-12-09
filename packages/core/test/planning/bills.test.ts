@@ -20,13 +20,25 @@ function charge(over: Partial<ConfirmedCharge> = {}): ConfirmedCharge {
     amount: { minor: 129_900, currency: 'LKR' },
     cadence: 'monthly',
     nextExpected: '2026-12-15',
+    lateSince: null,
+    lastPaidId: null,
     ...over,
   };
 }
 
 function purchase(date: string, over: Partial<CyclePurchase> = {}): CyclePurchase {
-  return { merchant: 'SAMPLE HOSTING', amount: { minor: 129_900, currency: 'LKR' }, date, ...over };
+  return {
+    id: `purchase-${date}`,
+    merchant: 'SAMPLE HOSTING',
+    amount: { minor: 129_900, currency: 'LKR' },
+    date,
+    ...over,
+  };
 }
+
+/** A series that missed its 28 Nov charge: detection no longer expects the next one. */
+const lapsed = (over: Partial<ConfirmedCharge> = {}) =>
+  charge({ nextExpected: null, lateSince: '2026-11-28', ...over });
 
 const WEEKLY = { cadence: 'weekly', amount: { minor: 50_000, currency: 'LKR' } } as const;
 
@@ -35,7 +47,7 @@ const dueDates = (charges: ConfirmedCharge[], purchases: CyclePurchase[] = [], w
 
 describe('upcomingBills', () => {
   it('is empty without confirmed recurring charges', () => {
-    expect(upcomingBills([], [], window())).toStrictEqual({ due: [], paidTodayMinor: 0 });
+    expect(upcomingBills([], [], window())).toStrictEqual({ due: [], paidTodayIds: [] });
     expect(billsTotal([])).toBe(0);
   });
 
@@ -44,7 +56,7 @@ describe('upcomingBills', () => {
       due: [
         { seriesId: 'series-hosting', merchant: 'SAMPLE HOSTING', dueOn: '2026-12-15', amountMinor: 129_900 },
       ],
-      paidTodayMinor: 0,
+      paidTodayIds: [],
     });
   });
 
@@ -82,25 +94,93 @@ describe('upcomingBills', () => {
       expect(dueDates([charge({ nextExpected: '2026-11-30' })], [purchase('2026-11-29')])).toStrictEqual([]);
     });
 
-    it('is never older than the cycle start (the next estimate still counts)', () => {
-      expect(dueDates([charge({ nextExpected: '2026-11-24' })])).toStrictEqual(['2026-12-24']);
+    it('is never older than the cycle start: a charge due before this payday belongs to the last one', () => {
+      const w = window({ today: '2026-12-02', cycleStart: '2026-12-01', nextPayday: '2027-01-01' });
+      expect(dueDates([charge({ nextExpected: '2026-11-30' })], [], w)).toStrictEqual(['2026-12-30']);
     });
 
-    it('never counts twice with the next occurrence: the next estimate takes over when it comes', () => {
+    it('counts a weekly charge a day late beside the weeks to come (within its tolerance)', () => {
       const weekly = charge({ ...WEEKLY, nextExpected: '2026-12-01' });
-      // On 3 Dec the late 1 Dec charge still counts beside the weeks to come.
-      expect(dueDates([weekly], [], window({ today: '2026-12-03' }))).toStrictEqual([
+      expect(dueDates([weekly], [], window({ today: '2026-12-02' }))).toStrictEqual([
         '2026-12-01',
         '2026-12-08',
         '2026-12-15',
         '2026-12-22',
       ]);
-      // On 8 Dec the 8 Dec estimate stands for the charge: the 1 Dec one no longer counts.
-      expect(dueDates([weekly], [], window({ today: '2026-12-08' }))).toStrictEqual([
-        '2026-12-08',
-        '2026-12-15',
-        '2026-12-22',
-      ]);
+    });
+  });
+
+  describe('a series that missed a charge (lapsed past its tolerance)', () => {
+    it('counts the missed charge while it is unpaid: four days late', () => {
+      expect(dueDates([lapsed()])).toStrictEqual(['2026-11-28']);
+    });
+
+    it('still counts it twenty days late', () => {
+      expect(dueDates([lapsed()], [], window({ today: '2026-12-18' }))).toStrictEqual(['2026-11-28']);
+    });
+
+    it('counts it up to the day the following charge was due, then reads the series as stopped', () => {
+      expect(
+        dueDates([lapsed()], [], window({ today: '2026-12-28', nextPayday: '2026-12-29' })),
+      ).toStrictEqual(['2026-11-28']);
+      expect(
+        dueDates([lapsed()], [], window({ today: '2026-12-29', nextPayday: '2026-12-30' })),
+      ).toStrictEqual([]);
+    });
+
+    it('never counts a lapsed series’ later charges, only the one it missed', () => {
+      const weekly = lapsed({ ...WEEKLY, lateSince: '2026-11-26' });
+      expect(dueDates([weekly], [], window({ today: '2026-12-02' }))).toStrictEqual(['2026-11-26']);
+      expect(dueDates([weekly], [], window({ today: '2026-12-04' }))).toStrictEqual([]);
+    });
+
+    it('stops counting from its payment: paid on an earlier day it is spending, paid today it counts once', () => {
+      const w = window({ today: '2026-12-06' });
+      expect(dueDates([lapsed()], [purchase('2026-12-05')], w)).toStrictEqual([]);
+      expect(upcomingBills([lapsed()], [purchase('2026-12-06')], w)).toStrictEqual({
+        due: [
+          {
+            seriesId: 'series-hosting',
+            merchant: 'SAMPLE HOSTING',
+            dueOn: '2026-11-28',
+            amountMinor: 129_900,
+          },
+        ],
+        paidTodayIds: ['purchase-2026-12-06'],
+      });
+    });
+
+    it('is never older than the cycle start', () => {
+      expect(dueDates([lapsed({ lateSince: '2026-11-20' })])).toStrictEqual([]);
+    });
+
+    it('is not settled by a payment of another amount (a price change: a known limit, D-129)', () => {
+      const repriced = purchase('2026-12-01', { amount: { minor: 149_900, currency: 'LKR' } });
+      expect(dueDates([lapsed()], [repriced])).toStrictEqual(['2026-11-28']);
+    });
+  });
+
+  describe('a charge detection already saw paid today (a statement covering today)', () => {
+    it('counts it as paid today, once, though detection has moved on to the next estimate', () => {
+      const seen = charge({ nextExpected: '2027-01-02', lastPaidId: 'statement-today' });
+      const today = purchase('2026-12-02', { id: 'statement-today' });
+      expect(upcomingBills([seen], [today], window())).toStrictEqual({
+        due: [
+          {
+            seriesId: 'series-hosting',
+            merchant: 'SAMPLE HOSTING',
+            dueOn: '2026-12-02',
+            amountMinor: 129_900,
+          },
+        ],
+        paidTodayIds: ['statement-today'],
+      });
+    });
+
+    it('leaves it alone when that payment was on an earlier day: it is spending already', () => {
+      const seen = charge({ nextExpected: '2027-01-01', lastPaidId: 'statement-yesterday' });
+      const yesterday = purchase('2026-12-01', { id: 'statement-yesterday' });
+      expect(upcomingBills([seen], [yesterday], window())).toStrictEqual({ due: [], paidTodayIds: [] });
     });
   });
 
@@ -109,7 +189,7 @@ describe('upcomingBills', () => {
       const w = window({ today: '2026-12-14' });
       expect(upcomingBills([charge()], [purchase('2026-12-13')], w)).toStrictEqual({
         due: [],
-        paidTodayMinor: 0,
+        paidTodayIds: [],
       });
       expect(dueDates([charge()], [purchase('2026-12-13', { merchant: 'Sample Hosting' })], w)).toStrictEqual(
         [],
@@ -127,13 +207,15 @@ describe('upcomingBills', () => {
             amountMinor: 129_900,
           },
         ],
-        paidTodayMinor: 129_900,
+        paidTodayIds: ['purchase-2026-12-15'],
       });
     });
 
     it('counts a payment made early today the same way', () => {
       const w = window({ today: '2026-12-14' });
-      expect(upcomingBills([charge()], [purchase('2026-12-14')], w).paidTodayMinor).toBe(129_900);
+      expect(upcomingBills([charge()], [purchase('2026-12-14')], w).paidTodayIds).toStrictEqual([
+        'purchase-2026-12-14',
+      ]);
       expect(dueDates([charge()], [purchase('2026-12-14')], w)).toStrictEqual(['2026-12-15']);
     });
   });
@@ -154,7 +236,7 @@ describe('upcomingBills', () => {
             amountMinor: 129_900,
           },
         ],
-        paidTodayMinor: 0,
+        paidTodayIds: [],
       });
     }
   });
@@ -172,6 +254,29 @@ describe('upcomingBills', () => {
     expect(dueDates([weekly], [], w)).toStrictEqual(['2026-12-03', '2026-12-10', '2026-12-17', '2026-12-24']);
     const paidEarly = purchase('2026-12-02', { amount: { minor: 50_000, currency: 'LKR' } });
     expect(dueDates([weekly], [paidEarly], w)).toStrictEqual(['2026-12-10', '2026-12-17', '2026-12-24']);
+  });
+
+  it('reports every bill paid today by its payment', () => {
+    const w = window({ today: '2026-12-15' });
+    const streaming = charge({
+      seriesId: 'b',
+      merchant: 'SAMPLE STREAMING',
+      amount: { minor: 250_000, currency: 'LKR' },
+    });
+    const paid = upcomingBills(
+      [charge(), streaming],
+      [
+        purchase('2026-12-15', { id: 'hosting-today' }),
+        purchase('2026-12-15', {
+          id: 'streaming-today',
+          merchant: 'SAMPLE STREAMING',
+          amount: { minor: 250_000, currency: 'LKR' },
+        }),
+      ],
+      w,
+    );
+    expect(paid.paidTodayIds).toStrictEqual(['hosting-today', 'streaming-today']);
+    expect(billsTotal(paid.due)).toBe(379_900);
   });
 
   it('lets one purchase pay only one of two series with the same merchant and amount', () => {

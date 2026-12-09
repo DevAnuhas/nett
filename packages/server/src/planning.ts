@@ -25,7 +25,7 @@ import { applyPlanChange } from './planning/set-plan.ts';
 import { billsForToday, cycleView, noPaydayView, spendingPlaces } from './planning/safe-to-spend.ts';
 import { loadOwner, loadPlanSettings, toMinor, toMinorOrNull } from './planning/rows.ts';
 import type { Owner } from './planning/rows.ts';
-import { projectTotals, spendingRows, sumMinor } from './planning/spending-sql.ts';
+import { projectTotals, spendingRows, sumMinor, todaysSpending } from './planning/spending-sql.ts';
 import type { SpendingRow } from './planning/spending-sql.ts';
 
 const money = (minor: Minor, currency: Currency) => ({ minor, currency });
@@ -34,7 +34,7 @@ export async function getSafeToSpend(ctx: Ctx): Promise<SafeToSpend> {
   const [owner, plan] = await Promise.all([loadOwner(ctx), loadPlanSettings(ctx)]);
   const found = await currentCycle(ctx, owner.today, plan.defaultCycleDays);
   const currency = found?.cycle.income.currency ?? owner.baseCurrency;
-  const { places, hasAccounts } = await spendingPlaces(ctx, currency, owner.today);
+  const { places, hasAccounts } = await spendingPlaces(ctx, currency);
   const spendableMinor = spendableBalance(places);
   if (!found) {
     const stale = await anyCycleStarted(ctx, owner.today);
@@ -48,8 +48,18 @@ export async function getSafeToSpend(ctx: Ctx): Promise<SafeToSpend> {
     includeProjects: false,
   });
   const spentMinor = sumMinor(rows);
-  const spentTodayMinor = sumMinor(rows.filter((r) => r.date === owner.today));
+  const todayRows = rows.filter((r) => r.date === owner.today);
+  const spentTodayMinor = sumMinor(todayRows);
   const bills = await billsForToday(ctx, { cycle, today: owner.today, currency });
+  // A bill paid today is among today's bills already: its transaction is not today's spending too,
+  // and its whole outflow goes back on the balance side (D-129).
+  const paidToday = new Set(bills.paidTodayIds);
+  const todays = await todaysSpending(ctx, {
+    placeIds: places.map((p) => p.id),
+    on: owner.today,
+    currency,
+    billIds: bills.paidTodayIds,
+  });
   const r = computeSafeToSpend({
     today: owner.today,
     cycle: {
@@ -60,9 +70,8 @@ export async function getSafeToSpend(ctx: Ctx): Promise<SafeToSpend> {
       reservedMinor: plan.reservedMinor,
     },
     spentBeforeTodayMinor: spentMinor - spentTodayMinor,
-    // A bill paid today is among today's bills already: count it once (D-129).
-    spentTodayMinor: spentTodayMinor - Math.min(bills.paidTodayMinor, Math.max(0, spentTodayMinor)),
-    spendingMoneyMinor: spendingMoneyAtStartOfDay(places),
+    spentTodayMinor: sumMinor(todayRows.filter((row) => !paidToday.has(row.transactionId))),
+    spendingMoneyMinor: spendingMoneyAtStartOfDay(places, todays),
     upcomingBillsMinor: bills.billsMinor,
     currency,
     hasAccounts,

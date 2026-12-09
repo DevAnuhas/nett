@@ -5,6 +5,7 @@
  * folded into them, which are real spending and stay in; asset sales, investments and opening
  * balances are excluded by kind as a guard.
  */
+import type { TodaysTransaction } from '@nett/core/planning/index.ts';
 import type { Currency, Minor } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { toMinor } from './rows.ts';
@@ -69,39 +70,45 @@ export async function spendingRows(ctx: Ctx, w: SpendingWindow): Promise<Spendin
 }
 
 /**
- * Per place: what one day's personal spending moved on it (the transactions spendingRows counts
- * with includeProjects false: an expense line, not void, not an asset sale, investment or opening
- * balance, no project). Safe to spend puts this back to see the spending money at the start of the
- * day, so today's spending comes off today's share once (§5.8). Each line is capped at its
- * transaction's spending: a transfer with a folded fee puts back the fee, not the money moved, and
- * a payment split with a friend puts back only the person's own share.
+ * One day's personal spending transactions (the ones spendingRows counts with includeProjects
+ * false: an expense line, not void, not an asset sale, investment or opening balance, no project),
+ * plus the bills paid that day (`billIds`, project or not), each with what the person spent in it
+ * and its lines on the given places. Core puts them back per transaction to see the spending money
+ * at the start of the day (spendingMoneyAtStartOfDay, §5.8); a bill goes back whole.
  */
-export async function personalSpendingMoves(
+export async function todaysSpending(
   ctx: Ctx,
-  w: { placeIds: readonly string[]; on: string; currency: Currency },
-): Promise<Map<string, Minor>> {
-  if (w.placeIds.length === 0) return new Map();
-  const rows = await ctx.tx<{ account_id: string; moved: string }[]>`
+  w: { placeIds: readonly string[]; on: string; currency: Currency; billIds: readonly string[] },
+): Promise<TodaysTransaction[]> {
+  if (w.placeIds.length === 0) return [];
+  const bills = [...w.billIds];
+  const rows = await ctx.tx<
+    { id: string; spent: string; whole: boolean; account_id: string; amount: string }[]
+  >`
     with spending as (
-      select t.id, abs(sum(e.amount_minor))::bigint as spent
+      select t.id, sum(e.amount_minor)::bigint as spent, t.id = any(${bills}::uuid[]) as whole
       from nett.transactions t
       join nett.ledger_lines e on e.transaction_id = t.id and e.currency = ${w.currency}
       join nett.accounts ea on ea.id = e.account_id and ea.kind = 'expense'
       where t.purchase_date = ${w.on}
         and t.state <> 'void'
         and t.kind not in ('asset_sale', 'investment', 'opening_balance')
-        and t.project_id is null
+        and (t.project_id is null or t.id = any(${bills}::uuid[]))
       group by t.id
-      having sum(e.amount_minor) <> 0
+      having sum(e.amount_minor) <> 0 or t.id = any(${bills}::uuid[])
     )
-    select l.account_id,
-           sum(case when l.amount_minor < 0 then -least(-l.amount_minor, s.spent)
-                    else least(l.amount_minor, s.spent) end)::bigint::text as moved
-    from nett.ledger_lines l
-    join spending s on s.id = l.transaction_id
+    select s.id, s.spent::text as spent, s.whole, l.account_id, l.amount_minor::text as amount
+    from spending s
+    join nett.ledger_lines l on l.transaction_id = s.id
     where l.account_id = any(${[...w.placeIds]}::uuid[]) and l.currency = ${w.currency}
-    group by l.account_id`;
-  return new Map(rows.map((r) => [r.account_id, toMinor(r.moved)]));
+    order by s.id, l.position`;
+  const byId = new Map<string, TodaysTransaction>();
+  for (const r of rows) {
+    const tx = byId.get(r.id) ?? { spentMinor: toMinor(r.spent), wholeOutflow: r.whole, lines: [] };
+    tx.lines.push({ placeId: r.account_id, amountMinor: toMinor(r.amount) });
+    byId.set(r.id, tx);
+  }
+  return [...byId.values()];
 }
 
 export function sumMinor(rows: readonly { amountMinor: Minor }[]): Minor {
