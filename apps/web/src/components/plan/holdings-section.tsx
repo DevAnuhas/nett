@@ -1,6 +1,8 @@
 import type { HoldingView } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
 import { Chip } from '@/components/nett/chip';
+import { MoneyProse } from '@/components/nett/money-prose';
+import { NameAmountRow } from '@/components/nett/name-amount-row';
 import { SectionHeader } from '@/components/nett/section-header';
 import { daysBetween } from '@/lib/format/dates';
 import { PriceForm } from './forms/price-form';
@@ -19,14 +21,16 @@ export function HoldingsSection({ holdings, today }: { holdings: HoldingView[]; 
         <ul className="flex flex-col divide-y rounded-lg border bg-card">
           {holdings.map((h) => (
             <li key={h.id} className="flex flex-col gap-1.5 p-4">
-              <span className="flex items-baseline justify-between gap-3">
+              <NameAmountRow>
                 <span className="font-medium">{h.name}</span>
                 <Amount value={h.value} size="lg" />
-              </span>
-              <span className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="text-subtle">{h.detail}</span>
+              </NameAmountRow>
+              <NameAmountRow className="text-sm">
+                <span className="text-subtle">
+                  <MoneyProse text={h.detail} />
+                </span>
                 <Amount value={h.gain} sign="always" size="sm" />
-              </span>
+              </NameAmountRow>
               <span className="flex flex-wrap items-center gap-2">
                 {h.priceStale && h.priceAsOf !== null ? (
                   <Chip kind="attention">Price is {daysBetween(h.priceAsOf, today)} days old</Chip>
