@@ -269,8 +269,9 @@ Covered in §5.1 and §5.2. A refund is always its own transaction linked `refun
                   series walked along its schedule from its missed estimate, at most two periods
                   back, through its payments (any source; a late one does not move the dates):
                   current again once every missed date is paid or skipped (a later date paid on
-                  or after its date), else its first unpaid date and its coming ones until the
-                  following date has passed; each estimate's payment is a purchase with the
+                  or after its date; one paid just before a following date that has passed is
+                  the missed date's, late), else its first unpaid date and its coming ones until
+                  the following date has passed; each estimate's payment is a purchase with the
                   same merchant and amount from the cadence's tolerance before it, or any day
                   after it up to today, one each (purchases read from billsReadFrom)
   paidToday     = today's transactions that pay one of those bills, a statement's included (the
