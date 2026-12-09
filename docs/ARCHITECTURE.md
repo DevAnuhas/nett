@@ -57,6 +57,7 @@ supabase/functions/ingest     SMS ingest endpoint (Deno)   [platform]
 supabase/functions/mcp        Remote MCP server (Deno)     [platform], retired once apps/mcp is live (D-156)
 supabase/functions/billing    RevenueCat webhook (Deno)    docs/billing.md
 supabase/functions/news       News consent, sending, Resend webhook (Deno)   docs/email.md
+supabase/functions/jobs       The hourly jobs that need vendor keys (Deno)   D-180
 apps/web/src/app/api/**       cron + push route handlers   [platform]
 apps/web/** (rest)            UI                           [ui]
 scripts/seed-demo.ts          demo workspace               [platform]

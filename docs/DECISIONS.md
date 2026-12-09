@@ -1663,7 +1663,7 @@ The `app` function authenticates people; the webhook authenticates RevenueCat wi
 
 ## D-155 Deleting an account removes the RevenueCat customer and warns about App Store billing
 
-Deleting a Nett account cannot cancel an App Store subscription: only the person can, in their Apple account. While the subscription is live, the deletion sheet says so and offers Manage subscription first. The deletion queues the RevenueCat customer's removal: the id, and nothing else, goes into `nett.billing_deletions` on the system path before the auth user is deleted, because the person's rows are gone after it. The `billing` function's hourly job deletes the customer from RevenueCat and retries until it succeeds, so nothing keyed to that id is left there, and every RevenueCat call stays inside the Supabase functions, the only place the secret key lives. The storage sweep (D-119) stays about files.
+Deleting a Nett account cannot cancel an App Store subscription: only the person can, in their Apple account. While the subscription is live, the deletion sheet says so and offers Manage subscription first. The deletion queues the RevenueCat customer's removal: a `revenuecat_customer` follow-up holding the id, and nothing else, goes into `nett.deletion_followups` on the system path before the auth user is deleted, because the person's rows are gone after it. The hourly jobs (D-180) delete the customer from RevenueCat and retry until it succeeds, so nothing keyed to that id is left there, and every RevenueCat call stays inside the Supabase functions, the only place the secret key lives. The storage sweep (D-119) stays about files.
 
 ## D-156 apps/mcp wraps packages/mcp, and is proved against the old function before anyone uses it
 
@@ -1724,3 +1724,13 @@ Engineering calls inside it:
 ## D-178 Google's consent screen may show the Supabase address
 
 **Owner decision (10 Dec 2026).** Without Supabase's paid custom domain, Google shows the project's `supabase.co` host during Google sign-in. Accepted for launch; revisit after it.
+
+## D-180 One hourly `jobs` function for the work that needs a vendor's key, and one queue for what deletion leaves behind
+
+Billing, news and sign-in each have hourly work that calls a vendor with a secret key: re-reading missed renewals, syncing news contacts and sending welcome and tip emails, and removing what a deleted account left with RevenueCat, Resend and Apple. The web's hourly tick (`/api/cron/tick`) cannot do it without spreading those keys to the web app, and `nett.call_app` only reaches the web. So:
+
+- **A `jobs` Edge Function** (`POST /functions/v1/jobs/hourly`) runs them. pg_cron calls it hourly through pg_net, with a `nett.call_function` beside `nett.call_app` and its own secret in the vault. The function is only a runner: each job's logic lives with its area (`billing`, `news`, sign-in), runs in its own try, and records a run for the admin panel's Jobs page. One job's failure never stops the next.
+- **`nett.deletion_followups`** holds what an account deletion must still clean up elsewhere: `revenuecat_customer` (the user id), `resend_contact` (Resend's contact id), `apple_token` (Apple's refresh token, sealed). The deletion writes them on the system path before the auth user goes, with nothing else about the person; the jobs work through them with retries and remove each row once done.
+- **Every vendor secret stays in the Supabase functions**: RevenueCat, Resend's full-access key and the Sign in with Apple key. The web app and `apps/mcp` hold none.
+
+Cost: one more function and one more pg_cron entry; vendor clean-up after a deletion can take up to an hour.
