@@ -1,7 +1,8 @@
 import { dateInZone } from '@nett/core/ledger/dates.ts';
 import { addMonths } from '@nett/core/planning/dates.ts';
-import { detectRecurringCharges } from '@nett/core/recurring.ts';
-import type { ChargeCadence, RecurringChargePattern } from '@nett/core/recurring.ts';
+import type { ConfirmedCharge } from '@nett/core/planning/bills.ts';
+import { detectRecurringCharges, detectRecurringSeries } from '@nett/core/recurring.ts';
+import type { ChargeCadence, ChargeObservation, RecurringChargePattern } from '@nett/core/recurring.ts';
 import type { Ctx } from './db.ts';
 import { NettError } from './errors.ts';
 import { advisoryLock, loadProfile } from './engine/places.ts';
@@ -49,17 +50,19 @@ async function version(evidence: readonly RecurringEvidence[]): Promise<string> 
   return sha256Hex(JSON.stringify(evidence.map(({ id, date }) => [id, date])));
 }
 
+async function seriesKey(pattern: RecurringChargePattern): Promise<string> {
+  return sha256Hex(
+    JSON.stringify([pattern.merchant, pattern.amount.currency, pattern.amount.minor, pattern.cadence]),
+  );
+}
+
 async function identify(pattern: RecurringChargePattern): Promise<RecurringSuggestion> {
-  const [seriesId, evidenceVersion] = await Promise.all([
-    sha256Hex(
-      JSON.stringify([pattern.merchant, pattern.amount.currency, pattern.amount.minor, pattern.cadence]),
-    ),
-    version(pattern.evidence),
-  ]);
+  const [seriesId, evidenceVersion] = await Promise.all([seriesKey(pattern), version(pattern.evidence)]);
   return { ...pattern, seriesId, evidenceVersion };
 }
 
-async function loadPatterns(ctx: Ctx): Promise<RecurringSuggestion[]> {
+/** The cleared statement purchases detection reads, and the owner's today. */
+async function loadObservations(ctx: Ctx): Promise<{ today: string; observations: ChargeObservation[] }> {
   const profile = await loadProfile(ctx);
   const today = dateInZone(ctx.now, profile.timeZone);
   const rows = await ctx.tx<ObservationRow[]>`
@@ -93,18 +96,27 @@ async function loadPatterns(ctx: Ctx): Promise<RecurringSuggestion[]> {
     description: row.description,
     amount: { minor: row.amount_minor, currency: row.currency },
   }));
+  return { today, observations };
+}
+
+/** The series a person can confirm or has confirmed while current: the recurring API's patterns. */
+async function loadPatterns(ctx: Ctx): Promise<RecurringSuggestion[]> {
+  const { today, observations } = await loadObservations(ctx);
   return Promise.all(detectRecurringCharges(observations, today).map(async (pattern) => identify(pattern)));
 }
 
-export async function listRecurringCharges(ctx: Ctx): Promise<RecurringCharges> {
-  const [patterns, saved] = await Promise.all([
-    loadPatterns(ctx),
-    ctx.tx<SavedCharge[]>`select series_key, merchant_key, amount_minor, btrim(currency) as currency,
-      cadence, evidence, status from nett.recurring_charges order by decided_at desc, series_key`,
-  ]);
+async function savedCharges(ctx: Ctx): Promise<SavedCharge[]> {
+  return ctx.tx<SavedCharge[]>`select series_key, merchant_key, amount_minor, btrim(currency) as currency,
+      cadence, evidence, status from nett.recurring_charges order by decided_at desc, series_key`;
+}
+
+/** Confirmed series with detection's current pattern; a series it no longer sees has no next estimate. */
+async function confirmedFrom(
+  saved: readonly SavedCharge[],
+  patterns: readonly RecurringSuggestion[],
+): Promise<ConfirmedRecurringCharge[]> {
   const byId = new Map(patterns.map((p) => [p.seriesId, p]));
-  const decided = new Set(saved.map((s) => s.series_key));
-  const confirmed = await Promise.all(
+  return Promise.all(
     saved
       .filter((s) => s.status === 'confirmed')
       .map(async (s) => {
@@ -121,7 +133,43 @@ export async function listRecurringCharges(ctx: Ctx): Promise<RecurringCharges> 
         };
       }),
   );
-  return { suggestions: patterns.filter((pattern) => !decided.has(pattern.seriesId)), confirmed };
+}
+
+export async function listRecurringCharges(ctx: Ctx): Promise<RecurringCharges> {
+  const [patterns, saved] = await Promise.all([loadPatterns(ctx), savedCharges(ctx)]);
+  const decided = new Set(saved.map((s) => s.series_key));
+  return {
+    suggestions: patterns.filter((pattern) => !decided.has(pattern.seriesId)),
+    confirmed: await confirmedFrom(saved, patterns),
+  };
+}
+
+/**
+ * The confirmed series as Safe to spend reads them (D-129): current (the next estimate), lapsed
+ * (the estimate it missed, which the recurring API shows as no next estimate) or unseen, and the
+ * transaction detection last saw it paid in. Detection reads the statement history, so it runs
+ * only when something is confirmed.
+ */
+export async function confirmedRecurringCharges(ctx: Ctx): Promise<ConfirmedCharge[]> {
+  const saved = await savedCharges(ctx);
+  const confirmed = saved.filter((s) => s.status === 'confirmed');
+  if (confirmed.length === 0) return [];
+  const { today, observations } = await loadObservations(ctx);
+  const detected = detectRecurringSeries(observations, today);
+  const keys = await Promise.all(detected.map(async (series) => seriesKey(series)));
+  const byKey = new Map(detected.map((series, i) => [keys[i], series]));
+  return confirmed.map((s) => {
+    const series = byKey.get(s.series_key);
+    return {
+      seriesId: s.series_key,
+      merchant: s.merchant_key,
+      amount: { minor: s.amount_minor, currency: s.currency },
+      cadence: s.cadence,
+      nextExpected: series !== undefined && !series.lapsed ? series.nextExpected : null,
+      lateSince: series?.lapsed === true ? series.nextExpected : null,
+      lastPaidId: series?.evidence.at(-1)?.id ?? null,
+    };
+  });
 }
 
 export async function decideRecurringCharge(

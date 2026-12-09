@@ -125,10 +125,7 @@ const SOURCES: Record<string, string> = import.meta.glob(
 );
 
 /** Files another open change owns, each with why; they take the same rule there. */
-const OWNED_ELSEWHERE: ReadonlySet<string> = new Set([
-  // The Safe to spend hero's label: the Safe to spend change owns the file and applies this rule.
-  '/apps/web/src/components/home/safe-to-spend-hero.tsx',
-]);
+const OWNED_ELSEWHERE: ReadonlySet<string> = new Set<string>();
 
 /** What the guard finds in one scanned file; none for a file that is gone. */
 function greyHeadingsIn(path: string): GreyHeading[] {

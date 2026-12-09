@@ -1,20 +1,20 @@
-import type { SafeToSpend } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
-import { heroSubline } from '@/lib/home/subline';
+import { heroAmountSize } from '@/lib/home/subline';
+import type { SafeToSpendCard } from '@/lib/home/subline';
 import { HeroFacts } from './hero-facts';
 
-/** The number, what went over today, and two short facts with their qualifier on request. */
-export function HeroFigure({ safe, today }: { safe: SafeToSpend; today: string }) {
-  const subline = heroSubline(safe, today);
+/** The number, what went over today, and two short facts with the one-line explanation on request. */
+export function HeroFigure({ card }: { card: Extract<SafeToSpendCard, { kind: 'figure' }> }) {
   return (
     <>
-      <Amount size="hero" value={safe.today} className="-ml-0.5" />
-      {safe.overBy === null ? null : (
+      {/* Whole rupees: the server cuts the figure down (D-129), so the ".00" says nothing. */}
+      <Amount size={heroAmountSize(card.today)} whole value={card.today} className="-ml-0.5" />
+      {card.overBy === null ? null : (
         <p className="font-medium text-attention">
-          <Amount value={safe.overBy} tone="attention" /> over today’s share
+          <Amount value={card.overBy} tone="attention" /> over today’s share
         </p>
       )}
-      <HeroFacts facts={subline.facts} detail={subline.detail} />
+      <HeroFacts facts={card.subline.facts} detail={card.subline.detail} />
     </>
   );
 }
