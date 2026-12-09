@@ -35,6 +35,12 @@ export interface Institution {
   aliases: string[];
   /** File name under apps/web/public/institutions/; null = monogram tile. */
   logo: string | null;
+  /**
+   * The SMS sender ids this institution's alerts come from, in `normalizeSender`'s form (D-132), so
+   * a person need not type theirs. Only ids the bank itself confirms, verified by the owner; none
+   * ships yet. Not a plug-in bank's (its parser lists those).
+   */
+  smsSenders?: readonly string[];
 }
 
 /**

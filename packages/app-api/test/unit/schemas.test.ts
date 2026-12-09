@@ -22,7 +22,8 @@ import {
   voidBody,
 } from '../../src/schemas.ts';
 import { QUERY_LIMITS } from '../../src/limits.ts';
-import { institutionViews } from '../../src/views.ts';
+import type { Institution } from '@nett/core/institutions.ts';
+import { institutionView, institutionViews } from '../../src/views.ts';
 import institutionsFixture from '../../fixtures/get-institutions.json' with { type: 'json' };
 
 const ID = '5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
@@ -362,6 +363,28 @@ describe('institutionViews', () => {
     const fields = ['code', 'name', 'shortCode', 'kind', 'aliases', 'logo', 'support'];
     const off = institutionViews().filter((v) => JSON.stringify(Object.keys(v)) !== JSON.stringify(fields));
     expect(off.map((v) => v.code)).toStrictEqual([]);
+  });
+
+  it('adds smsSenders only to a row that lists some, after the seven fields: additive, today a no-op', () => {
+    const row: Institution = {
+      code: 'samplebank',
+      name: 'Sample Bank',
+      shortCode: 'SMP',
+      kind: 'bank',
+      aliases: [],
+      logo: null,
+    };
+    expect(Object.keys(institutionView({ ...row, smsSenders: ['SAMPLEBNK'] }))).toStrictEqual([
+      'code',
+      'name',
+      'shortCode',
+      'kind',
+      'aliases',
+      'logo',
+      'support',
+      'smsSenders',
+    ]);
+    expect(institutionView({ ...row, smsSenders: [] })).not.toHaveProperty('smsSenders');
   });
 
   it('keeps the 29 banks and 3 wallets installed builds know first, then only adds card networks', () => {
