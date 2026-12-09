@@ -101,6 +101,10 @@ describe('<SpendingMoneySwitch>', () => {
     });
     expect(onChange.mock.calls).toStrictEqual([[ID, false]]);
     expect(control().getAttribute('aria-checked')).toBe('false');
+    // Answer the held save: a pending async transition would hold up every later one in this worker.
+    await act(async () => {
+      saving.resolve({ ok: true, data: null });
+    });
   });
 
   it('ties a refusal to the switch, so a screen reader reads the reason with it', async () => {
