@@ -374,6 +374,8 @@ Explain and Answer are not ordinary writes.
 
 ## 11. Admin panel v1
 
+What the panel grows into after the launch, area by area, is planned in [admin.md](admin.md).
+
 - **Who:** users in `nett.admins`, granted only by migration or an operator script, never through the app. Every admin page and action checks it server-side. A non-admin gets 404, so the panel's existence is not revealed.
 - **What admins see: aggregates or redacted views only.** Never a person's transactions, descriptors, explanations or memory. All reads go through security-definer functions that return counts, rates, percentiles and costs, never rows (§13.9).
   - **AI log:** auto-filed, asked and corrected rates per day; cost per day; p50/p95 latency; errors and timeouts; each by model, prompt and threshold version.
