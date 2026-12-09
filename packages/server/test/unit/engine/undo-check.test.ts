@@ -34,6 +34,7 @@ function fresh(overrides: Partial<EntryState> = {}): EntryState {
     updatedAt: '1796384400000000',
     lines: spendLines(),
     evidence: [{ id: 'e1', role: 'manual' }],
+    feedLinks: [],
     linkIds: [],
     questions: [],
     countId: null,
@@ -164,6 +165,22 @@ describe('undoDecision', () => {
       ],
     });
     await expect(decide(matched)).resolves.toStrictEqual({ kind: 'refuse', refusal: 'bank_message' });
+  });
+
+  it('refuses once a bank feed event is linked to it, as a bank message', async () => {
+    const linked = fresh({ feedLinks: ['source-1:event:feed-1'] });
+    await expect(decide(linked, linked)).resolves.toStrictEqual({ kind: 'refuse', refusal: 'bank_message' });
+  });
+
+  it('keeps the version of an entry the feed never touched, and moves it once the feed links one', async () => {
+    const untouched = versionTexts(fresh(), 'add').entry;
+    expect(untouched).not.toContain('feed');
+    expect(JSON.parse(untouched)).not.toHaveProperty('feed');
+    const linked = fresh({ feedLinks: ['source-1:event:feed-1'] });
+    expect(JSON.parse(versionTexts(linked, 'add').entry)).toHaveProperty('feed', ['source-1:event:feed-1']);
+    await expect(entryVersionOf(linked, 'add')).resolves.not.toStrictEqual(
+      await entryVersionOf(fresh(), 'add'),
+    );
   });
 
   it('refuses once another payment is linked to it', async () => {

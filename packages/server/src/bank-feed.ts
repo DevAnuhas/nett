@@ -2,13 +2,15 @@
 import { addDays, dateInZone } from '@nett/core/ledger/dates.ts';
 import { NettError } from './errors.ts';
 import type { Ctx } from './db.ts';
+import { isLockUnavailable } from './db.ts';
 import { bankFeedBatch } from './bank-feed-input.ts';
 import type { BankFeedApply, BankFeedBatch } from './bank-feed-input.ts';
 import type { FeedDecision, FeedEvent, FeedLedgerLine } from './bank-feed-plan.ts';
 import { loadPlaces, loadProfile, lockPlace } from './engine/places.ts';
 import { FEED_MATCH_DAYS, planBankFeed, sourceEventKey } from './bank-feed-plan.ts';
-import { checkFeedBalances, FEED_COUNTER_ROLES, writeFeedMovements } from './bank-feed-post.ts';
-import { jsonValue, toInstant } from './engine/rows.ts';
+import { checkFeedBalances, FEED_COUNTER_ROLES, feedDrafts } from './bank-feed-drafts.ts';
+import { writeFeedMovements } from './bank-feed-post.ts';
+import { jsonValue } from './engine/rows.ts';
 
 const MAX_LEDGER_LINES = 1200;
 
@@ -152,7 +154,8 @@ async function ledgerCandidates(
   return ctx.tx<FeedLedgerLine[]>`
     select l.id, l.transaction_id, l.account_id = ${batch.accountId} as on_account,
       l.amount_minor, l.currency, t.state, t.purchase_date, l.cleared_on, l.statement_row_id,
-      t.updated_at::text as revision, t.description, e.event_key as feed_event_key
+      t.updated_at::text as revision, t.description, t.merchant, t.original_currency,
+      e.event_key as feed_event_key
     from nett.ledger_lines l join nett.transactions t on t.id = l.transaction_id
     join nett.accounts a on a.id = l.account_id
     left join nett.bank_feed_events e on e.source_id = ${batch.sourceId} and e.transaction_id = t.id
@@ -188,10 +191,13 @@ async function proposal(
     ledger: snapshot.ledger,
     events: snapshot.events,
   };
-  const { rows, balances } = await checkFeedBalances(ctx, {
+  const planned = planBankFeed(batch, planContext);
+  const drafts = await feedDrafts(ctx, { batch, rows: planned, places, profile });
+  const { rows, check } = await checkFeedBalances(ctx, {
     accountId: batch.accountId,
     places,
-    rows: planBankFeed(batch, planContext),
+    rows: planned,
+    drafts,
     currency: place.currency,
   });
   const previewFingerprint = await digest([
@@ -200,10 +206,10 @@ async function proposal(
     input,
     snapshot,
     planContext,
-    balances,
+    check,
     rows,
   ]);
-  return { places, profile, rows, verifiedAsOf, statementAnchorMatches, previewFingerprint };
+  return { places, profile, rows, drafts, verifiedAsOf, statementAnchorMatches, previewFingerprint };
 }
 
 export async function previewBankFeed(ctx: Ctx, input: BankFeedBatch): Promise<Preview | Receipt> {
@@ -284,7 +290,7 @@ export async function applyBankFeed(ctx: Ctx, input: BankFeedApply): Promise<Rec
         ${plan.previewFingerprint}, ${key.capabilityHash}, ${ctx.tx.json(jsonValue(receipt))})`;
     return receipt;
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === '55P03') {
+    if (isLockUnavailable(error)) {
       return conflict('The ledger is changing. Preview the same batch again.');
     }
     throw error;
@@ -336,28 +342,5 @@ export async function listBankFeedHolds(
     held: batch.rows.flatMap((row) =>
       row.action === 'hold' ? [{ occurrenceId: row.occurrenceId, reason: row.reason }] : [],
     ),
-  }));
-}
-
-export async function listBankFeedSmsHolds(
-  ctx: Ctx,
-  limit: number,
-): Promise<
-  {
-    originalId: string;
-    accountId: string;
-    receivedAt: string;
-    reason: 'bank_feed_overlap';
-  }[]
-> {
-  const rows = await ctx.tx<{ id: string; account_id: string; received_at: Date }[]>`
-    select id, parse->>'accountId' as account_id, received_at from nett.originals
-    where kind = 'sms' and status = 'unrouted' and parse->>'error' = 'bank_feed_overlap'
-    order by received_at desc, id limit ${limit}`;
-  return rows.map((row) => ({
-    originalId: row.id,
-    accountId: row.account_id,
-    receivedAt: toInstant(row.received_at),
-    reason: 'bank_feed_overlap' as const,
   }));
 }

@@ -39,6 +39,9 @@ export async function loadEntryState(ctx: Ctx, transactionId: string): Promise<E
     where l.transaction_id = ${transactionId}`;
   const evidence = await ctx.tx<{ id: string; role: string }[]>`
     select id, role from nett.evidence where transaction_id = ${transactionId}`;
+  const feed = await ctx.tx<{ link: string }[]>`
+    select source_id::text || ':' || event_key as link from nett.bank_feed_events
+    where transaction_id = ${transactionId}`;
   const links = await ctx.tx<{ id: string }[]>`
     select id from nett.transaction_links
     where from_transaction_id = ${transactionId} or to_transaction_id = ${transactionId}`;
@@ -64,6 +67,7 @@ export async function loadEntryState(ctx: Ctx, transactionId: string): Promise<E
       statementRowId: l.statementRowId,
     })),
     evidence,
+    feedLinks: feed.map((f) => f.link),
     linkIds: links.map((l) => l.id),
     questions,
     countId: count?.id ?? null,

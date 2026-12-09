@@ -34,7 +34,7 @@ export const TOOL_TEXT: Record<ToolName, ToolText> = {
   preview_bank_feed: {
     title: 'Preview bank feed',
     description:
-      'Returns a read-only proposal for up to 40 normalized observations on one Nett account, using signed integer minor units and an inclusive requested booking window of at most 31 days. Use distinct opaque occurrence IDs and stable event IDs only when independently known. Review every action and hold reason. A stable booked event can post a missing pending movement. Use a stable event UUID or a validated group UUID and posting role. Leave unknown booking dates absent and supply an actual purchase or effective date. Coverage and the optional anchor do not verify balances. Use the same read+write grant for preview and apply.',
+      'Returns a read-only proposal for up to 40 normalized observations on one Nett account, using signed integer minor units and an inclusive requested booking window of at most 31 days. Use distinct opaque occurrence IDs. Supply an eventId only from a versioned normalizer that gives the same movement the same opaque UUID in every capture, and never change a normalizer in place: a new eventId for a known movement posts it again. Rows that share a bank reference each need their own eventId. Review every action and hold reason. A stable booked event with no possible match in the ledger can post a missing estimated movement. A possible match, including two same-day rows that sum to an existing payment, holds. Leave unknown booking dates absent and supply an actual purchase or effective date. Coverage and the optional anchor do not verify balances. Use the same read+write grant for preview and apply.',
   },
   apply_bank_feed: {
     title: 'Apply bank feed',
@@ -128,6 +128,7 @@ Read only: an agent cannot change or delete what Nett remembers. The user does t
 
 Inputs: amount (positive Money), direction out (spent/paid) or in (received), description, date (YYYY-MM-DD in the user's time zone: today, the default, or earlier; a later day is refused), accountId (default for out: the Cash wallet; required for in). Classify with one of: categoryId (an expense category), incomeAccountId (in), personId (money to or from a person: they then owe the user, or the user owes them), split (a shared bill: categoryId for the user's share, myWeight, shares [{personId, weight}]). Optional projectId, merchant, note. Without a classification Nett files it as Uncategorised and asks.
 Bank/card entries stay estimates until a statement row confirms them; cash entries are final.
+A bank/card entry that may already be in the bank feed is refused as a conflict with detail {refusal: "bank_feed_duplicate", transactionIds}. Show the user those payments; only if they confirm this is a different payment, send the same entry again with confirmNotDuplicate: true.
 Returns {transaction: {id, kind, state, description, amount: Money, account, counterpartLabel, lines:[…], …}}.
 Example: {"amount":{"minor":85000,"currency":"LKR"},"direction":"out","description":"Lunch","categoryId":"<Eating out id>"}`,
   },

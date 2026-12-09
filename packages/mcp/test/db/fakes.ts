@@ -39,7 +39,6 @@ export function fakeUseCases(over: Overrides = {}): UseCases {
       applyBankFeed: notImplemented,
       getBankFeedStatus: notImplemented,
       listBankFeedHolds: notImplemented,
-      listBankFeedSmsHolds: notImplemented,
       ...over.bankFeed,
     },
     planning: {
@@ -325,7 +324,6 @@ export function sampleUseCases(): UseCases {
       }),
       getBankFeedStatus: async (_ctx, batchId) => ({ status: 'not_recorded', batchId }),
       listBankFeedHolds: async () => [],
-      listBankFeedSmsHolds: async () => [],
     },
     planning: {
       getSpending: async () => ({

@@ -18,9 +18,11 @@ export async function finishEntry(
     evidence: EvidenceDraft[];
     open?: 'categorize' | 'transfer_or_spend' | null;
     ruleIds?: readonly string[];
+    /** Add it even if the bank feed may already have it: the person confirmed (manual add only). */
+    confirmNotDuplicate?: boolean;
   },
 ): Promise<string> {
-  await guardBankEntry(ctx, args.places, args.draft);
+  await guardBankEntry(ctx, args.places, args.draft, { confirmNotDuplicate: args.confirmNotDuplicate });
   const id = crypto.randomUUID();
   await insertDrafts(ctx, args.places, [{ id, draft: args.draft, evidence: args.evidence }]);
   await bumpRuleHits(ctx, args.ruleIds ?? []);

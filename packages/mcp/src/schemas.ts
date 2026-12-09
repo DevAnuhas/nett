@@ -143,6 +143,7 @@ export const inputSchemas = {
     projectId: uuid.optional(),
     merchant: z.string().max(120).optional(),
     note: z.string().max(500).optional(),
+    confirmNotDuplicate: z.boolean().optional(),
   }),
   resolve_question: z
     .object({

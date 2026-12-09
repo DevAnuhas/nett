@@ -10,7 +10,6 @@ import {
   applyBankFeed,
   getBankFeedStatus,
   listBankFeedHolds,
-  listBankFeedSmsHolds,
   previewBankFeed,
 } from '@nett/server/bank-feed.ts';
 import type { Actor, AiPorts, Ctx, Sql } from '@nett/server';
@@ -31,7 +30,6 @@ export interface UseCases {
     applyBankFeed: typeof applyBankFeed;
     getBankFeedStatus: typeof getBankFeedStatus;
     listBankFeedHolds: typeof listBankFeedHolds;
-    listBankFeedSmsHolds: typeof listBankFeedSmsHolds;
     previewBankFeed: typeof previewBankFeed;
   };
   entries: Pick<typeof entries, 'addTransaction' | 'recordCashCount' | 'attachReceipt' | 'settlePerson'>;
@@ -53,7 +51,7 @@ export const defaultUseCases: UseCases = {
   review,
   goals,
   imports,
-  bankFeed: { applyBankFeed, getBankFeedStatus, listBankFeedHolds, listBankFeedSmsHolds, previewBankFeed },
+  bankFeed: { applyBankFeed, getBankFeedStatus, listBankFeedHolds, previewBankFeed },
   entries,
   ai,
 };
@@ -202,11 +200,8 @@ export const TOOLS: Registry = {
     run: async (ctx, input, uc) => {
       const queue = await uc.review.getReviewQueue(ctx, { limit: input.limit });
       if (input.includeBankFeed !== true) return { ...queue };
-      const [bankFeedHolds, bankFeedSmsHolds] = await Promise.all([
-        uc.bankFeed.listBankFeedHolds(ctx, input.limit),
-        uc.bankFeed.listBankFeedSmsHolds(ctx, input.limit),
-      ]);
-      return { ...queue, bankFeedHolds, bankFeedSmsHolds };
+      const bankFeedHolds = await uc.bankFeed.listBankFeedHolds(ctx, input.limit);
+      return { ...queue, bankFeedHolds };
     },
   },
   get_people_balances: {

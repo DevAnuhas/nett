@@ -11,7 +11,7 @@ create table nett.bank_feed_sources (
 create table nett.bank_feed_events (
   owner_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   source_id uuid not null,
-  event_key text not null check (event_key ~ '^((event|statement):[0-9a-f-]{36}|group:[0-9a-f-]{36}:(principal|fee))$'),
+  event_key text not null check (event_key ~ '^(event|statement):[0-9a-f-]{36}$'),
   facts text not null check (length(facts) between 1 and 120),
   feed_created boolean not null default false,
   booked_on date,

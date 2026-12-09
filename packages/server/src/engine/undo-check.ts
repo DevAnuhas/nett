@@ -37,6 +37,8 @@ export interface EntryState {
   updatedAt: string;
   lines: EntryLine[];
   evidence: { id: string; role: string }[];
+  /** Bank feed events linked to the entry (`<source id>:<event key>`): the bank's own record of it. */
+  feedLinks: string[];
   /** Links from or to the entry (refund_of, fee_of, settles, duplicate_of). */
   linkIds: string[];
   questions: { id: string; status: string }[];
@@ -81,6 +83,9 @@ async function sha256(text: string): Promise<string> {
  * another flow (another void reason) matches nothing.
  */
 export function versionTexts(s: EntryState, flow: UndoFlow): { entry: string; cash: string } {
+  // Feed links join the text only when there are any, so every version issued before them still
+  // matches an entry the feed never touched.
+  const feed = s.feedLinks.length === 0 ? {} : { feed: s.feedLinks.toSorted(compareText) };
   const entry = JSON.stringify({
     flow,
     state: s.state,
@@ -98,6 +103,7 @@ export function versionTexts(s: EntryState, flow: UndoFlow): { entry: string; ca
     links: s.linkIds.toSorted(compareText),
     questions: byId(s.questions).map((q) => [q.id, q.status]),
     countId: s.countId,
+    ...feed,
   });
   const cash = JSON.stringify(
     s.cashCounts
@@ -170,7 +176,8 @@ export function undoDecision(
     (l) => l.statementRowId !== null || l.clearState === 'cleared' || l.clearState === 'opening',
   );
   if (confirmed) return refuse('statement');
-  if (s.evidence.some((e) => e.role === 'sms' || e.role === 'statement_row')) return refuse('bank_message');
+  const bankEvidence = s.evidence.some((e) => e.role === 'sms' || e.role === 'statement_row');
+  if (bankEvidence || s.feedLinks.length > 0) return refuse('bank_message');
   if (s.linkIds.length > 0) return refuse('linked');
   const { current, given } = versions;
   if (given === null || given.entry !== current.entry) return refuse('changed');

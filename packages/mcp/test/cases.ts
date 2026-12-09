@@ -26,6 +26,8 @@ export const CASES: Record<ToolName, { good: unknown[]; bad: unknown[] }> = {
       { ...FEED_BATCH, rows: [{ ...FEED_ROW, amount: LKR(0.01) }] },
       { ...FEED_BATCH, rows: [{ ...FEED_ROW, amount: LKR(Number.MAX_SAFE_INTEGER + 1) }] },
       { ...FEED_BATCH, rows: [{ ...FEED_ROW, bookingDate: '2026-11-31' }] },
+      // No server-side group or role identity: only the connector's opaque eventId.
+      { ...FEED_BATCH, rows: [{ ...FEED_ROW, posting: { groupId: ID2, role: 'principal' } }] },
       { ...FEED_BATCH, coverage: { from: '2026-11-01', to: '2026-12-02' } },
     ],
   },

@@ -18,6 +18,21 @@ export interface StoredSms {
   receivedAt: string;
 }
 
+/**
+ * The SMS against the account's bank feed: held, joined to a feed posting (planning and memory
+ * see it, with no alert and no AI job, D-128), or null to plan it as usual.
+ */
+async function feedOverlap(
+  ctx: Ctx,
+  input: Parameters<typeof writeSmsFeedOverlap>[1],
+): Promise<SmsWriteResult | null> {
+  const feed = await writeSmsFeedOverlap(ctx, input);
+  if (feed !== null && feed.transactionId !== null) {
+    await afterPosted(ctx, [feed.transactionId], { quiet: true });
+  }
+  return feed;
+}
+
 /** Whether the user has a live statement place (bank account or card) at this bank. */
 export function hasStatementPlace(places: Places, bankCode: string): boolean {
   return places.list.some((p) => STATEMENT_KINDS.has(p.kind) && !p.archived && p.bankCode === bankCode);
@@ -92,7 +107,7 @@ export async function processSms(
   const place = ref === null ? null : await routeRef(ctx, places, parser.bankCode, ref);
   if (place !== null) await lockPlace(ctx, 'import', place.id);
   const origin = { ...meta, accountId: place?.id ?? null };
-  const feed = await writeSmsFeedOverlap(ctx, { place, parsed, profile, originalId: sms.id, parse: origin });
+  const feed = await feedOverlap(ctx, { place, parsed, profile, originalId: sms.id, parse: origin });
   if (feed !== null) return feed;
   const input = await loadSmsInput(ctx, {
     places,

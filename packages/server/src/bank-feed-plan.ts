@@ -1,6 +1,6 @@
 import type { Money, TxnState } from '@nett/core/types.ts';
 import { daysBetween } from '@nett/core/ledger/dates.ts';
-import { normalizeMerchant } from '@nett/core/parsers/index.ts';
+import { estimateMode, possibleSimilarity } from '@nett/core/reconcile/matching.ts';
 import type { BankFeedBatch, BankFeedRow } from './bank-feed-input.ts';
 
 export interface FeedLedgerLine {
@@ -15,6 +15,9 @@ export interface FeedLedgerLine {
   statement_row_id: string | null;
   revision: string;
   description?: string;
+  merchant?: string | null;
+  /** Set when the estimate was converted from another currency (an FX SMS). */
+  original_currency?: string | null;
   feed_event_key?: string | null;
 }
 
@@ -37,7 +40,6 @@ export interface FeedPlanContext {
 export interface FeedDecision {
   occurrenceId: string;
   eventId: string | null;
-  posting: BankFeedRow['posting'] | null;
   state: BankFeedRow['state'];
   amount: Money;
   bookingDate: string | null;
@@ -112,7 +114,6 @@ function basicHold(row: BankFeedRow, batch: BankFeedBatch, ctx: FeedPlanContext)
   if (ctx.trackFrom !== null && date < ctx.trackFrom) {
     return 'before_tracking';
   }
-  if (row.posting?.role === 'fee' && row.amount.minor > 0) return 'posting_role_conflict';
   return null;
 }
 
@@ -136,26 +137,44 @@ function candidateIds(lines: readonly FeedLedgerLine[]): string[] {
 
 export const FEED_MATCH_DAYS = 7;
 
-function possibleMatch(row: BankFeedRow, line: FeedLedgerLine): boolean {
-  if (line.transaction_id === row.matchTransactionId) return true;
-  const dates = [row.purchaseDate, row.effectiveDate, row.bookingDate];
-  const nearby = dates.some(
+/** Any supplied feed date within FEED_MATCH_DAYS of the line's purchase or clearing day. */
+function nearby(dates: readonly (string | undefined)[], line: FeedLedgerLine): boolean {
+  return dates.some(
     (date) =>
       date !== undefined &&
       [line.purchase_date, line.cleared_on].some(
         (day) => day !== null && Math.abs(daysBetween(date, day)) <= FEED_MATCH_DAYS,
       ),
   );
-  if (!nearby) return false;
-  const difference = Math.abs(Math.abs(line.amount_minor) - Math.abs(row.amount.minor));
-  if (difference <= 1) return true;
-  const name = row.description === undefined ? '' : normalizeMerchant(row.description);
-  return name.length > 0 && line.description !== undefined && name === normalizeMerchant(line.description);
+}
+
+function rowDates(row: BankFeedRow): (string | undefined)[] {
+  return [row.purchaseDate, row.effectiveDate, row.bookingDate];
+}
+
+/**
+ * Whether a booked amount could be this ledger line, by the statement matcher's own scoring
+ * (`estimateMode`) over a window at least as wide as its own. A missing or empty description on
+ * either side cannot rule a match out.
+ */
+function couldBe(
+  amount: Money,
+  descriptions: readonly (string | undefined)[],
+  line: FeedLedgerLine,
+): boolean {
+  const fx = (line.original_currency ?? null) !== null && line.original_currency !== line.currency;
+  const similarity = possibleSimilarity([line.merchant, line.description], descriptions);
+  const estimate = { amount: line.amount_minor, currency: line.currency, fx };
+  return estimateMode(amount.minor, estimate, amount.currency, similarity) !== null;
+}
+
+function possibleMatch(row: BankFeedRow, line: FeedLedgerLine): boolean {
+  if (line.transaction_id === row.matchTransactionId) return true;
+  return nearby(rowDates(row), line) && couldBe(row.amount, [row.description], line);
 }
 
 export function sourceEventKey(row: BankFeedRow): string | null {
-  if (row.eventId !== undefined) return `event:${row.eventId}`;
-  return row.posting === undefined ? null : `group:${row.posting.groupId}:${row.posting.role}`;
+  return row.eventId === undefined ? null : `event:${row.eventId}`;
 }
 
 function eventIdentity(row: BankFeedRow, hinted: readonly FeedLedgerLine[]): string | null {
@@ -230,49 +249,52 @@ function decide(row: BankFeedRow, ctx: FeedPlanContext): Change {
   return change('create', key, null);
 }
 
-function foldedOverlap(row: BankFeedRow, batch: BankFeedBatch, ledger: readonly FeedLedgerLine[]): string[] {
-  if (row.posting === undefined || row.state !== 'booked') return [];
-  const group = batch.rows.filter((item) => item.posting?.groupId === row.posting?.groupId);
-  if (
-    group.length !== 2 ||
-    group.some(
-      (item) =>
-        item.state !== 'booked' ||
-        item.amount.currency !== row.amount.currency ||
-        Math.sign(item.amount.minor) !== Math.sign(row.amount.minor),
-    )
-  ) {
-    return [];
+/**
+ * A bank can book one payment as two same-day rows (a principal and a folded fee) that another
+ * source recorded as one line. Any two same-day, same-sign booked rows whose exact sum is an
+ * existing line that no feed event owns are a possible match, so both hold. Feed identity plays
+ * no part: groups and roles are identity only.
+ */
+function foldedPairs(batch: BankFeedBatch, ledger: readonly FeedLedgerLine[]): Map<string, string[]> {
+  const byAmount = new Map<number, FeedLedgerLine[]>();
+  for (const line of ledger) {
+    if ((line.feed_event_key ?? null) !== null) continue;
+    byAmount.set(line.amount_minor, [...(byAmount.get(line.amount_minor) ?? []), line]);
   }
-  const total = group.reduce((sum, item) => sum + BigInt(item.amount.minor), 0n);
-  return candidateIds(
-    ledger.filter(
-      (line) =>
-        (line.feed_event_key ?? null) === null &&
-        BigInt(line.amount_minor) === total &&
-        possibleMatch(
-          {
-            ...row,
-            amount: { minor: line.amount_minor, currency: row.amount.currency },
-          },
-          line,
-        ),
-    ),
-  );
+  const booked = batch.rows.filter((row) => row.state === 'booked' && feedDate(row) !== null);
+  const held = new Map<string, string[]>();
+  for (const [i, a] of booked.entries()) {
+    for (const b of booked.slice(i + 1)) {
+      const total = a.amount.minor + b.amount.minor;
+      const sameSign = Math.sign(a.amount.minor) === Math.sign(b.amount.minor);
+      if (!sameSign || a.amount.currency !== b.amount.currency || feedDate(a) !== feedDate(b)) continue;
+      const lines = (byAmount.get(total) ?? []).filter(
+        (line) => line.currency === a.amount.currency && nearby([...rowDates(a), ...rowDates(b)], line),
+      );
+      if (lines.length === 0) continue;
+      const ids = candidateIds(lines);
+      for (const row of [a, b]) {
+        held.set(row.occurrenceId, [...new Set([...(held.get(row.occurrenceId) ?? []), ...ids])].toSorted());
+      }
+    }
+  }
+  return held;
 }
 
 export function planBankFeed(batch: BankFeedBatch, context: FeedPlanContext): FeedDecision[] {
   const ctx = { ...context, ledger: context.ledger.filter((line) => line.state !== 'void') };
   const repeated = counts(batch.rows.map(sourceEventKey));
+  const folded =
+    ctx.candidateLimitExceeded === true ? new Map<string, string[]>() : foldedPairs(batch, ctx.ledger);
   const decisions = batch.rows.map((row): FeedDecision => {
     const refusal = basicHold(row, batch, ctx);
     const key = sourceEventKey(row);
     const duplicated = key !== null && (repeated.get(key) ?? 0) > 1;
     const result = refusal ?? (duplicated ? 'repeated_event_identity' : null);
     const decision = result === null ? decide(row, ctx) : hold(result);
-    const folded = ctx.candidateLimitExceeded === true ? [] : foldedOverlap(row, batch, ctx.ledger);
-    if (folded.length > 0 && decision.action !== 'observe') {
-      Object.assign(decision, hold('folded_posting_overlap', folded));
+    const sums = folded.get(row.occurrenceId) ?? [];
+    if (sums.length > 0 && decision.action === 'create') {
+      Object.assign(decision, hold('folded_overlap', sums));
     }
     // A held booked row still competes for its candidate. Pending authorizations are separate.
     const possibleTargets =
@@ -284,7 +306,6 @@ export function planBankFeed(batch: BankFeedBatch, context: FeedPlanContext): Fe
     return {
       occurrenceId: row.occurrenceId,
       eventId: row.eventId ?? null,
-      posting: row.posting ?? null,
       state: row.state,
       amount: row.amount,
       purchaseDate: row.purchaseDate ?? null,

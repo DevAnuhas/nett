@@ -200,6 +200,11 @@ export interface AddTransactionInput {
   merchant?: string;
   note?: string;
   source?: 'manual' | 'agent';
+  /**
+   * The person saw the bank feed payments a `bank_feed_duplicate` refusal named and says this is a
+   * different payment: add it anyway (D-128). Never sent before that refusal was shown.
+   */
+  confirmNotDuplicate?: boolean;
 }
 
 export interface EditTransactionInput {

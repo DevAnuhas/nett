@@ -13,6 +13,17 @@ interface FeedPosting {
   booked_on: string | null;
 }
 
+function near(day: string, row: { txnDate: string; valueDate: string | null }): boolean {
+  return [row.txnDate, row.valueDate].some((date) => date !== null && Math.abs(daysBetween(day, date)) <= 7);
+}
+
+/**
+ * Whether an unmatched feed posting contradicts this statement. Statement rows the plan already
+ * matched or paired to another record are accounted for, so only the rows it would create count. A
+ * posting booked inside the period, a nearby same-sign row of about its amount or of its merchant,
+ * or a row that is the exact sum of two same-day unmatched postings (a folded fee, whatever the
+ * feed identity) all hold the import.
+ */
 async function statementConflictsWithFeed(
   ctx: Ctx,
   input: ImportPlanInput,
@@ -28,38 +39,43 @@ async function statementConflictsWithFeed(
   if (feed.length === 0) return false;
   const byTxn = new Map(feed.map((row) => [row.transaction_id, row]));
   const applied = new Set([...plan.matches, ...plan.pairings].map((row) => row.lineId));
-  const incoming = new Set(plan.rows.map((row) => row.seq));
-  const dates = input.statement.rows.filter((row) => incoming.has(row.seq));
-  const groupAmounts = new Map<string, bigint>();
-  for (const line of pending) {
+  const created = new Set(plan.rows.filter((row) => row.outcome === 'created').map((row) => row.seq));
+  const open = input.statement.rows.filter((row) => created.has(row.seq));
+  const unmatched = pending.flatMap((line) => {
     const event = byTxn.get(line.transactionId);
-    if (event === undefined || !event.event_key.startsWith('group:')) continue;
-    const group = event.event_key.slice(0, 42);
-    groupAmounts.set(group, (groupAmounts.get(group) ?? 0n) + BigInt(line.amount));
-  }
-  return pending.some((line) => {
-    const event = byTxn.get(line.transactionId);
-    if (event === undefined || applied.has(line.lineId)) return false;
-    const booked = event.booked_on;
-    if (booked !== null && booked >= input.statement.periodStart && booked <= input.statement.periodEnd) {
-      return true;
-    }
-    // A new statement row can overlap an unmatched estimate even without an exact booking date.
-    const day = booked ?? line.purchaseDate;
-    const name = normalizeMerchant(line.merchant ?? line.description);
-    const group = groupAmounts.get(event.event_key.slice(0, 42));
-    return dates.some((row) => {
-      const near = [row.txnDate, row.valueDate].some(
-        (date) => date !== null && Math.abs(daysBetween(day, date)) <= 7,
-      );
-      if (!near || Math.sign(row.amount) !== Math.sign(line.amount)) return false;
-      return (
-        group === BigInt(row.amount) ||
-        Math.abs(row.amount - line.amount) <= 1 ||
-        (name.length > 0 && name === normalizeMerchant(row.description))
-      );
-    });
+    return event === undefined || applied.has(line.lineId)
+      ? []
+      : [{ line, day: event.booked_on ?? line.purchaseDate, event }];
   });
+  const inPeriod = unmatched.some(
+    ({ event }) =>
+      event.booked_on !== null &&
+      event.booked_on >= input.statement.periodStart &&
+      event.booked_on <= input.statement.periodEnd,
+  );
+  if (inPeriod) return true;
+  const overlaps = unmatched.some(({ line, day }) => {
+    const name = normalizeMerchant(line.merchant ?? line.description);
+    return open.some(
+      (row) =>
+        near(day, row) &&
+        Math.sign(row.amount) === Math.sign(line.amount) &&
+        (Math.abs(row.amount - line.amount) <= 1 ||
+          (name.length > 0 && name === normalizeMerchant(row.description))),
+    );
+  });
+  if (overlaps) return true;
+  return unmatched.some((a, i) =>
+    unmatched
+      .slice(i + 1)
+      .some(
+        (b) =>
+          a.line.transactionId !== b.line.transactionId &&
+          a.day === b.day &&
+          Math.sign(a.line.amount) === Math.sign(b.line.amount) &&
+          open.some((row) => near(a.day, row) && row.amount === a.line.amount + b.line.amount),
+      ),
+  );
 }
 
 export async function holdOverlappingFeedImport(

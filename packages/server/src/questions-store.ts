@@ -125,7 +125,7 @@ export async function closeQuestions(
 export async function raiseQuestion(
   ctx: Ctx,
   draft: QuestionDraft,
-  opts?: { transactionId?: string | null },
+  opts?: { transactionId?: string | null; push?: boolean },
 ): Promise<string | null> {
   const transactionId = opts?.transactionId ?? null;
   const subject = transactionId ?? (draft.subject?.kind === 'existing' ? draft.subject.transactionId : null);
@@ -135,7 +135,7 @@ export async function raiseQuestion(
       : [];
     if (found.length === 0) throw new NettError('not_found', 'transaction not found');
   }
-  return persistQuestion(ctx, draft, { transactionId });
+  return persistQuestion(ctx, draft, { transactionId, push: opts?.push });
 }
 
 /** Closes open questions with this dedupe key (e.g. planning's savings question once settled elsewhere). */

@@ -5,7 +5,7 @@
  * date, then merchant similarity, then older first; one-to-one, greedy by best score.
  */
 import { addDays, daysBetween } from '../ledger/dates.ts';
-import { merchantSimilarity } from '../rules/text.ts';
+import { merchantSimilarity, textKey } from '../rules/text.ts';
 import type { Currency, Minor } from '../types.ts';
 import type { PendingLine } from './types.ts';
 
@@ -71,20 +71,55 @@ function isFx(line: PendingLine, currency: Currency): boolean {
   return line.original !== null && line.original.currency !== currency;
 }
 
-function candidateMode(
-  row: MatchableRow,
-  line: PendingLine,
+/** An estimate as the matcher scores it: its ledger amount and currency, and whether it was converted. */
+export interface ScoredEstimate {
+  amount: Minor;
+  currency: Currency;
+  /** Converted from another currency at an indicative rate (an FX SMS). */
+  fx: boolean;
+}
+
+/**
+ * How a bank amount could be this estimate, by the statement matcher's rules, or null. Same
+ * currency and sign always; then equal (`exact`), an FX estimate within 5 % at similarity >= 0.6
+ * (`fx`), or any other estimate within 10 % at similarity >= 0.8 (`mismatch`). Dates are the
+ * caller's: `matchEstimates` uses its window, the bank feed's duplicate checks a wider one.
+ */
+export function estimateMode(
+  bank: Minor,
+  estimate: ScoredEstimate,
   currency: Currency,
   similarity: number,
 ): MatchMode | null {
-  if (line.currency !== currency || Math.sign(line.amount) !== Math.sign(row.amount)) return null;
-  if (row.amount === line.amount) return 'exact';
-  if (isFx(line, currency)) {
-    return withinPercent(row.amount, line.amount, FX_TOLERANCE_PERCENT) && similarity >= FX_MIN_SIMILARITY
+  if (estimate.currency !== currency || Math.sign(estimate.amount) !== Math.sign(bank)) return null;
+  if (bank === estimate.amount) return 'exact';
+  if (estimate.fx) {
+    return withinPercent(bank, estimate.amount, FX_TOLERANCE_PERCENT) && similarity >= FX_MIN_SIMILARITY
       ? 'fx'
       : null;
   }
-  return null;
+  return withinPercent(bank, estimate.amount, MISMATCH_TOLERANCE_PERCENT) &&
+    similarity >= MISMATCH_MIN_SIMILARITY
+    ? 'mismatch'
+    : null;
+}
+
+function knownNames(list: readonly (string | null | undefined)[]): string[] {
+  return list.filter((name): name is string => name !== null && name !== undefined && textKey(name) !== '');
+}
+
+/**
+ * Similarity for a possible-duplicate check: the best pair of names, as `rowSimilarity` scores
+ * them. A side with no name, or none with a letter or digit, cannot rule a match out, so it scores 1.
+ */
+export function possibleSimilarity(
+  names: readonly (string | null | undefined)[],
+  others: readonly (string | null | undefined)[],
+): number {
+  const left = knownNames(names);
+  const right = knownNames(others);
+  if (left.length === 0 || right.length === 0) return 1;
+  return Math.max(...left.flatMap((a) => right.map((b) => merchantSimilarity(a, b))));
 }
 
 const MODE_RANK: Record<MatchMode, number> = { exact: 0, fx: 1, mismatch: 2 };
@@ -129,17 +164,16 @@ export function matchEstimates(
       const dateDistance = line.feedBookedOn === row.txnDate ? 0 : windowDistance(line.purchaseDate, row);
       if (dateDistance === null) continue;
       const similarity = rowSimilarity(line, row);
-      const mode = candidateMode(row, line, currency, similarity);
+      const estimate = { amount: line.amount, currency: line.currency, fx: isFx(line, currency) };
+      const mode = estimateMode(row.amount, estimate, currency, similarity);
       if (mode !== null) {
-        first.push({ rowSeq: row.seq, line, mode, similarity, dateDistance });
-      } else if (
-        line.currency === currency &&
-        !isFx(line, currency) &&
-        Math.sign(line.amount) === Math.sign(row.amount) &&
-        similarity >= MISMATCH_MIN_SIMILARITY &&
-        withinPercent(row.amount, line.amount, MISMATCH_TOLERANCE_PERCENT)
-      ) {
-        second.push({ rowSeq: row.seq, line, mode: 'mismatch', similarity, dateDistance });
+        (mode === 'mismatch' ? second : first).push({
+          rowSeq: row.seq,
+          line,
+          mode,
+          similarity,
+          dateDistance,
+        });
       }
     }
   }

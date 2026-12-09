@@ -320,8 +320,12 @@ export async function setPlan(ctx: Ctx, input: SetPlanInput): Promise<PlanView> 
  * Detects income landing -> opens a new pay cycle and proposes the savings transfer
  * (savings_transfer question). Must be idempotent and cheap.
  */
-export async function onTransactionsPosted(ctx: Ctx, transactionIds: string[]): Promise<void> {
-  await detectPaydays(ctx, transactionIds);
+export async function onTransactionsPosted(
+  ctx: Ctx,
+  transactionIds: string[],
+  opts: { notify?: boolean } = {},
+): Promise<void> {
+  await detectPaydays(ctx, transactionIds, opts);
 }
 
 /**
