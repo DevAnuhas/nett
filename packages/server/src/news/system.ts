@@ -1,0 +1,219 @@
+/**
+ * The news part of the system path (docs/email.md, D-188..D-191): the raw pool, calling the news
+ * security-definer functions and nothing else, for the `news` and `jobs` functions, where nobody is
+ * signed in. Kept beside system.ts, not in it, only because system.ts is at its size limit; the rule
+ * is the same (ARCHITECTURE.md §7.1): no other news module touches the pool.
+ *
+ * Hashes, ids and Resend's contact ids; an address only where the database keeps it (a footer signup
+ * until it is confirmed) or reads it from auth.users for the sync. Never logged.
+ */
+import type { Sql } from '../db.ts';
+import { isUuid } from '../platform/validate.ts';
+
+/** A send the daily cap counts. */
+export type NewsSendKind = 'confirmations' | 'welcomes' | 'tips';
+
+/** What a footer signup did (nett.news_begin_signup): @nett/core news.ts signupDecision. */
+export type FooterSignupOutcome = 'send' | 'quiet' | 'ip_limited' | 'over_cap';
+
+export async function beginFooterSignup(
+  sql: Sql,
+  signup: {
+    email: string;
+    emailHash: string;
+    ipKey: string;
+    tokenHash: string;
+    consentVersion: string;
+    now: Date;
+    expiresAt: Date;
+    cap: number;
+    perAddress: number;
+    perIp: number;
+  },
+): Promise<{ outcome: FooterSignupOutcome; pendingId: string | null }> {
+  const s = signup;
+  const [row] = await sql<{ outcome: FooterSignupOutcome; pending_id: string | null }[]>`
+    select outcome, pending_id from nett.news_begin_signup(${s.email}, ${s.emailHash}, ${s.ipKey},
+      ${s.tokenHash}, ${s.consentVersion}, ${s.now}, ${s.expiresAt}, ${s.cap}, ${s.perAddress}, ${s.perIp})`;
+  if (row === undefined) throw new TypeError('beginFooterSignup: no answer');
+  return { outcome: row.outcome, pendingId: row.pending_id };
+}
+
+/** The confirmation could not be sent: the signup goes; with `release`, its send is given back. */
+export async function abandonFooterSignup(
+  sql: Sql,
+  pendingId: string,
+  release: boolean,
+  at: Date,
+): Promise<void> {
+  if (!isUuid(pendingId)) throw new RangeError('abandonFooterSignup: invalid id');
+  await sql`select nett.news_abandon_signup(${pendingId}, ${release}, ${at})`;
+}
+
+/** The confirmation's POST (nett.news_confirm): the outcome and the subscriber to sync. */
+export async function confirmFooterSignup(
+  sql: Sql,
+  tokenHash: string,
+  now: Date,
+): Promise<{ outcome: 'confirmed' | 'expired'; subscriberId: string | null }> {
+  const [row] = await sql<{ outcome: 'confirmed' | 'expired'; subscriber_id: string | null }[]>`
+    select outcome, subscriber_id from nett.news_confirm(${tokenHash}, ${now})`;
+  if (row === undefined) throw new TypeError('confirmFooterSignup: no answer');
+  return { outcome: row.outcome, subscriberId: row.subscriber_id };
+}
+
+/** A withdrawal by the subscriber's own link: whether the state changed. */
+export async function withdrawNewsSubscriber(sql: Sql, subscriberId: string, at: Date): Promise<boolean> {
+  if (!isUuid(subscriberId)) throw new RangeError('withdrawNewsSubscriber: invalid id');
+  const [row] = await sql<
+    { changed: boolean }[]
+  >`select nett.news_withdraw(${subscriberId}, ${at}) as changed`;
+  return row?.changed === true;
+}
+
+/** Applies one verified Resend event once per delivery (nett.news_apply_event). */
+export async function applyNewsEvent(
+  sql: Sql,
+  event: {
+    deliveryId: string;
+    kind: 'unsubscribed' | 'bounced' | 'soft_bounced' | 'complained';
+    contactId: string | null;
+    emails: readonly string[];
+    at: Date;
+  },
+  now: Date,
+): Promise<'applied' | 'duplicate'> {
+  const [row] = await sql<{ outcome: 'applied' | 'duplicate' }[]>`
+    select nett.news_apply_event(${event.deliveryId}, ${event.kind}, ${event.contactId},
+      ${[...event.emails]}::text[], ${event.at}, ${now}) as outcome`;
+  if (row === undefined) throw new TypeError('applyNewsEvent: no answer');
+  return row.outcome;
+}
+
+/** A subscriber the sync claimed (nett.news_claim_sync). */
+export interface NewsContactRow {
+  id: string;
+  /** The account, or null for a footer address. */
+  ownerId: string | null;
+  state: 'subscribed' | 'withdrawn';
+  /** The revision this sync tells Resend about (a bigint, as text). */
+  revision: string;
+  resendContactId: string | null;
+  contactEmailHash: string | null;
+  /** The address to make a contact with: the account's, or a footer address Resend does not hold yet. */
+  email: string | null;
+  attempts: number;
+  banks: string[];
+  setup: string[];
+}
+
+/** Claims up to `limit` subscribers whose state Resend has not heard (or just `only`), leased 15 minutes. */
+export async function claimNewsContacts(
+  sql: Sql,
+  now: Date,
+  limit: number,
+  only: string | null,
+): Promise<NewsContactRow[]> {
+  if (only !== null && !isUuid(only)) throw new RangeError('claimNewsContacts: invalid id');
+  const rows = await sql<
+    {
+      id: string;
+      owner_id: string | null;
+      state: 'subscribed' | 'withdrawn';
+      revision: string;
+      resend_contact_id: string | null;
+      contact_email_hash: string | null;
+      email: string | null;
+      attempts: number;
+      banks: string[];
+      setup: string[];
+    }[]
+  >`
+    select id, owner_id, state, revision::text as revision, resend_contact_id, contact_email_hash, email,
+           attempts, banks, setup
+    from nett.news_claim_sync(${now}, ${limit}, ${only})`;
+  return rows.map((r) => ({
+    id: r.id,
+    ownerId: r.owner_id,
+    state: r.state,
+    revision: r.revision,
+    resendContactId: r.resend_contact_id,
+    contactEmailHash: r.contact_email_hash,
+    email: r.email,
+    attempts: r.attempts,
+    banks: r.banks,
+    setup: r.setup,
+  }));
+}
+
+/**
+ * The sync told Resend about `revision`: the contact it holds now (null: none) and the hash of the
+ * address it was made with. 'gone_queued' when the account went meanwhile and its contact was queued
+ * for deletion (D-191).
+ */
+export async function finishNewsContact(
+  sql: Sql,
+  sync: {
+    id: string;
+    revision: string;
+    contactId: string | null;
+    contactEmailHash: string | null;
+    ownerId: string | null;
+    now: Date;
+  },
+): Promise<'synced' | 'gone_queued' | 'gone'> {
+  const s = sync;
+  const [row] = await sql<{ outcome: 'synced' | 'gone_queued' | 'gone' }[]>`
+    select nett.news_finish_sync(${s.id}, ${s.revision}::bigint, ${s.contactId}, ${s.contactEmailHash},
+      ${s.ownerId}, ${s.now}) as outcome`;
+  if (row === undefined) throw new TypeError('finishNewsContact: no answer');
+  return row.outcome;
+}
+
+/** The sync failed: due again at `nextAt`, with the failure's code. */
+export async function failNewsContact(sql: Sql, id: string, nextAt: Date, error: string): Promise<void> {
+  await sql`select nett.news_fail_sync(${id}, ${nextAt}, ${error})`;
+}
+
+/** Reserves one send against the day's cap (UTC): whether it fits. */
+export async function reserveNewsSend(sql: Sql, kind: NewsSendKind, at: Date, cap: number): Promise<boolean> {
+  const [row] = await sql<{ ok: boolean }[]>`select nett.news_reserve_send(${kind}, ${at}, ${cap}) as ok`;
+  return row?.ok === true;
+}
+
+/** Gives a reserved send back (Resend refused it, so it never counted). */
+export async function releaseNewsSend(sql: Sql, kind: NewsSendKind, at: Date): Promise<void> {
+  await sql`select nett.news_release_send(${kind}, ${at})`;
+}
+
+/** A welcome email the job claimed (nett.news_claim_welcome). */
+export interface NewsWelcomeRow {
+  id: string;
+  /** The account's address; null when it has none. */
+  email: string | null;
+  attempts: number;
+  /** When it first became due. */
+  dueSince: Date;
+}
+
+export async function claimNewsWelcomes(sql: Sql, now: Date, limit: number): Promise<NewsWelcomeRow[]> {
+  const rows = await sql<{ id: string; email: string | null; attempts: number; due_since: Date }[]>`
+    select id, email, attempts, due_since from nett.news_claim_welcome(${now}, ${limit})`;
+  return rows.map((r) => ({ id: r.id, email: r.email, attempts: r.attempts, dueSince: r.due_since }));
+}
+
+/** The welcome went (`sent`) or is given up: never due again. */
+export async function finishNewsWelcome(sql: Sql, id: string, sent: boolean, at: Date): Promise<void> {
+  await sql`select nett.news_finish_welcome(${id}, ${sent}, ${at})`;
+}
+
+/** The welcome waits until `nextAt`; with `failed`, a failed try is counted. */
+export async function deferNewsWelcome(sql: Sql, id: string, nextAt: Date, failed: boolean): Promise<void> {
+  await sql`select nett.news_defer_welcome(${id}, ${nextAt}, ${failed})`;
+}
+
+/** Deletes expired signups, old webhook ids and counters: how many signups went. */
+export async function pruneNews(sql: Sql, now: Date): Promise<number> {
+  const [row] = await sql<{ pruned: number }[]>`select nett.news_prune(${now}) as pruned`;
+  return row?.pruned ?? 0;
+}

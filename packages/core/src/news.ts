@@ -170,9 +170,22 @@ export interface ContactFields {
 }
 
 /**
+ * The properties Resend may hold for a contact: the codes of the banks and wallets the person has
+ * (only codes Nett's catalog knows, each once, sorted) and the setup steps done (only SETUP_STEPS,
+ * in their order). Codes only, comma-separated; empty for a footer address.
+ */
+export function contactProperties(
+  banks: readonly string[],
+  setup: readonly string[],
+): ContactFields['properties'] {
+  const known = [...new Set(banks.filter((code) => institutionByCode(code)?.code === code))].toSorted();
+  const done = new Set(setup);
+  return { banks: known.join(','), setup: SETUP_STEPS.filter((step) => done.has(step)).join(',') };
+}
+
+/**
  * What reaches Resend for a subscriber (docs/email.md, D-176): the address, whether they are
- * subscribed, the codes of the banks and wallets they have (only codes Nett's catalog knows), and
- * the setup steps done (only SETUP_STEPS). The input takes nothing else, so nothing else can leak.
+ * subscribed, and contactProperties. The input takes nothing else, so nothing else can leak.
  */
 export function contactFields(input: {
   email: string;
@@ -180,15 +193,10 @@ export function contactFields(input: {
   banks: readonly string[];
   setup: readonly string[];
 }): ContactFields {
-  const banks = [...new Set(input.banks.filter((code) => institutionByCode(code)?.code === code))].toSorted();
-  const done = new Set(input.setup);
   return {
     email: input.email,
     unsubscribed: !input.subscribed,
-    properties: {
-      banks: banks.join(','),
-      setup: SETUP_STEPS.filter((step) => done.has(step)).join(','),
-    },
+    properties: contactProperties(input.banks, input.setup),
   };
 }
 

@@ -117,6 +117,21 @@ export class ResendError extends Error {
   }
 }
 
+/** The caller's own signal stopped the call (a job's budget, a request's deadline): not Resend failing. */
+export function isResendStop(error: unknown): boolean {
+  return error instanceof ResendError && error.failure === 'aborted';
+}
+
+/** Resend asked to slow down (429): stop for this run. */
+export function isResendRateLimited(error: unknown): boolean {
+  return error instanceof ResendError && error.status === 429;
+}
+
+/** How long Resend asked to wait, from its error. */
+export function resendWaitMs(error: unknown): number | null {
+  return error instanceof ResendError ? error.retryAfterMs : null;
+}
+
 export interface ResendConfig {
   /** The full-access key (`re_…`) for the news sender (docs/email.md). */
   apiKey: string;

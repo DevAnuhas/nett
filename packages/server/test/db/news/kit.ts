@@ -3,7 +3,10 @@
  * synthetic addresses only (`@nett.test`, never a real domain someone could own).
  */
 import type { Sql } from '../../../src/db.ts';
+import type { NewsDeps } from '../../../src/news/deps.ts';
+import type { NewsLinks } from '../../../src/news/emails.ts';
 import { sha256Hex } from '../../../src/platform/tokens.ts';
+import type { FakeResend } from '../../support/resend-fake.ts';
 import { createTestUser, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 
@@ -111,4 +114,39 @@ export async function userWithAddress(email: string, confirmed: boolean): Promis
     values (${userId}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', ${email},
             ${confirmed ? new Date() : null}, '{}', '{}', now(), now())`;
   return { userId, email };
+}
+
+export const TOKEN_SECRET = 'test-news-token-secret-0123456789abcdef';
+
+export const LINKS: NewsLinks = {
+  site: 'https://nettsavings.com',
+  app: 'https://app.nettsavings.com',
+  functionUrl: 'https://sample.supabase.test/functions/v1/news',
+};
+
+/** The `news` function's deps for a test: the test pool, a fake Resend, a fixed clock. */
+export function newsDeps(resend: FakeResend, opts: { now: () => Date; cap?: number; sql?: Sql }): NewsDeps {
+  return {
+    sql: opts.sql ?? testSql(),
+    resend,
+    tokenSecret: TOKEN_SECRET,
+    dailyCap: opts.cap ?? 40,
+    links: LINKS,
+    now: opts.now,
+  };
+}
+
+/** The confirmation token in the last email sent to `to` (from its confirm link). */
+export function tokenSentTo(resend: FakeResend, to: string): string {
+  const email = resend.sent.findLast((e) => e.to === to);
+  const match = /\/news\/confirm\?t=(?<token>[A-Za-z0-9_-]{43})/u.exec(email?.text ?? '');
+  const token = match?.groups?.token;
+  if (token === undefined) throw new Error(`no confirmation sent to ${to}`);
+  return token;
+}
+
+/** A random IPv6 documentation address (2001:db8::/32), so each test has its own per-IP count. */
+export function testIp(): string {
+  const words = [...crypto.getRandomValues(new Uint16Array(4))].map((w) => w.toString(16));
+  return `2001:db8::${words.join(':')}`;
 }

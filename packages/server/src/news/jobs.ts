@@ -1,0 +1,175 @@
+/**
+ * News's hourly jobs (docs/email.md, D-180), registered with the `jobs` function's runner:
+ *
+ * - news.sync_contacts: every subscriber whose state Resend has not heard yet gets its contact
+ *   created, updated, replaced (an account's address changed) or unsubscribed (sync.ts).
+ * - news.welcome: the welcome email after an onboarding opt-in, inside the day's cap; over it, the
+ *   rest wait for the next UTC day. A refused send is given back to the day; after 7 days without
+ *   success a welcome is given up (it is no longer a welcome).
+ * - news.resend_deletions: the Resend contacts deleted accounts left (`resend_contact` follow-ups,
+ *   `<owner id>:<contact id>`), deleted only once the account is confirmed gone (jobs/followups.ts).
+ * - news.prune: expired footer signups, old webhook ids and counters.
+ *
+ * Counts only, never an address or an id. The Resend jobs are `skipped` where the function has no
+ * key. The job's own budget running out mid-call is not a failure: what was left waits an hour.
+ */
+import type { Job, JobContext, JobResult } from '../jobs/runner.ts';
+import { FOLLOWUP_GIVE_UP_AFTER_MS, backoffMs, runFollowups } from '../jobs/followups.ts';
+import {
+  claimNewsContacts,
+  claimNewsWelcomes,
+  deferNewsWelcome,
+  finishNewsWelcome,
+  pruneNews,
+  releaseNewsSend,
+  reserveNewsSend,
+} from './system.ts';
+import type { NewsWelcomeRow } from './system.ts';
+import type { NewsDeps } from './deps.ts';
+import { welcomeEmail } from './emails.ts';
+import { ResendError, isResendRateLimited, isResendStop, resendWaitMs } from './resend.ts';
+import { syncSubscriber } from './sync.ts';
+import { unsubscribeToken } from './tokens.ts';
+
+/** Subscribers synced per run (Resend allows a few requests a second). */
+export const SYNCS_PER_RUN = 100;
+/** Welcome emails per run. */
+export const WELCOMES_PER_RUN = 40;
+/** Contacts deleted per run. */
+export const CONTACT_DELETIONS_PER_RUN = 50;
+
+const NOT_CONFIGURED: JobResult = { outcome: 'skipped', counts: {}, error: 'not_configured' };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+const CONTACT_ID = /^[A-Za-z0-9-]{1,64}$/u;
+
+/** What the jobs need: the request-side deps without the pool (the runner gives its own). */
+export type NewsJobDeps = Omit<NewsDeps, 'sql' | 'now'>;
+
+/** A `resend_contact` subject: the account and the contact, or null when it is not one. */
+export function readContactSubject(subject: string): { ownerId: string; contactId: string } | null {
+  const at = subject.indexOf(':');
+  const ownerId = subject.slice(0, at);
+  const contactId = subject.slice(at + 1);
+  if (at === -1 || !UUID.test(ownerId) || !CONTACT_ID.test(contactId)) return null;
+  return { ownerId, contactId };
+}
+
+/** The start of the next UTC day: when the day's cap opens again. */
+export function nextUtcDay(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
+async function syncContacts(ctx: JobContext, deps: NewsJobDeps): Promise<JobResult> {
+  const rows = await claimNewsContacts(ctx.sql, ctx.now, SYNCS_PER_RUN, null);
+  const counts = { claimed: rows.length, synced: 0, gone: 0, failed: 0 };
+  for (const row of rows) {
+    if (!ctx.hasTime()) break;
+    // oxlint-disable-next-line no-await-in-loop -- one contact at a time, inside the budget
+    const outcome = await syncSubscriber({ ...deps, sql: ctx.sql }, row, {
+      now: ctx.now,
+      signal: ctx.signal,
+    });
+    if (outcome === 'stopped') break;
+    counts[outcome] += 1;
+  }
+  return { counts };
+}
+
+type WelcomeOutcome = 'sent' | 'failed' | 'given_up' | 'over_cap' | 'rate_limited' | 'stopped';
+
+async function welcomeOne(ctx: JobContext, deps: NewsJobDeps, row: NewsWelcomeRow): Promise<WelcomeOutcome> {
+  if (row.email === null) {
+    await finishNewsWelcome(ctx.sql, row.id, false, ctx.now);
+    return 'given_up';
+  }
+  if (!(await reserveNewsSend(ctx.sql, 'welcomes', ctx.now, deps.dailyCap))) return 'over_cap';
+  const message = welcomeEmail({
+    to: row.email,
+    subscriberId: row.id,
+    unsubscribeToken: await unsubscribeToken(deps.tokenSecret, row.id),
+    links: deps.links,
+  });
+  try {
+    await deps.resend.sendEmail(message, { signal: ctx.signal });
+  } catch (error) {
+    // Stopped mid-call: it may have gone; the idempotency key makes the next try safe.
+    if (isResendStop(error)) return 'stopped';
+    deps.onError?.('news welcome', error);
+    if (error instanceof ResendError && error.definite) await releaseNewsSend(ctx.sql, 'welcomes', ctx.now);
+    if (ctx.now.getTime() - row.dueSince.getTime() >= FOLLOWUP_GIVE_UP_AFTER_MS) {
+      await finishNewsWelcome(ctx.sql, row.id, false, ctx.now);
+      return 'given_up';
+    }
+    const wait = backoffMs(row.attempts + 1, resendWaitMs(error));
+    await deferNewsWelcome(ctx.sql, row.id, new Date(ctx.now.getTime() + wait), true);
+    return isResendRateLimited(error) ? 'rate_limited' : 'failed';
+  }
+  await finishNewsWelcome(ctx.sql, row.id, true, ctx.now);
+  return 'sent';
+}
+
+async function welcomes(ctx: JobContext, deps: NewsJobDeps): Promise<JobResult> {
+  const rows = await claimNewsWelcomes(ctx.sql, ctx.now, WELCOMES_PER_RUN);
+  const counts = { claimed: rows.length, sent: 0, failed: 0, given_up: 0, waiting: 0 };
+  for (const [index, row] of rows.entries()) {
+    if (!ctx.hasTime()) break;
+    // oxlint-disable-next-line no-await-in-loop -- one email at a time, inside the budget and the cap
+    const outcome = await welcomeOne(ctx, deps, row);
+    if (outcome === 'stopped') break;
+    if (outcome === 'over_cap') {
+      // The day's cap is reached: this one and the rest wait for tomorrow (not a failure).
+      const waiting = rows.slice(index);
+      // oxlint-disable-next-line no-await-in-loop -- once, then the loop ends
+      await Promise.all(
+        waiting.map(async (w) => deferNewsWelcome(ctx.sql, w.id, nextUtcDay(ctx.now), false)),
+      );
+      counts.waiting += waiting.length;
+      break;
+    }
+    if (outcome === 'rate_limited') {
+      counts.failed += 1;
+      break;
+    }
+    counts[outcome] += 1;
+  }
+  return { counts };
+}
+
+async function contactDeletions(ctx: JobContext, deps: NewsJobDeps): Promise<JobResult> {
+  return runFollowups(ctx, {
+    kind: 'resend_contact',
+    perRun: CONTACT_DELETIONS_PER_RUN,
+    ownerOf: (subject) => readContactSubject(subject)?.ownerId ?? null,
+    act: async (subject, signal) => {
+      const parsed = readContactSubject(subject);
+      if (parsed === null) throw new RangeError('news: not a resend_contact subject');
+      await deps.resend.deleteContact(parsed.contactId, { signal });
+    },
+    isStop: isResendStop,
+    askedWaitMs: resendWaitMs,
+    isRateLimited: isResendRateLimited,
+  });
+}
+
+async function prune(ctx: JobContext): Promise<JobResult> {
+  return { counts: { pending: await pruneNews(ctx.sql, ctx.now) } };
+}
+
+/** News's jobs for the runner. Without Resend's key the three Resend jobs are skipped. */
+export function newsJobs(deps: NewsJobDeps | null): Job[] {
+  return [
+    {
+      name: 'news.sync_contacts',
+      run: async (ctx) => (deps === null ? NOT_CONFIGURED : syncContacts(ctx, deps)),
+    },
+    {
+      name: 'news.welcome',
+      run: async (ctx) => (deps === null ? NOT_CONFIGURED : welcomes(ctx, deps)),
+    },
+    {
+      name: 'news.resend_deletions',
+      run: async (ctx) => (deps === null ? NOT_CONFIGURED : contactDeletions(ctx, deps)),
+    },
+    { name: 'news.prune', run: prune },
+  ];
+}

@@ -24,3 +24,5 @@ export * as merchantLogos from './merchant-logos/store.ts';
 export { openAiPorts } from './ai/openai.ts';
 export * as billing from './billing.ts';
 export type * from './contracts-billing.ts';
+export * as news from './news/index.ts';
+export type * from './contracts-news.ts';
