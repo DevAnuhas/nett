@@ -1,5 +1,5 @@
 /**
- * Imports one institution logo into apps/web/public/institutions/ (UI run 5, D-050).
+ * Imports one institution logo into apps/web/public/institutions/ (UI run 5, D-050, D-130).
  *
  *   bun scripts/logos/import.ts <code> <downloaded file>
  *
@@ -7,21 +7,26 @@
  * source URL and date in docs/brand-sources.md.
  * - SVG: optimised with svgo (pinned, scripts/logos/svgo.config.mjs), then refused if svgProblems finds
  *   anything that can run, load or embed, or if it cannot scale.
- * - PNG / JPEG / WebP: converted to a PNG whose longest side is 80 px (2x the 40 px tile) with sips,
- *   which keeps the source's metadata (EXIF, XMP); only the picture chunks are kept, then the file
- *   is refused if pngProblems finds anything else.
+ * - PNG / JPEG / WebP: refused unless square and at least 180 px (logoRasterSide), then converted
+ *   with sips to a PNG of its own side capped at 256 px (the iPhone's 32 pt tile at 3x needs 96).
+ *   sips keeps the source's metadata (EXIF, XMP), so only the picture chunks are kept, then the
+ *   file is refused if pngProblems finds anything else.
  * Renders only through <img>, never inline.
  */
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { institutionByCode } from '../../packages/core/src/institutions.ts';
-import { pngProblems, stripPngMetadata } from '../../apps/web/src/lib/institutions/png-safety.ts';
+import {
+  logoRasterSide,
+  pngProblems,
+  pngSize,
+  stripPngMetadata,
+} from '../../apps/web/src/lib/institutions/png-safety.ts';
 import { svgProblems } from '../../apps/web/src/lib/institutions/svg-safety.ts';
 import { run } from '../shortcut/run.ts';
 
 const SVGO = 'svgo@4.0.0';
-const RASTER_PX = 80;
 const OUT_DIR = new URL('../../apps/web/public/institutions/', import.meta.url).pathname;
 const CONFIG = new URL('svgo.config.mjs', import.meta.url).pathname;
 
@@ -52,8 +57,15 @@ async function importRaster(code: string, source: string): Promise<string> {
   const kind = rasterKind(new Uint8Array(await readFile(source)));
   if (kind === null) throw new Error(`refused ${source}: not a PNG, JPEG or WebP file`);
   const work = await mkdtemp(path.join(tmpdir(), 'nett-logo-'));
+  // Full size first, to read the source's real pixels (sips reads every format; the header is PNG's).
+  const full = path.join(work, 'full.png');
+  await run('sips', ['-s', 'format', 'png', source, '--out', full]);
+  const size = pngSize(new Uint8Array(await readFile(full)));
+  if (size === null) throw new Error(`refused ${source}: sips did not make a PNG of it`);
+  const target = logoRasterSide(size.width, size.height);
+  if ('problem' in target) throw new Error(`refused ${source}: ${target.problem}`);
   const converted = path.join(work, `${code}.png`);
-  await run('sips', ['-s', 'format', 'png', '-Z', String(RASTER_PX), source, '--out', converted]);
+  await run('sips', ['-Z', String(target.side), full, '--out', converted]);
   const picture = stripPngMetadata(new Uint8Array(await readFile(converted)));
   const problems = pngProblems(picture);
   if (problems.length > 0) throw new Error(`refused ${source}: ${problems.join('; ')}`);
