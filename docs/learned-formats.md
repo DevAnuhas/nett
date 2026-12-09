@@ -16,7 +16,7 @@ Contents: §1 the engine · §2 what is sent · §3 templates and storage · §4
 | **Validate** | code, every time  | what Apply produced, and the file           | pass, or the exact mismatch (§4)           |
 | **Write**    | the existing code | a validated `ParsedStatement` / `ParsedSms` | `importStatement` / `ingestSms`, unchanged |
 
-1. **The model never produces ledger rows.** It answers which column holds the date, which holds money out, where the opening balance is printed. Code reads every value from the real file with that map.
+1. **The model never produces ledger rows.** It answers which column holds the date, which holds money out, where the opening balance is printed. Code reads every value from the real file with that map. Photos and scans of statements would be the one exception, if the owner approves them ([photos and scanned PDFs](statement-photos.md) §1).
 2. **Everything that depends on a value is decided by code.** The model sees no number and no month or day name (§2), so it cannot choose a date order, a decimal mark or an amount. Code infers the date format and reads the amounts from the real file (§3.2).
 3. **Which way the balances point is code's or the person's, never the model's.** Flipping every amount and every balance together still chains, opens and closes to the cent, so arithmetic alone cannot tell the orientation. A bank account's balances are what it holds; a card's direction is proven by DR or CR printed on its balances, or asked once per card layout (§3.2). An answer that disagrees is held.
 4. **Nothing reaches the ledger unless validation passes** (§4). A template that fails on the file it was learned from is never saved as active, and the file is held with the exact row and difference (§8.1).
