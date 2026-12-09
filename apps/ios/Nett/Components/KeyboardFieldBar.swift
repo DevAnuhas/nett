@@ -5,10 +5,13 @@ import SwiftUI
 // last (NettKit `KeyboardBarAction` decides which). Owner, 9 Dec 2026: Add account's number pads
 // have no return key, so once one was up nothing put it away and the primary button sat under it.
 //
-// One bar per form: a keyboard toolbar on each field draws one bar per field, so the form applies
-// this once, inside its NavigationStack (the toolbar belongs to the page that shows the field).
-// `KeyboardBarScanTests` fails a form that has a number, decimal or phone pad and no bar, and any
-// keyboard toolbar outside this file.
+// It is the form's own bottom inset, not the system's keyboard toolbar: iOS 26 floats a keyboard
+// toolbar's items over the content, so its Next sat on top of the form's primary button (hosted UI
+// test, 9 Dec 2026). As an inset it is laid out with the form: it rides on the keyboard, and the
+// form's own bottom inset (its primary button) sits above it, never under it.
+//
+// One bar per form, applied once. `KeyboardBarScanTests` fails a form that has a number, decimal or
+// phone pad and no bar, and any system keyboard toolbar in the app.
 
 extension View {
   /// Next and Done above the keyboard for a form whose text fields are bound to `focus`
@@ -49,19 +52,32 @@ private struct KeyboardFieldBar<Field: Hashable>: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .toolbar {
-        ToolbarItemGroup(placement: .keyboard) {
-          Spacer()
-          switch KeyboardBarAction(focused: focus.wrappedValue, order: order) {
-          case .next(let field):
-            Button("Next") { focus.wrappedValue = field }
-              .accessibilityIdentifier("keyboard-next")
-          case .done:
-            Button("Done") { focus.wrappedValue = nil }
-              .accessibilityIdentifier("keyboard-done")
-          }
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        // Only while one of the form's fields has the keyboard.
+        if let focused = focus.wrappedValue, order.contains(focused) {
+          bar(KeyboardBarAction(focused: focused, order: order))
         }
       }
       .onDisappear { focus.wrappedValue = nil }
+  }
+
+  private func bar(_ action: KeyboardBarAction<Field>) -> some View {
+    HStack {
+      Spacer()
+      switch action {
+      case .next(let field):
+        Button("Next") { focus.wrappedValue = field }
+          .accessibilityIdentifier("keyboard-next")
+      case .done:
+        Button("Done") { focus.wrappedValue = nil }
+          .fontWeight(.semibold)
+          .accessibilityIdentifier("keyboard-done")
+      }
+    }
+    .buttonStyle(.borderless)
+    .tint(Color.palette.accent)
+    .frame(minHeight: ControlSpacing.minimumTarget)
+    .padding(.horizontal, 16)
+    .background(.bar)
   }
 }

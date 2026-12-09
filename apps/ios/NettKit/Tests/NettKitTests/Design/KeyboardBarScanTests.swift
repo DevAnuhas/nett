@@ -5,7 +5,7 @@ import Testing
 /// put it away, and the primary button sat under it. Every form with a number, decimal or phone pad
 /// now applies the one keyboard bar (`keyboardFieldBar`, Nett/Components/KeyboardFieldBar.swift):
 /// Next and Done above the keyboard. These scans keep a new pad from arriving without it, and keep
-/// keyboard toolbars in that one place (one per field would draw one bar per field).
+/// bars in that one place (one per field would draw one bar per field).
 @Suite("Design: every number pad has Next or Done above it")
 struct KeyboardBarScanTests {
   static let component = "Nett/Components/KeyboardFieldBar.swift"
@@ -59,14 +59,16 @@ struct KeyboardBarScanTests {
     #expect(problems.isEmpty, "\n\(problems.joined(separator: "\n"))")
   }
 
-  @Test("keyboard toolbars live only in the bar's component, which carries the UI tests' identifiers")
+  /// iOS 26 floats a keyboard toolbar's items over the content: its Next sat on the form's primary
+  /// button (hosted UI test, 9 Dec 2026). The bar is the form's own bottom inset instead.
+  @Test("no system keyboard toolbar anywhere: the bar is a bottom inset, with the UI tests' identifiers")
   func onePlace() throws {
-    for file in try SwiftSource.files(in: ["Nett"]) where file.path != Self.component {
+    for file in try SwiftSource.files(in: ["Nett"]) {
       let toolbars = file.matches(#"placement:\s*\.keyboard\b"#)
       #expect(toolbars.isEmpty, "\(file.path): line \(toolbars.map { file.line(at: $0.lowerBound) }): use keyboardFieldBar")
     }
     let bar = try Self.source(Self.component)
-    #expect(bar.matches(#"ToolbarItemGroup\(placement: \.keyboard\)"#).count == 1)
+    #expect(bar.matches(#"\.safeAreaInset\(edge: \.bottom, spacing: 0\)"#).count == 1)
     let literals = bar.literals.map { bar.literal($0) }
     #expect(literals.filter { $0 == "keyboard-next" }.count == 1)
     #expect(literals.filter { $0 == "keyboard-done" }.count == 1)
