@@ -2,6 +2,8 @@ import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
 import { Slot } from 'radix-ui';
+// Nett: a wrapping label keeps its amounts whole (the owner's rule; see `wrap` below).
+import { MoneyProse } from '@/components/nett/money-prose';
 
 /*
  * Nett: every size keeps a >= 44 px touch target. `sm` and `icon-sm` are drawn smaller but
@@ -32,10 +34,25 @@ const buttonVariants = cva(
         icon: "size-11 rounded-full [&_svg:not([class*='size-'])]:size-5",
         'icon-sm': cn('size-9 rounded-full', HIT_AREA),
       },
+      /*
+       * Nett: a label that carries a name or an amount ("Record Rs 2,000.00 from Ama", "Revoke
+       * <device>") wraps inside the button instead of running out of it on a narrow phone. The
+       * button keeps its size's height as a minimum and may shrink to its container.
+       */
+      wrap: {
+        true: 'h-auto max-w-full min-w-0 shrink py-2 text-balance whitespace-normal',
+        false: '',
+      },
     },
+    compoundVariants: [
+      { wrap: true, size: 'default', className: 'min-h-11' },
+      { wrap: true, size: 'sm', className: 'min-h-9 py-1.5' },
+      { wrap: true, size: 'lg', className: 'min-h-13 py-2.5' },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',
+      wrap: false,
     },
   },
 );
@@ -44,7 +61,9 @@ function Button({
   className,
   variant = 'default',
   size = 'default',
+  wrap = false,
   asChild = false,
+  children,
   ...props
 }: React.ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & {
@@ -57,9 +76,19 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, wrap, className }))}
       {...props}
-    />
+    >
+      {/* A wrapping plain-text label is one run of text (a flex button would lay its pieces side by
+          side), breaks at any space but the one after "Rs", and breaks a word longer than the button. */}
+      {wrap === true && !asChild && typeof children === 'string' ? (
+        <span className="min-w-0 break-words">
+          <MoneyProse text={children} />
+        </span>
+      ) : (
+        children
+      )}
+    </Comp>
   );
 }
 

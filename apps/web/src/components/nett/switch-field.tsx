@@ -2,6 +2,7 @@
 import { useId } from 'react';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { describedBy } from '@/lib/aria';
 import { cn } from '@/lib/utils';
 
 interface SwitchFieldProps {
@@ -33,6 +34,7 @@ export function SwitchField({
 }: SwitchFieldProps) {
   const id = useId();
   const hintId = useId();
+  const errorId = useId();
   return (
     <div className={cn('flex items-start justify-between gap-4', className)}>
       <div className="flex min-w-0 flex-col gap-1">
@@ -45,7 +47,7 @@ export function SwitchField({
           </p>
         )}
         {error === null ? null : (
-          <p role="alert" className="text-sm font-medium text-attention">
+          <p id={errorId} role="alert" className="text-sm font-medium text-attention">
             {error}
           </p>
         )}
@@ -56,7 +58,7 @@ export function SwitchField({
         checked={checked}
         onCheckedChange={onCheckedChange}
         disabled={disabled}
-        aria-describedby={hint === undefined ? undefined : hintId}
+        aria-describedby={describedBy(hint !== undefined && hintId, error !== null && errorId)}
         className="mt-0.5"
       />
     </div>

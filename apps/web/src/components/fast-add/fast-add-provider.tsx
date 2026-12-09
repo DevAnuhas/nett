@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { isEditableTarget } from '@/lib/questions/keys';
+import { opensFastAdd } from '@/lib/entries/fast-add-key';
 import { FastAddContext } from './fast-add-context';
 import { FastAddSheet } from './fast-add-sheet';
 
@@ -15,10 +15,7 @@ export function FastAddProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'n' && event.key !== 'N') return;
-      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
-      if (isEditableTarget(event.target)) return;
-      if (document.querySelector('[role="dialog"]') !== null) return;
+      if (!opensFastAdd(event, document)) return;
       event.preventDefault();
       setOpen(true);
     }

@@ -34,8 +34,9 @@ export function TextField({
         inputMode={inputMode}
         maxLength={maxLength}
         autoComplete="off"
+        aria-describedby={hint === undefined ? undefined : `${id}-hint`}
       />
-      {hint === undefined ? null : <FieldDescription>{hint}</FieldDescription>}
+      {hint === undefined ? null : <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
     </Field>
   );
 }

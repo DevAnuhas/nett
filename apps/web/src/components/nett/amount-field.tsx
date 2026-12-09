@@ -5,6 +5,7 @@ import type { Currency, Minor } from '@nett/core/types.ts';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
 import { formatPlain } from '@nett/core/money.ts';
+import { describedBy } from '@/lib/aria';
 import { parseAmountInput } from '@/lib/format/amount-input';
 
 interface AmountFieldProps {
@@ -41,6 +42,8 @@ export function AmountField({
   className,
 }: AmountFieldProps) {
   const id = useId();
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
   const [text, setText] = useState(defaultMinor === null ? defaultText : formatPlain(defaultMinor, currency));
   const [error, setError] = useState<string | null>(null);
   const parsed = parseAmountInput(text, currency);
@@ -84,11 +87,12 @@ export function AmountField({
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- forwarded; set only where entering the amount is the sheet's single purpose
           autoFocus={autoFocus}
           aria-invalid={error !== null}
+          aria-describedby={describedBy(hint !== undefined && hintId, error !== null && errorId)}
           className="nett-amount text-lg font-medium pointer-coarse:text-lg"
         />
       </InputGroup>
-      {hint === undefined ? null : <FieldDescription>{hint}</FieldDescription>}
-      {error === null ? null : <FieldError>{error}</FieldError>}
+      {hint === undefined ? null : <FieldDescription id={hintId}>{hint}</FieldDescription>}
+      {error === null ? null : <FieldError id={errorId}>{error}</FieldError>}
       {name === undefined ? null : (
         <input
           type="hidden"

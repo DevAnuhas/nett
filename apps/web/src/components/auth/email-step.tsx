@@ -3,11 +3,10 @@ import { KeyRound, Mail } from 'lucide-react';
 import { useCallback, useTransition } from 'react';
 import type { ChangeEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import type { CodeRequestState } from '@/lib/actions/auth';
 import { emailStepCopy } from '@/lib/auth/sign-in-mode';
 import { usePasskeySignIn } from '@/lib/auth/use-passkey';
+import { EmailField } from './email-field';
 import { LiveNotice } from './live-notice';
 import { sendNotice } from './send-notice';
 
@@ -49,7 +48,6 @@ export function EmailStep(props: EmailStepProps) {
   const linkSent = copy.sent !== null && showSendResult && send.status === 'sent' ? copy.sent : null;
   const passkey = usePasskeySignIn(next, codes);
   const [, startTransition] = useTransition();
-  const invalid = showSendResult && send.status === 'error';
 
   const handleEmail = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
@@ -67,22 +65,11 @@ export function EmailStep(props: EmailStepProps) {
     <div className="flex flex-col gap-6">
       <form action={sendAction} onSubmit={onSend} className="flex flex-col gap-4">
         <input type="hidden" name="next" value={next} />
-        <Field data-invalid={invalid}>
-          <FieldLabel htmlFor="email">Email</FieldLabel>
-          <Input
-            id="email"
-            name="email"
-            type="email"
-            inputMode="email"
-            autoComplete="username webauthn"
-            placeholder="you@example.com"
-            value={email}
-            onChange={handleEmail}
-            required
-            aria-invalid={invalid}
-          />
-          {invalid ? <FieldError>{send.message}</FieldError> : null}
-        </Field>
+        <EmailField
+          value={email}
+          onChange={handleEmail}
+          error={showSendResult && send.status === 'error' ? send.message : null}
+        />
         {showSendResult && send.status === 'limited' ? (
           <LiveNotice notice={sendNotice(send.limit, now, codes)} />
         ) : null}

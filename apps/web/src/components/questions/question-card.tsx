@@ -3,13 +3,13 @@ import { useCallback } from 'react';
 import type { MouseEvent } from 'react';
 import type { QuestionCard as QuestionCardData } from '@nett/server/contracts.ts';
 import { Button } from '@/components/ui/button';
-import { Chip } from '@/components/nett/chip';
 import { OptionButton } from '@/components/nett/option-button';
 import { MAX_NUMBERED_OPTIONS } from '@/lib/questions/keys';
 import { aiHint, questionFlag } from '@/lib/questions/card';
 import { isCashCount, splitOptions } from '@/lib/questions/options';
 import { cn } from '@/lib/utils';
 import { QuestionCashCount } from './question-cash-count';
+import { QuestionPrompt } from './question-prompt';
 
 interface QuestionCardProps {
   question: QuestionCardData;
@@ -55,21 +55,7 @@ export function QuestionCard({
         className,
       )}
     >
-      <header className="flex flex-col gap-1.5">
-        {flag === null ? null : (
-          <Chip kind="attention" className="self-start">
-            {flag}
-          </Chip>
-        )}
-        <h3
-          id={headingId}
-          tabIndex={-1}
-          className="text-lg font-semibold tracking-tight text-pretty outline-none"
-        >
-          {question.prompt}
-        </h3>
-        {question.detail === null ? null : <p className="text-sm text-muted-foreground">{question.detail}</p>}
-      </header>
+      <QuestionPrompt headingId={headingId} prompt={question.prompt} detail={question.detail} flag={flag} />
       {question.proposal === null ? null : (
         <Button type="button" variant="secondary" disabled={disabled} onClick={onSomethingElse}>
           Review remembered split

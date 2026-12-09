@@ -74,6 +74,7 @@ export function FastAddSheet({ open, onOpenChange }: FastAddSheetProps) {
         <Button
           type="submit"
           size="lg"
+          wrap
           disabled={data === null || view.input === null || pending}
           aria-busy={pending}
         >

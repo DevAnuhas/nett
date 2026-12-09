@@ -18,6 +18,7 @@
  */
 import type { Currency } from '@nett/core/types.ts';
 import type { ShareRelation } from './contracts-ai.ts';
+import type { FormatModelPort } from './contracts-formats.ts';
 
 /** A model score as integer basis points, 0-10,000 (0.8 is 8,000), so thresholds compare exactly. */
 export type ScoreBps = number;
@@ -165,4 +166,6 @@ export interface AiModelPort {
 /** What the AI use-cases need from outside the database, passed in by each adapter. */
 export interface AiPorts {
   model: AiModelPort;
+  /** Learning statement and SMS formats (D-131): absent unless format learning is on. */
+  formats?: FormatModelPort;
 }

@@ -1,8 +1,8 @@
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { formatMoney } from '@nett/core/money.ts';
 import { Amount } from '@/components/nett/amount';
 import type { SpendingRow as SpendingRowData } from '@/lib/format/spending';
+import { CapLine } from './cap-line';
 import { SpendingBar } from './spending-bar';
 
 /** One category this cycle: its total, its cap if it has one, and a way into its transactions. */
@@ -20,10 +20,7 @@ export function SpendingRow({ row }: { row: SpendingRowData }) {
         {row.cap === null ? null : (
           <>
             <SpendingBar fill={row.cap.fill} over={row.cap.over} />
-            <span className={row.cap.over ? 'text-sm font-medium text-attention' : 'text-sm text-subtle'}>
-              {row.cap.over ? 'Over the ' : 'Of a '}
-              {formatMoney(row.cap.limit)} cap
-            </span>
+            <CapLine limit={row.cap.limit} over={row.cap.over} />
           </>
         )}
       </span>

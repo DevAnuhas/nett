@@ -71,7 +71,7 @@ export function SharedBillForm({ categories, people, bill = null }: SharedBillFo
         onWeight={handleWeight}
         problem={sharesProblem(fields, people)}
       />
-      <Button type="submit" size="lg" disabled={pending || input === null} aria-busy={pending}>
+      <Button type="submit" size="lg" wrap disabled={pending || input === null} aria-busy={pending}>
         {addOrSaveLabel('shared bill', fields.name, bill !== null)}
       </Button>
     </form>

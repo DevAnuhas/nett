@@ -181,4 +181,68 @@ describe('heldExplanation', () => {
     );
     expect(e.why).toContain('8000000009');
   });
+
+  it('asks which account when the file names none, with words installed apps show too', () => {
+    const message =
+      'This statement doesn’t say which account it is for. Import it again and choose the account.';
+    const e = heldExplanation(held({ heldReason: { kind: 'account_not_named', message } }), TODAY);
+    expect(e).toMatchObject({
+      title: 'Held: which account is this?',
+      why: message,
+      action: 'Import and choose the account',
+      relearn: false,
+    });
+  });
+
+  it('explains a learned layout’s failed check with the row and difference, never blaming the bank', () => {
+    const e = heldExplanation(
+      held({
+        selfCheck: {
+          ok: false,
+          rowsChecked: 4,
+          failure: {
+            kind: 'row_balance',
+            seq: 0,
+            txnDate: '2026-11-02',
+            description: 'SAMPLE GROCER COLOMBO',
+            expected: LKR(2_625_000),
+            printed: LKR(2_375_000),
+            difference: LKR(-250_000),
+          },
+        },
+        heldReason: {
+          kind: 'format_check_failed',
+          message: 'Row 9 (2026-11-02, SAMPLE GROCER COLOMBO) doesn’t add up.',
+          check: 'balance_chain',
+          line: 9,
+        },
+      }),
+      TODAY,
+    );
+    expect(e.title).toBe('Held: Rs 2,500.00 doesn’t add up');
+    expect(e.why).toBe('Row 9 (2026-11-02, SAMPLE GROCER COLOMBO) doesn’t add up.');
+    expect(e.facts.map((f) => f.label)).toStrictEqual([
+      'The rows above add up to',
+      'The statement prints',
+      'Difference',
+    ]);
+    expect(e.nextStep).toContain('Look at row 9 of the file');
+    expect(e.relearn).toBe(true);
+  });
+
+  it('explains a learned layout’s check without numbers in plain words', () => {
+    const e = heldExplanation(
+      held({
+        heldReason: {
+          kind: 'format_check_failed',
+          message: 'This file prints no balances, so Nett can’t check that its rows add up.',
+          check: 'unverifiable',
+          line: null,
+        },
+      }),
+      TODAY,
+    );
+    expect(e).toMatchObject({ title: 'Held: this file doesn’t check out', amount: null, facts: [] });
+    expect(e.nextStep).toContain('Check the file.');
+  });
 });
