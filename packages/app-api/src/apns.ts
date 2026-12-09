@@ -195,7 +195,7 @@ export function payloadSize(payload: ApnsPayload): number {
 export type ApnsResult =
   | { status: 'sent'; apnsId: string | null }
   /** The token is dead (410, or 400 BadDeviceToken / DeviceTokenNotForTopic): delete the row. */
-  | { status: 'drop_token'; reason: string }
+  | { status: 'drop_token'; reason: string; invalidatedAt?: number }
   /** Worth another try later (429, 5xx, an expired provider token, network). */
   | { status: 'retry'; reason: string }
   /** Our request is wrong; retrying will not help. */
@@ -206,21 +206,34 @@ export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 const DEAD_TOKEN_REASONS = new Set(['BadDeviceToken', 'DeviceTokenNotForTopic', 'Unregistered']);
 const RETRY_REASONS = new Set(['ExpiredProviderToken', 'TooManyProviderTokenUpdates']);
 
-async function reasonOf(res: Response): Promise<string> {
+async function responseError(res: Response): Promise<{ reason: string; invalidatedAt?: number }> {
   try {
     const body: unknown = await res.json();
-    const reason: unknown = typeof body === 'object' && body !== null ? Reflect.get(body, 'reason') : null;
-    return typeof reason === 'string' ? reason.slice(0, 100) : `HTTP ${res.status}`;
+    if (typeof body === 'object' && body !== null) {
+      const reason: unknown = Reflect.get(body, 'reason');
+      const timestamp: unknown = Reflect.get(body, 'timestamp');
+      return {
+        reason: typeof reason === 'string' ? reason.slice(0, 100) : `HTTP ${res.status}`,
+        ...(res.status === 410 &&
+        typeof timestamp === 'number' &&
+        Number.isSafeInteger(timestamp) &&
+        timestamp > 0
+          ? { invalidatedAt: timestamp }
+          : {}),
+      };
+    }
   } catch {
-    return `HTTP ${res.status}`;
+    // An empty or malformed provider error still has an HTTP status.
   }
+  return { reason: `HTTP ${res.status}` };
 }
 
 /** Classifies an APNs response (exported for tests). */
 export async function apnsResult(res: Response): Promise<ApnsResult> {
   if (res.status === 200) return { status: 'sent', apnsId: res.headers.get('apns-id') };
-  const reason = await reasonOf(res);
-  if (res.status === 410 || DEAD_TOKEN_REASONS.has(reason)) return { status: 'drop_token', reason };
+  const error = await responseError(res);
+  const { reason } = error;
+  if (res.status === 410 || DEAD_TOKEN_REASONS.has(reason)) return { status: 'drop_token', ...error };
   if (res.status === 429 || res.status >= 500 || RETRY_REASONS.has(reason)) {
     return { status: 'retry', reason };
   }

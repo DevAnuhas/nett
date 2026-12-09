@@ -15,6 +15,7 @@ describe('sandbox APNs canary arming', () => {
   it.each([
     [undefined, 'production'],
     ['on', 'production'],
+    ['owner-sandbox', 'production'],
     ['canary', 'preview'],
     ['canary', undefined],
   ])('leaves delivery disabled for flag %s and deployment %s', async (flag, deployment) => {

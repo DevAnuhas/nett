@@ -8,6 +8,7 @@ import { createDispatchHandler } from '@nett/server/platform/routes.ts';
 import { serverEnv } from '@/env';
 import { getSql, keepAlive } from '@/lib/server/db';
 import { sendConfiguredApnsCanary } from '../../_lib/apns-canary';
+import { configuredApnsOutbox } from '../../_lib/apns-outbox';
 import { webPushSender } from '../../_lib/push-sender';
 
 export const maxDuration = 60;
@@ -19,6 +20,7 @@ export async function POST(request: Request): Promise<Response> {
     cronSecret: env.CRON_SECRET,
     sender: webPushSender(env),
     apnsCanary: async () => sendConfiguredApnsCanary(getSql(), env),
+    apnsOutbox: configuredApnsOutbox(env),
     aiPorts: openAiPorts(env.OPENAI_API_KEY ?? null),
     afterResponse: after,
   });

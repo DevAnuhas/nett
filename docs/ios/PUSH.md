@@ -1,6 +1,14 @@
 # Push to the iPhone app (APNs)
 
-The iPhone registers its token and environment with `POST /v1/push-tokens`. Tokens are owner-scoped and bound to the sign-in that registered them. Routine outbox dispatch delivers web push. The web dispatch route can also send one sandbox test on explicit request.
+The iPhone registers its token and environment with `POST /v1/push-tokens`. Tokens are owner-scoped and bound to the sign-in that registered them. The existing notification outbox can deliver to web subscriptions and one explicitly approved iPhone development binding.
+
+## Routine owner delivery
+
+Enable this path in the Production web runtime with `NETT_APNS=owner-sandbox` and the exact `APNS_OUTBOX_OWNER_ID`, `APNS_OUTBOX_BINDING_ID` and `APNS_OUTBOX_SESSION_ID` confirmed for the opted-in iPhone. Confirm the development entitlement, notification permission, live binding and an empty eligible outbox before enabling. Keep those identifiers private. Use the existing Sandbox, Topic Specific key for `com.arnoandco.nett`.
+
+The existing urgent trigger and five-minute sweep dispatch ordinary outbox alerts with the same one-day queue lifetime and first-success settlement. APNs uses immediate delivery. A known retry response cools down that binding for one existing outbox lease. An uncertain result stays recorded for that alert. A current dead-token response retires that exact binding. Sign-out, account deletion and token takeover revoke access to it. iOS controls on-device presentation according to notification permission.
+
+Deploy the additive migration before the web release. Publish and verify with the delivery flag absent, then enable the single approved binding. Remove the setting and promote the unarmed deployment to stop native sending. APNs acceptance and visible delivery are separate observations.
 
 ## Sandbox canary
 
@@ -22,4 +30,4 @@ A request consumes its attempt before calling Apple. It rechecks the binding and
 | `APNS_CANARY_SESSION_ID` | The sign-in session ID on that registration                                               |
 | `NETT_APNS`              | Leave unset until the opt-in and release checks. The exact value `canary` arms this path. |
 
-The transport connects to Apple's sandbox over TLS and HTTP/2. Production tokens and production APNs hosts are outside the canary's scope. Routine APNs fan-out remains a separate release decision.
+The transport connects to Apple's sandbox over TLS and HTTP/2. The production canary completed once and its binding's attempt is consumed.
