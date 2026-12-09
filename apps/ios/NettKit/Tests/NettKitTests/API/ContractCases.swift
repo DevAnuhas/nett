@@ -149,7 +149,7 @@ enum ContractCases {
     "get-capture": ContractCase { api, _ in try await api.bankSMSCapture() },
     "get-devices": ContractCase(call: { api, _ in try await api.devices() }, wrapperKey: "devices"),
     "post-device": ContractCase { api, f in try await api.createDevice(name: try f.body(CreateDeviceInput.self).name) },
-    "get-sms-senders": ContractCase { api, _ in try await api.smsSenders() },
+    "get-sms-senders": ContractCase(call: { api, _ in try await api.smsSenders() }, wrapperKey: "senders"),
     "post-sms-sender": ContractCase { api, f in try await api.bindSmsSender(try f.body(SmsSenderInput.self)) },
     "delete-sms-sender": ContractCase { api, f in
       // The recorded path carries the sender percent-encoded (`%2B94…`); the client encodes it.
