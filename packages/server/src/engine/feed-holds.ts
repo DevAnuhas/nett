@@ -4,11 +4,14 @@ import type { Money } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { writeAuditRow } from '../db.ts';
 import type { HeldBankMessage } from '../contracts.ts';
-import { loadProfile, lockPlace } from './places.ts';
+import { loadProfile, lockPlace, tryLockPlace } from './places.ts';
 import { HELD_REASON, heldMark, joinFits, readFeed, tooManyCandidates } from './feed-duplicates.ts';
 import type { AccountMovement, FeedLine } from './feed-duplicates.ts';
 import { isUuid, jsonValue, toInstant } from './rows.ts';
 import { insertEvidence } from './write.ts';
+
+/** toISOString's shape, as Postgres's to_char writes it in UTC. */
+const ISO_UTC = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
 
 /** How long a held message stays in the queue: the longest feed capture window. */
 export const HELD_MESSAGE_DAYS = 31;
@@ -45,13 +48,19 @@ export async function listHeldBankMessages(
 ): Promise<HeldBankMessage[]> {
   const profile = await loadProfile(ctx);
   const since = addDays(dateInZone(ctx.now, profile.timeZone), -HELD_MESSAGE_DAYS);
+  // When each was held, as ISO text in UTC: `heldAt` is written with toISOString, and received_at
+  // is formatted the same, so text order is time order. Compared as text, never cast: a malformed
+  // value cannot break the queue.
   const rows = await ctx.tx<HeldRow[]>`
-    select id, parse->>'accountId' as account_id, received_at, parse->'held' as held
-    from nett.originals
-    where kind = 'sms' and status = 'unrouted' and parse->>'error' = ${HELD_REASON}
-      and coalesce((parse->>'heldAt')::timestamptz, received_at)
-          >= (${since}::date::timestamp at time zone ${profile.timeZone})
-    order by coalesce((parse->>'heldAt')::timestamptz, received_at) desc, id limit ${limit}`;
+    with held as (
+      select id, parse->>'accountId' as account_id, received_at, parse->'held' as held,
+             coalesce(parse->>'heldAt', to_char(received_at at time zone 'UTC', ${ISO_UTC})) as held_at
+      from nett.originals
+      where kind = 'sms' and status = 'unrouted' and parse->>'error' = ${HELD_REASON}
+    )
+    select id, account_id, received_at, held from held
+    where held_at >= to_char((${since}::date::timestamp at time zone ${profile.timeZone}) at time zone 'UTC', ${ISO_UTC})
+    order by held_at desc, received_at desc, id limit ${limit}`;
   return rows.map((row) => ({
     originalId: row.id,
     accountId: row.account_id,
@@ -200,6 +209,12 @@ export async function settleHeldMessages(
  * into it by `settlesInto`, the test a new payment must pass, oldest first. A kept payment that
  * already has an SMS (one moved here a moment ago included), or another payment that fits as
  * exactly, keeps the message from moving. Each move is audited (`message.moved`).
+ *
+ * Locks (D-070): the kept payment is locked as the SMS join locks its posting and read again under
+ * the lock, so a void that won the race leaves nothing to move to. A message moves only under its
+ * account's posting lock, which the answer took before its payment's (`lockSettledAccounts`); it
+ * is never waited for here, after the payment's lock: when another request holds it, the message
+ * is held again instead.
  */
 async function moveToKept(
   ctx: Ctx,
@@ -208,9 +223,11 @@ async function moveToKept(
 ): Promise<Set<string>> {
   const moved = new Set<string>();
   if (!isUuid(from.keptId)) return moved;
+  await ctx.tx`select id from nett.transactions where id = ${from.keptId} for no key update`;
   for (const message of messages) {
     const accountId: unknown = message.parse.accountId;
-    if (typeof accountId !== 'string') continue;
+    // oxlint-disable-next-line no-await-in-loop -- one account's lock at a time, never waited for
+    if (typeof accountId !== 'string' || !(await tryLockPlace(ctx, 'import', accountId))) continue;
     // Read for each message: one moved before it has made the kept payment's SMS seen.
     // oxlint-disable-next-line no-await-in-loop -- each message sees the moves before it
     const kept = await readRecorded(ctx, accountId, [from.keptId]);
