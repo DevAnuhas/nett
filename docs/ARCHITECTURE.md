@@ -4,19 +4,20 @@ This document pins the shared contracts every part of Nett builds against. Code 
 
 Pinned artefacts referenced below:
 
-| Contract                                                    | File                                          |
-| ----------------------------------------------------------- | --------------------------------------------- |
-| Database schema, RLS, invariants                            | `supabase/migrations/20261202000001_init.sql` |
-| Domain types, enums, parser interface, question/rule shapes | `packages/core/src/types.ts`                  |
-| Money arithmetic                                            | `packages/core/src/money.ts`                  |
-| Parser registry                                             | `packages/core/src/parsers/index.ts`          |
-| Server API (read models, inputs)                            | `packages/server/src/contracts.ts`            |
-| Server use-case signatures                                  | `packages/server/src/*.ts` stubs              |
-| Request context, RLS-scoped transactions, audit             | `packages/server/src/db.ts`                   |
-| MCP tool names, scopes, input schemas                       | `packages/mcp/src/schemas.ts`                 |
-| AI questions and memory: design, routes, schema plan        | `docs/ai.md`                                  |
-| AI contract: proposals, memory, model payloads              | `packages/server/src/contracts-ai*.ts`        |
-| AI disclosure copy (one source)                             | `packages/core/src/ai-disclosure.ts`          |
+| Contract                                                    | File                                                                  |
+| ----------------------------------------------------------- | --------------------------------------------------------------------- |
+| Database schema, RLS, invariants                            | `supabase/migrations/20261202000001_init.sql`                         |
+| Domain types, enums, parser interface, question/rule shapes | `packages/core/src/types.ts`                                          |
+| Money arithmetic                                            | `packages/core/src/money.ts`                                          |
+| Parser registry                                             | `packages/core/src/parsers/index.ts`                                  |
+| Server API (read models, inputs)                            | `packages/server/src/contracts.ts`                                    |
+| Server use-case signatures                                  | `packages/server/src/*.ts` stubs                                      |
+| Request context, RLS-scoped transactions, audit             | `packages/server/src/db.ts`                                           |
+| MCP tool names, scopes, input schemas                       | `packages/mcp/src/schemas.ts`                                         |
+| AI questions and memory: design, routes, schema plan        | `docs/ai.md`                                                          |
+| AI contract: proposals, memory, model payloads              | `packages/server/src/contracts-ai*.ts`                                |
+| AI disclosure copy (one source)                             | `packages/core/src/ai-disclosure.ts`                                  |
+| Learned formats: design, what is sent, templates            | `docs/learned-formats.md`, `packages/server/src/contracts-formats.ts` |
 
 ---
 
@@ -39,6 +40,7 @@ packages/core/                Pure domain logic. No IO.
   src/parsers/**              [parsers]       bank plug-ins + fixtures + merchant normaliser
   src/ledger/** reconcile/** rules/** questions/**  [engine]
   src/planning/**             [planning]
+  src/formats/**              [import]        learned statement templates: sample, resolve, apply, validate (D-131)
 packages/server/              Use-cases over Postgres (postgres.js). Node + Deno.
   src/db.ts errors.ts contracts.ts   [orchestrator]
   src/ingest.ts imports.ts review.ts entries.ts transactions.ts   [engine]
@@ -208,7 +210,7 @@ Budget: an SMS becomes an estimated transaction within one request (< 1 s server
 The pure planner (`core/reconcile`) computes everything; the use-case loads inputs, calls it, writes the plan in **one** DB transaction, then re-checks the balance in SQL before commit.
 
 0. **Store the original.** sha256 of the bytes = file fingerprint. Same bytes imported before → `duplicate_file` (return the previous result). Upload to Storage `originals/<owner_id>/statements/<yyyy>/<uuid>.<ext>`.
-1. **Detect + parse** with the plug-in (`detectStatementParser`). Unknown format → `failed` (`unsupported`).
+1. **Detect + parse** with the plug-in (`detectStatementParser`), else with one of the person's learned templates (`nett.learned_formats`, [learned formats](learned-formats.md), D-131): deterministic, no model, and every check of its §4 first. A template that matches but fails a check → held `format_check_failed` with the rule, the row and the difference. Nothing reads it → `failed` (`unsupported`). Learning a new layout is a separate use-case (`formats.learnStatementFormat`), off until its disclosure is approved.
 2. **Route** `ParsedStatement.account` → place via aliases (or `input.accountId`). Unknown → held `unknown_account` (the UI offers "Add this account" then re-run).
 3. **(a) Self-consistency.** `running = opening`; for each row `running += amount`; when the row prints a balance it must equal `running`; finally `running` must equal `closing`. First failure → held `self_check_failed` with the row, expected, printed and difference.
    **Track from (D-057).** A self-consistent file is then cut at `profiles.track_from` (core `statementFrom`): the leading rows dated before it are left out (`summary.beforeStart`), the statement opens on that day with its own running balance at the end of the day before (the printed balance of the last earlier row, else the opening plus the earlier rows), and its rows are renumbered from 0. Every later step sees only the cut statement, so the opening line lands on the day before the start and the rest reconciles to the cent. A statement that ends before the start is held `before_track_from` with nothing imported.

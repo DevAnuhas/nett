@@ -31,6 +31,8 @@ const AUTHENTICATED_DEFINERS = new Set([
   'ai_reserve_budget',
   'ai_lock_category_owner',
   'ai_explain_rate_anchor',
+  // Learned formats (D-131): the learning rate's anchor, counted like Explain's, auth.uid()'s only.
+  'ai_format_rate_anchor',
   // Operator-only aggregate reporting and settings. Both check the caller's membership.
   'admin_ai_snapshot',
   'admin_ai_settings',
