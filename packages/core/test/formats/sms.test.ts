@@ -330,6 +330,9 @@ const FEE_SMS =
 /** A balance notice after a purchase: its one figure is the balance, never an amount. */
 const BALANCE_ONLY_SMS =
   'Lanka Sample Bank: your card ending #4321 was used at SAMPLE CAFE on 14/11/26. Avl Bal LKR 23,456.78';
+/** A debit whose balance follows plain words ('leaving'), not a balance's own. */
+const LEAVING_SMS =
+  'Lanka Sample Bank: LKR 1,250.00 debited from A/C XXXX0001 at SAMPLE CAFE, leaving LKR 23,456.78.';
 /** A credit to an account printed with its currency ('LKR 0012345'): the account is no money figure. */
 const CURRENCY_ACCOUNT_SMS = 'Lanka Sample Bank: LKR 2,500.00 credited to LKR 0012345 on 14/11/26.';
 
@@ -350,6 +353,23 @@ describe('the amount and the balance, the right way round (D-132)', () => {
     const result = resolve(swapped, PURCHASE_SMS, PURCHASE_RECEIVED);
     expect(result).toMatchObject({ ok: false, failure: 'unsure' });
     expect(result).not.toHaveProperty('reading');
+  });
+
+  it('refuses the two swapped when no balance words come before the amount: the order alone says so', () => {
+    const swapped = {
+      is_transaction: true,
+      kind: 'card_purchase',
+      slots: [
+        { name: 'balance', text: '#,###.##' },
+        { name: 'account', text: '########' },
+        { name: 'merchant', text: 'SAMPLE CAFE' },
+        { name: 'amount', text: '##,###.##' },
+      ],
+    };
+    expect(resolve(swapped, LEAVING_SMS, TWO_FIGURES_RECEIVED)).toMatchObject({
+      ok: false,
+      failure: 'unsure',
+    });
   });
 
   it('refuses a fee marked as the amount beside a balance marked right: a figure is left over', () => {

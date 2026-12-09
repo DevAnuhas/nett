@@ -52,6 +52,7 @@ describe('a bound sender’s alert with a do-not-share warning', () => {
 
   it.each([
     ['in two groups', `${ALERT} Ref 000 000. Never share your OTP.`],
+    ['in two groups at the very end', `${ALERT} Never share your OTP. Ref 000 000`],
     ['glued to a letter by a dash', `${ALERT} G-000000. Never share your OTP.`],
     ['with a dash after it', `${ALERT} 000000- Never share your OTP.`],
     ['in Tamil digits', `${ALERT} ௦௦௦௦௦௦ Never share your OTP.`],
