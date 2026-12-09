@@ -92,7 +92,7 @@ describe('the review queue (GET /v1/questions): an unsure bank message', () => {
         { id: 'n', label: 'Not a payment', action: { type: 'sms_dismiss' }, rulable: false },
       ],
       bestOptionId: 'o1',
-      amount: { minor: 64_000, currency: 'LKR' },
+      amount: { minor: 64_000, currency: 'LKR', formatted: 'Rs 640.00' },
       urgent: false,
       transaction: null,
       createdAt: 'AT',
