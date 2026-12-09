@@ -180,6 +180,17 @@ export async function lockPlace(ctx: Ctx, purpose: PlaceLock, placeId: string): 
 }
 
 /**
+ * The same lock without waiting: true when this transaction holds it now, because it already did
+ * or just took it; false when another holds it. For a step that runs after locks a waiter must not
+ * follow (D-070): it gives up instead of waiting.
+ */
+export async function tryLockPlace(ctx: Ctx, purpose: PlaceLock, placeId: string): Promise<boolean> {
+  const [row] = await ctx.tx<{ locked: boolean }[]>`
+    select pg_try_advisory_xact_lock(hashtextextended(${placeLockKey(purpose, placeId)}, 0)) as locked`;
+  return row?.locked === true;
+}
+
+/**
  * The posting lock of a bank or card account (D-070), which statement imports, feed apply, SMS and
  * every bank posting take before their rows; other places have none. Call in id order for several.
  */

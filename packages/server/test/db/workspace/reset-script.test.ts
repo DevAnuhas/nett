@@ -6,6 +6,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { runWorkspaceReset } from '../../../../../scripts/lib/reset/run.ts';
 import type { ResetOptions } from '../../../../../scripts/lib/reset/run.ts';
+import { createDevice } from '../../../src/access.ts';
+import { ingestSms } from '../../../src/ingest.ts';
 import { workspaceCounts } from '../../../src/workspace.ts';
 import { asUser, deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -38,6 +40,67 @@ function replaySummary(replayed: Record<string, number> | undefined) {
     total: entries.reduce((sum, [, n]) => sum + n, 0),
     droppedBeforeStart: entries.some(([key, n]) => key === 'dropped:before_start' && n > 0),
     accepted: entries.some(([key]) => key.startsWith('accepted:')),
+  };
+}
+
+interface AuditRow {
+  actor_type: string;
+  actor_id: string | null;
+  actor_label: string | null;
+  target_type: string | null;
+  target_id: string | null;
+  outcome: string;
+  detail: Record<string, unknown>;
+}
+
+/** What an audit row's target names: nothing, an SMS stored now, or a row that is gone. */
+function targetName(id: string | null, stored: ReadonlySet<string>): string {
+  if (id === null) return 'none';
+  return stored.has(id) ? 'stored again' : 'not stored';
+}
+
+/**
+ * The replay's `ingest.sms` audit rows, summed up: the phone's rows in full, who the script's are
+ * from, what each result's target names, which detail keys they carry and their outcomes.
+ */
+async function replayAudit(user: TestUser, phoneId: string) {
+  const rows = await testSql()<AuditRow[]>`
+    select actor_type::text, actor_id, actor_label, target_type, target_id, outcome, detail
+    from nett.audit_log
+    where owner_id = ${user.userId} and action = 'ingest.sms' and detail->>'via' = 'reset-replay'
+    order by id`;
+  const originals = await testSql()<{ id: string; device_id: string | null }[]>`
+    select id, device_id from nett.originals where owner_id = ${user.userId} and kind = 'sms'`;
+  const stored = new Set(originals.map((o) => o.id));
+  const phoneSms = originals.find((o) => o.device_id === phoneId)?.id ?? null;
+  const targets: Record<string, string[]> = {};
+  for (const row of rows) {
+    const key = `${String(row.detail.result)}:${row.target_type ?? 'none'}`;
+    targets[key] = [...new Set([...(targets[key] ?? []), targetName(row.target_id, stored)])];
+  }
+  return {
+    rows: rows.length,
+    phone: rows
+      .filter((r) => r.actor_type === 'device')
+      .map((r) => ({
+        actor_type: r.actor_type,
+        actor_id: r.actor_id,
+        actor_label: r.actor_label,
+        target_type: r.target_type,
+        targetIsThePhonesSms: r.target_id !== null && r.target_id === phoneSms,
+        outcome: r.outcome,
+        detail: r.detail,
+      })),
+    script: [
+      ...new Set(
+        rows
+          .filter((r) => r.actor_type !== 'device')
+          .map((r) => `${r.actor_type} / ${r.actor_id} / ${r.actor_label}`),
+      ),
+    ],
+    targets,
+    details: [...new Set(rows.map((r) => Object.keys(r.detail).toSorted().join(',')))],
+    outcomes: [...new Set(rows.map((r) => r.outcome))],
   };
 }
 
@@ -106,6 +169,72 @@ describe('reset-workspace script', () => {
       after: { moneyAccounts: 3, moneyAccountsWithAliases: 2 },
       trackFrom: '2026-11-20',
       leaks: [],
+    });
+  });
+
+  it('replays two identical alerts the phone sent with different delivery ids as two (D-133)', async () => {
+    const user = await owner('script-twins');
+    const text =
+      'Dear Cardholder, Purchase at SAMPLE TWIN KIOSK COLOMBO 05 LK for LKR 450.00 on 25/11/26 09:15 AM has been authorised on your debit card ending #1234.';
+    const ids = [crypto.randomUUID(), crypto.randomUUID()].toSorted();
+    for (const deliveryId of ids) {
+      // oxlint-disable-next-line no-await-in-loop -- one after the other, as the phone sent them
+      const sent = await asUser(user, async (ctx) =>
+        ingestSms(ctx, {
+          text,
+          sender: 'COMBANK',
+          receivedAt: '2026-11-25T09:16:00+05:30',
+          via: 'test',
+          deliveryId,
+        }),
+      );
+      expect(sent.status).toBe('accepted');
+    }
+    const report = await run(user, { ...OPTIONS, apply: true });
+    const back = await testSql()<{ delivery_id: string }[]>`
+      select delivery_id from nett.originals
+      where owner_id = ${user.userId} and kind = 'sms' and delivery_id is not null order by delivery_id`;
+    expect({
+      mode: report.mode,
+      notReplayed: report.notReplayed,
+      back: back.map((r) => r.delivery_id),
+    }).toStrictEqual({ mode: 'applied', notReplayed: 0, back: ids });
+  });
+
+  it('audits each replayed SMS as the live ingest does: who sent it, the new original, the outcome, no text', async () => {
+    const user = await owner('script-audit');
+    const phone = await asUser(user, async (ctx) => createDevice(ctx, 'Sample phone'));
+    const phoneId = phone.item.id;
+    await asUser(
+      user,
+      async (ctx) =>
+        ingestSms(ctx, {
+          text: 'Dear Cardholder, Purchase at SAMPLE AUDIT KIOSK COLOMBO 05 LK for LKR 450.00 on 25/11/26 09:15 AM has been authorised on your debit card ending #1234.',
+          sender: 'COMBANK',
+          receivedAt: '2026-11-25T09:16:00+05:30',
+          via: 'shortcut',
+          deviceId: phoneId,
+        }),
+      { actor: { type: 'device', id: phoneId } },
+    );
+    const report = await run(user, { ...OPTIONS, apply: true });
+    await expect(replayAudit(user, phoneId)).resolves.toStrictEqual({
+      rows: report.smsToReplay,
+      phone: [
+        {
+          actor_type: 'device',
+          actor_id: phoneId,
+          actor_label: 'Replayed after reset',
+          target_type: 'original',
+          targetIsThePhonesSms: true,
+          outcome: 'ok',
+          detail: { via: 'reset-replay', result: 'accepted', outcome: 'estimated' },
+        },
+      ],
+      script: ['system / script.reset-workspace / Reset script'],
+      targets: { 'accepted:original': ['stored again'], 'dropped:none': ['none'] },
+      details: ['outcome,result,via'],
+      outcomes: ['ok'],
     });
   });
 

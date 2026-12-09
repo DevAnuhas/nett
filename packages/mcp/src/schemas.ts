@@ -214,6 +214,7 @@ export const inputSchemas = {
         note: z.string().max(500).optional(),
       })
       .optional(),
+    confirmNotDuplicate: z.boolean().optional(),
   }),
   settle_person: z.object({
     personId: uuid,
@@ -222,6 +223,7 @@ export const inputSchemas = {
     accountId: uuid,
     date: date.optional(),
     note: z.string().max(500).optional(),
+    confirmNotDuplicate: z.boolean().optional(),
   }),
   set_plan: z.looseObject({
     // Mirrors SetPlanInput in packages/server/src/contracts.ts; validated in depth by the use-case.

@@ -83,6 +83,8 @@ interface KeptSms {
   receivedAt: string;
   via: IngestSmsInput['via'];
   deviceId: string | null;
+  /** The phone's id for the message (D-133): replayed with it, so identical alerts stay apart. */
+  deliveryId: string | null;
 }
 
 interface MoneyAccount {
@@ -114,9 +116,16 @@ async function lockPhones(ctx: Ctx): Promise<void> {
 
 async function readSms(ctx: Ctx, since: string): Promise<KeptSms[]> {
   const rows = await ctx.tx<
-    { body: string; sender: string; received_at: Date; via: string; device_id: string | null }[]
+    {
+      body: string;
+      sender: string;
+      received_at: Date;
+      via: string;
+      device_id: string | null;
+      delivery_id: string | null;
+    }[]
   >`
-    select body, sender, received_at, via, device_id from nett.originals
+    select body, sender, received_at, via, device_id, delivery_id from nett.originals
     where kind = 'sms' and received_at >= ${since} order by received_at, id`;
   return rows.map((r) => ({
     text: r.body,
@@ -124,6 +133,7 @@ async function readSms(ctx: Ctx, since: string): Promise<KeptSms[]> {
     receivedAt: r.received_at.toISOString(),
     via: VIAS.find((v) => v === r.via) ?? 'shortcut',
     deviceId: r.device_id,
+    deliveryId: r.delivery_id,
   }));
 }
 
@@ -216,6 +226,7 @@ async function replay(ctx: Ctx, messages: readonly KeptSms[]): Promise<Record<st
       receivedAt: m.receivedAt,
       via: m.via,
       ...(m.deviceId === null ? {} : { deviceId: m.deviceId }),
+      ...(m.deliveryId === null ? {} : { deliveryId: m.deliveryId }),
     });
     // oxlint-disable-next-line no-await-in-loop -- its audit entry, in the same transaction
     await auditReplayed(ctx, m, result);
