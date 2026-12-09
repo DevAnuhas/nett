@@ -16,7 +16,8 @@ WANTED = {
     # 390 pt: iPhone 16e (and 12/13/14, 390 x 844), then the nearest sizes.
     "regular": ["iPhone 16e", "iPhone 14", "iPhone 13", "iPhone 16", "iPhone 17"],
     # The narrowest: 375 pt (SE, 13 mini, 12 mini), then whatever is narrowest after those.
-    "small": ["iPhone SE (3rd generation)", "iPhone 13 mini", "iPhone 12 mini", "iPhone SE (2nd generation)"],
+    # The last resort is a 390 pt phone, reported as a notice, never silent.
+    "small": ["iPhone SE (3rd generation)", "iPhone 13 mini", "iPhone 12 mini", "iPhone SE (2nd generation)", "iPhone 16e", "iPhone 14", "iPhone 13"],
 }
 
 
@@ -28,26 +29,31 @@ def version(runtime):
     return tuple(int(part) for part in runtime["version"].split("."))
 
 
+def iphones(runtime):
+    return {d["name"]: d for d in runtime.get("supportedDeviceTypes", []) if d.get("productFamily") == "iPhone"}
+
+
 def main():
-    runtimes = [
-        r for r in json.loads(simctl("list", "runtimes", "-j"))["runtimes"]
-        if r.get("platform") == "iOS" and r.get("isAvailable")
-    ]
+    runtimes = sorted(
+        (r for r in json.loads(simctl("list", "runtimes", "-j"))["runtimes"]
+         if r.get("platform") == "iOS" and r.get("isAvailable")),
+        key=version, reverse=True)
     if not runtimes:
         sys.exit("::error::No available iOS simulator runtime on this image")
-    runtime = max(runtimes, key=version)
-    supported = [d for d in runtime.get("supportedDeviceTypes", []) if d.get("productFamily") == "iPhone"]
-    by_name = {d["name"]: d for d in supported}
-    print(f"Runtime {runtime['name']} ({runtime['identifier']})", file=sys.stderr)
+    for runtime in runtimes:
+        print(f"Runtime {runtime['name']} ({runtime['identifier']}): {sorted(iphones(runtime))}", file=sys.stderr)
     chosen = {}
     for role, names in WANTED.items():
-        name = next((n for n in names if n in by_name), None)
-        if name is None:
-            name = supported[0]["name"] if role == "small" else supported[-1]["name"]
-            print(f"::warning::No {role} phone from {names}; using {name}", file=sys.stderr)
-        elif name != names[0]:
-            print(f"::notice::{role}: {names[0]} is not on this runtime; using {name}", file=sys.stderr)
-        udid = simctl("create", f"Nett {role}", by_name[name]["identifier"], runtime["identifier"]).strip()
+        # The newest runtime that has one of the wanted phones: an image can carry device-specific
+        # runtimes (iOS 27.2 for one new model only), and a phone the person doesn't have is not
+        # evidence (9 Dec 2026: the first run landed on such a device).
+        pick = next(((r, n) for r in runtimes for n in names if n in iphones(r)), None)
+        if pick is None:
+            sys.exit(f"::error::No runtime on this image has a {role} phone from {names}")
+        runtime, name = pick
+        if name != names[0]:
+            print(f"::notice::{role}: {names[0]} is not available; using {name}", file=sys.stderr)
+        udid = simctl("create", f"Nett {role}", iphones(runtime)[name]["identifier"], runtime["identifier"]).strip()
         simctl("boot", udid)
         simctl("bootstatus", udid, "-b")
         simctl(
@@ -56,7 +62,7 @@ def main():
             "--batteryLevel", "100",
         )
         chosen[role] = udid
-        print(f"{role}: {name} {udid}", file=sys.stderr)
+        print(f"{role}: {name} on {runtime['name']} {udid}", file=sys.stderr)
     for role, udid in chosen.items():
         print(f"{role}={udid}")
 

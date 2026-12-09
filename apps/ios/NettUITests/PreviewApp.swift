@@ -67,6 +67,15 @@ enum TabBar {
     app.windows.firstMatch.frame.maxY - home(app).frame.maxY
   }
 
+  /// Fails if the bar shows above a keyboard: it stays at the bottom, under the keyboard, or hidden.
+  static func assertNotAboveKeyboard(_ app: XCUIApplication, _ path: String, file: StaticString = #filePath, line: UInt = #line) {
+    let keyboard = app.keyboards.firstMatch
+    guard keyboard.exists else { return }
+    let item = home(app)
+    let covered = !item.exists || item.frame.minY >= keyboard.frame.minY - 1
+    XCTAssertTrue(covered, "\(path): the tab bar's Home item (\(item.frame)) shows above the keyboard (\(keyboard.frame))", file: file, line: line)
+  }
+
   /// Fails unless the bar is back at the bottom of the screen and can be tapped.
   static func assertAtBottom(_ app: XCUIApplication, _ path: String, file: StaticString = #filePath, line: UInt = #line) {
     let item = home(app)
@@ -108,9 +117,24 @@ enum PrimaryAction {
 }
 
 extension XCUIApplication {
-  /// The back button of the pushed screen on top.
+  /// Back from the pushed screen on top: the system's back button (UIKit names it "BackButton"),
+  /// else the navigation bar's first button, else the edge swipe a person would use.
   func tapBack() {
-    navigationBars.buttons.element(boundBy: 0).tap()
+    let system = buttons["BackButton"]
+    if system.exists {
+      system.tap()
+    } else if navigationBars.buttons.count > 0 {
+      navigationBars.buttons.element(boundBy: 0).tap()
+    } else {
+      swipeBackFromEdge()
+    }
+  }
+
+  /// The interactive pop: a drag from the leading edge.
+  func swipeBackFromEdge() {
+    let window = windows.firstMatch
+    window.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
   }
 
   /// Scrolls until `element` can be tapped (at most `swipes` times).

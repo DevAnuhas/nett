@@ -1,0 +1,24 @@
+# Every screen the debug preview opens by name (NettKit PreviewRoute.names; PreviewRouteTests keeps
+# them equal). scripts/ci/ios-screens.sh captures each on every phone, appearance and text size.
+home
+timeline
+questions
+more
+accounts
+import
+spending
+people
+plan
+rules
+settings
+ai-settings
+memory
+notifications
+devices
+passkeys
+agents
+activity-log
+track-from
+add
+cash-wallet
+add-account

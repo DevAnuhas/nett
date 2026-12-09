@@ -134,7 +134,7 @@ private struct AddAccountForm_: View {
       .navigationTitle("Add account")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.accessibilityIdentifier("sheet-cancel") }
       }
       .placesErrorAlert($error)
       .sensoryFeedback(.success, trigger: added)

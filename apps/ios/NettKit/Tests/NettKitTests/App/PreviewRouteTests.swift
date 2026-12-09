@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import NettKit
@@ -32,13 +33,14 @@ struct PreviewRouteTests {
     #expect(PreviewRoute.route(arguments: []) == nil)
   }
 
-  /// The UI tests capture every screen the preview can open (NettUITests/ScreenTourTests.swift):
-  /// a name added here and not there would never be looked at.
-  @Test("the UI tests' screen tour covers exactly the preview's screens")
+  /// The job captures every screen the preview can open (apps/ios/NettUITests/screens.txt, read by
+  /// scripts/ci/ios-screens.sh): a name added here and not there would never be looked at.
+  @Test("the screen tour covers exactly the preview's screens")
   func tourCoversEveryScreen() throws {
-    let tour = try #require(try SwiftSource.files(in: ["NettUITests"]).first { $0.path == "NettUITests/ScreenTourTests.swift" })
-    let list = try #require(tour.matches(#"static let screens = \[[^\]]*\]"#).first)
-    let names = Set(tour.literals.filter { list.contains($0.lowerBound) }.map(tour.literal))
-    #expect(names == Set(PreviewRoute.names.keys))
+    let list = try String(contentsOf: KitRepo.url("apps/ios/NettUITests/screens.txt"), encoding: .utf8)
+    let names = list.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty && !$0.hasPrefix("#") }
+    #expect(names.count == Set(names).count, "no screen twice")
+    #expect(Set(names) == Set(PreviewRoute.names.keys))
   }
 }
