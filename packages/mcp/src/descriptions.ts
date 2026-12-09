@@ -25,6 +25,12 @@ ${AI_DISCLOSURE.approved ? '- "Something else": if AI is available and the user 
 
 Write tools need a read+write token. With a read-only token they fail with "permission denied": tell the user to create a read+write token in Nett (Settings, Agents) if they want you to make changes.`;
 
+/**
+ * How a write on a bank or card account gets past a likely bank feed duplicate (D-128, D-134): the
+ * same words for add_transaction, attach_receipt and settle_person.
+ */
+const FEED_DUPLICATE = `A bank/card entry that may already be in the bank feed is refused as a conflict whose error carries refusal "bank_feed_duplicate" and transactionIds (the existing payments; the message names the first). Show the user those payments; only if they confirm this is a different payment, send the same entry again with confirmNotDuplicate: true.`;
+
 export interface ToolText {
   title: string;
   description: string;
@@ -130,7 +136,7 @@ Read only: an agent cannot change or delete what Nett remembers. The user does t
 
 Inputs: amount (positive Money), direction out (spent/paid) or in (received), description, date (YYYY-MM-DD in the user's time zone: today, the default, or earlier; a later day is refused), accountId (default for out: the Cash wallet; required for in). Classify with one of: categoryId (an expense category), incomeAccountId (in), personId (money to or from a person: they then owe the user, or the user owes them), split (a shared bill: categoryId for the user's share, myWeight, shares [{personId, weight}]). Optional projectId, merchant, note. Without a classification Nett files it as Uncategorised and asks.
 Bank/card entries stay estimates until a statement row confirms them; cash entries are final.
-A bank/card entry that may already be in the bank feed is refused as a conflict whose error carries refusal "bank_feed_duplicate" and transactionIds (the existing payments; the message names the first). Show the user those payments; only if they confirm this is a different payment, send the same entry again with confirmNotDuplicate: true.
+${FEED_DUPLICATE}
 Returns {transaction: {id, kind, state, description, amount: Money, account, counterpartLabel, lines:[…], …}}.
 Example: {"amount":{"minor":85000,"currency":"LKR"},"direction":"out","description":"Lunch","categoryId":"<Eating out id>"}`,
   },
@@ -188,11 +194,13 @@ Example: {"countedMinor":1250000} for Rs 12,500.00.`,
     description: `Store a receipt or bill (photo or PDF) as evidence. Nett never reads images: read it yourself and pass what you extracted.
 
 Inputs: imageBase64 (the file, base64), mimeType image/jpeg|image/png|image/webp|image/heic|application/pdf, fileName, extracted {merchant, date YYYY-MM-DD, total: Money, categoryId, items:[{label, amount}], note}. With transactionId it attaches to that transaction. Otherwise it creates an estimated purchase on accountId, or on "Unassigned payment" when the paying account is unknown; the card SMS or statement line joins it later instead of counting it twice.
+${FEED_DUPLICATE}
 Returns {originalId, transactionId, created (false = attached to an existing transaction), joined (true = matched an existing bank/card line)}.`,
   },
   settle_person: {
     title: 'Settle with a person',
     description: `Record a repayment between the user and a person (ids from get_balances people or get_people_balances): direction they_paid_me or i_paid_them, amount (positive Money), accountId where the money moved (bank, cash or wallet, in the amount's currency), optional date (YYYY-MM-DD in the user's time zone: today, the default, or earlier; a later day is refused) and note.
+${FEED_DUPLICATE}
 Returns {transaction: {id, kind, state, amount: Money, …}}.
 Example: {"personId":"…","amount":{"minor":100000,"currency":"LKR"},"direction":"they_paid_me","accountId":"<Cash id>"}`,
   },

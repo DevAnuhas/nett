@@ -2,11 +2,11 @@
 import { Smartphone } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useState, useTransition } from 'react';
-import { toast } from 'sonner';
 import type { CreatedSecret, DeviceView } from '@nett/server/contracts.ts';
 import { TextField } from '@/components/nett/text-field';
 import { Button } from '@/components/ui/button';
 import { createDeviceAction } from '@/lib/actions/settings';
+import { problemToast } from '@/lib/feedback/toasts';
 import { CopyField } from './copy-field';
 import { useFormSubmit } from '@/lib/use-form-submit';
 
@@ -32,7 +32,7 @@ export function AddDevice({ onCreated, setupLink = true }: AddDeviceProps) {
       startTransition(async () => {
         const result = await createDeviceAction(name.trim());
         if (!result.ok) {
-          toast(result.error.title, { description: result.error.message });
+          problemToast(result.error);
           return;
         }
         setCreated(result.data);

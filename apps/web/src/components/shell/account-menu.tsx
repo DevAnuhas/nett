@@ -49,7 +49,7 @@ export function AccountMenu({ variant }: AccountMenuProps) {
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align={variant === 'header' ? 'end' : 'start'} className="w-60">
-        <DropdownMenuLabel className="text-sm text-subtle">Appearance</DropdownMenuLabel>
+        <DropdownMenuLabel>Appearance</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={preference} onValueChange={handleTheme}>
           <DropdownMenuRadioItem value="system">Match this device</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>

@@ -1,5 +1,6 @@
 import { Banknote } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { monogram } from '@nett/core/institution-tile.ts';
 import { institutionByCode } from '@nett/core/institutions.ts';
 import type { AccountSummary } from '@nett/server/contracts.ts';
 import { accountDetail } from '@/lib/format/account';
@@ -9,8 +10,17 @@ import type { TileContent } from './mark-tile';
 
 const FOLLOWED: ReadonlySet<AccountSummary['kind']> = new Set(['bank', 'credit_card', 'wallet']);
 
-/** A place with no bank, card or wallet (cash): the note glyph, on the same tile as the logos. */
+/** The cash wallet: the note glyph, on the same tile as the logos. */
 const CASH_MARK: TileContent = { kind: 'glyph', icon: Banknote };
+
+/**
+ * The tile of a place with no bank or wallet chosen (the iPhone app's InstitutionMark): the cash
+ * wallet's note, else the monogram of the place's own name. Never the note for a bank account or a
+ * card, which made it look like cash.
+ */
+function placeMark(place: AccountSummary): TileContent {
+  return place.kind === 'cash' ? CASH_MARK : { kind: 'monogram', text: monogram(place.name, null) };
+}
 
 interface PlacesListProps {
   places: readonly AccountSummary[];
@@ -37,7 +47,7 @@ export function PlacesList({ places, withCash, below }: PlacesListProps) {
         const row = (
           <>
             {institution === null ? (
-              <MarkTile mark={CASH_MARK} />
+              <MarkTile mark={placeMark(a)} />
             ) : (
               <InstitutionTile institution={institution} />
             )}

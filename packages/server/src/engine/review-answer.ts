@@ -5,7 +5,7 @@ import { NettError } from '../errors.ts';
 import { chosen } from './answer-choice.ts';
 import type { Choice } from './answer-choice.ts';
 import { applyAction } from './answers.ts';
-import { afterPosted, lockSavingsPostings } from './hooks.ts';
+import { afterPosted, lockAnswerPostings } from './hooks.ts';
 import { loadPlaces } from './places.ts';
 import type { Places } from './places.ts';
 import { lockQuestionForAnswer } from './question-rows.ts';
@@ -74,11 +74,11 @@ export async function answerQuestionImpl(
   ctx: Ctx,
   input: AnswerQuestionInput,
 ): Promise<AnswerQuestionResult> {
-  // Transaction first, then the question: the order every other writer of both uses. A savings
-  // answer first takes the savings accounts' posting locks, which it will need to move the money.
-  const row = await lockQuestionForAnswer(ctx, input.questionId, async (peek) => {
-    if (peek.kind === 'savings_transfer') await lockSavingsPostings(ctx);
-  });
+  // Transaction first, then the question: the order every other writer of both uses. Any account
+  // posting locks the answer needs come before both (a savings move, a duplicate's bank message).
+  const row = await lockQuestionForAnswer(ctx, input.questionId, async (peek) =>
+    lockAnswerPostings(ctx, peek),
+  );
   if (!row) throw new NettError('not_found', 'question not found');
   if (row.status !== 'open') {
     throw new NettError('conflict', `this question is already ${row.status.replace('_', ' ')}`);

@@ -102,6 +102,7 @@ export function GroupList({
         canExplain={canExplain}
         onOpenChange={handleOpenChange}
         onAnswer={handleCustom}
+        today={today}
       />
     </Wrapper>
   );

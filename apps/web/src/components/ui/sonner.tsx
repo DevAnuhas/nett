@@ -1,5 +1,6 @@
 'use client';
 
+// The one place that renders toasts, so it imports sonner; sending one goes through lib/feedback/toasts.
 import { Toaster as Sonner, type ToasterProps } from 'sonner';
 
 /*

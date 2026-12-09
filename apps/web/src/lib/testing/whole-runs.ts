@@ -1,10 +1,13 @@
 /**
  * Tests of each surface that shows a sentence with amounts (components/nett/money-prose.tsx): the
- * runs that never break, and the element that holds the whole sentence.
+ * runs kept whole on one line, and the element that holds the whole sentence.
  */
 import { screen } from '@testing-library/react';
 
-/** The text of every run that never breaks inside `root`: the amounts MoneyProse keeps on one line. */
+/**
+ * The text of each run kept whole on one line (MoneyProse's `span.whitespace-nowrap`), in order:
+ * what a test reads to know an amount cannot break after "Rs".
+ */
 export function wholeRuns(root: ParentNode): (string | null)[] {
   return [...root.querySelectorAll('span.whitespace-nowrap')].map((el) => el.textContent);
 }

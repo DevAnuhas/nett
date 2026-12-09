@@ -105,6 +105,7 @@ export async function attach(ctx: Ctx, input: AttachReceiptInput): Promise<Attac
     evidence: [{ role: 'receipt', originalId: photo.id }],
     open,
     ruleIds,
+    confirmNotDuplicate: input.confirmNotDuplicate === true,
   });
   return { originalId: photo.id, transactionId: id, created: true, joined: false };
 }

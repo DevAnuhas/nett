@@ -221,34 +221,7 @@ export interface EditTransactionInput {
 // SMS ingest
 // ------------------------------------------------------------------------------------------
 
-export interface IngestSmsInput {
-  text: string;
-  sender: string;
-  receivedAt: string;
-  via: 'shortcut' | 'web' | 'seed' | 'test';
-  deviceId?: string;
-}
-
-/** Deliberately minimal: the device token is write-only and must learn nothing about the ledger. */
-export interface IngestSmsResult {
-  status: 'accepted' | 'duplicate' | 'dropped';
-  /** Server-internal; not returned to devices. */
-  detail?: {
-    originalId?: string;
-    outcome?:
-      | 'estimated'
-      | 'event'
-      | 'joined'
-      | 'ignored'
-      | 'unrouted'
-      | 'failed'
-      | 'otp'
-      | 'sender_not_allowed'
-      | 'before_start';
-    transactionId?: string;
-    questionIds?: string[];
-  };
-}
+export type * from './contracts-ingest.ts';
 
 // ------------------------------------------------------------------------------------------
 // Statement import
@@ -427,6 +400,8 @@ export interface SettlePersonInput {
   accountId: string; // bank/cash/wallet where the money moved
   date?: string;
   note?: string;
+  /** As AddTransactionInput's: recorded even if the bank feed may have it (D-134). */
+  confirmNotDuplicate?: boolean;
 }
 
 export interface SharedBillTemplateInput {
@@ -458,6 +433,8 @@ export interface AttachReceiptInput {
   /** Paying account if known; otherwise 'Unassigned payment' until the SMS/statement line joins it. */
   accountId?: string;
   via: 'web' | 'mcp';
+  /** As AddTransactionInput's: recorded even if the bank feed may have it (D-134). */
+  confirmNotDuplicate?: boolean;
 }
 
 export interface AttachReceiptResult {
