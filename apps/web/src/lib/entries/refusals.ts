@@ -15,3 +15,15 @@ export function explainFutureDate(title: string): UiErrorExplain {
       ? { title, message: FUTURE_DATE }
       : undefined;
 }
+
+/**
+ * Add's refusals: a future day, and a payment the bank feed may already have, in the server's
+ * words (D-128). The second names its refusal, so the sheet can offer Add anyway.
+ */
+export function explainAddRefusal(title: string): UiErrorExplain {
+  const futureDate = explainFutureDate(title);
+  return (error: NettError) =>
+    error.code === 'conflict' && error.detail?.refusal === 'bank_feed_duplicate'
+      ? { title, message: error.message, refusal: 'bank_feed_duplicate' }
+      : futureDate(error);
+}
