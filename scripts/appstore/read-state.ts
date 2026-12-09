@@ -102,7 +102,7 @@ export async function readStoreState(client: AscClient, wanted: WantedStore): Pr
       ),
     }));
 
-  const appId = await readAppId(client, identifiers[0] ?? '');
+  const appId = await readAppId(client, wanted.appBundleId);
   if (appId === null) return { bundleIds, app: null };
 
   const groupsDoc = await client.get(`/v1/apps/${appId}/subscriptionGroups`, {
@@ -144,7 +144,8 @@ export function nextBuildNumber(versions: readonly string[]): number {
 /** The id of the app record for a bundle id, or null before it exists. */
 export async function readAppId(client: AscClient, bundleId: string): Promise<string | null> {
   const apps = await client.get('/v1/apps', { 'filter[bundleId]': bundleId });
-  return resources(apps.data)[0]?.id ?? null;
+  // Keep exact matches only: the filter is not documented as exact.
+  return resources(apps.data).find((app) => text(app, 'bundleId') === bundleId)?.id ?? null;
 }
 
 /** The build numbers of the app's latest 200 uploads. */

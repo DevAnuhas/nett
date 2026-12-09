@@ -65,34 +65,6 @@ describe('createAscClient', () => {
     ]);
   });
 
-  it('follows next links until the last page', async () => {
-    const { calls, fetch } = fakeFetch([
-      Response.json({ data: [{ id: '1' }], links: { next: `${ASC_API}/v1/builds?cursor=2` } }),
-      Response.json({ data: [{ id: '2' }], links: { next: `${ASC_API}/v1/builds?cursor=3` } }),
-      Response.json({ data: [{ id: '3' }], links: {} }),
-    ]);
-    const client = createAscClient({ token, fetch });
-    await expect(client.getAll('/v1/builds', { limit: '200' })).resolves.toStrictEqual([
-      { id: '1' },
-      { id: '2' },
-      { id: '3' },
-    ]);
-    expect(calls.map((call) => call.url)).toStrictEqual([
-      `${ASC_API}/v1/builds?limit=200`,
-      `${ASC_API}/v1/builds?cursor=2`,
-      `${ASC_API}/v1/builds?cursor=3`,
-    ]);
-  });
-
-  it('never sends the token to another host, even when a next link points there', async () => {
-    const { calls, fetch } = fakeFetch([
-      Response.json({ data: [{ id: '1' }], links: { next: 'https://elsewhere.example/v1/builds?cursor=2' } }),
-    ]);
-    const client = createAscClient({ token, fetch });
-    await expect(client.getAll('/v1/builds')).rejects.toThrow(/outside App Store Connect/u);
-    expect(calls).toHaveLength(1);
-  });
-
   it('posts a JSON body and returns the created resource', async () => {
     const { calls, fetch } = fakeFetch([
       Response.json({ data: { id: 'g1', type: 'subscriptionGroups' } }, { status: 201 }),
@@ -103,12 +75,6 @@ describe('createAscClient', () => {
       data: { id: 'g1', type: 'subscriptionGroups' },
     });
     expect(calls).toMatchObject([{ method: 'POST', body, headers: { 'content-type': 'application/json' } }]);
-  });
-
-  it('answers null for 204 No Content', async () => {
-    const { fetch } = fakeFetch([new Response(null, { status: 204 })]);
-    const client = createAscClient({ token, fetch });
-    await expect(client.patch('/v1/subscriptions/1', { data: {} })).resolves.toBeNull();
   });
 
   it("turns Apple's error list into one message with the status, without the token", async () => {
@@ -142,7 +108,13 @@ describe('createAscClient', () => {
     await expect(client.get('/v1/apps')).rejects.toMatchObject({ status: 502, code: null });
   });
 
-  it('refuses a path that is not an API path', async () => {
+  it('answers an empty document for 204 No Content', async () => {
+    const { fetch } = fakeFetch([new Response(null, { status: 204 })]);
+    const client = createAscClient({ token, fetch });
+    await expect(client.post('/v1/bundleIdCapabilities', { data: {} })).resolves.toStrictEqual({});
+  });
+
+  it("refuses a path that is not an API path, so the token never leaves Apple's host", async () => {
     const { calls, fetch } = fakeFetch([]);
     const client = createAscClient({ token, fetch });
     await expect(client.get('https://elsewhere.example/v1/apps')).rejects.toThrow(/API path/u);

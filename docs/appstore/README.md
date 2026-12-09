@@ -18,15 +18,33 @@ How the iPhone app reaches TestFlight and the App Store record, and who does wha
 
 ## 2. The release workflow
 
-- **Started by hand** (Actions → iOS release → Run workflow) on `main`. It never runs for a pull request, a fork or any other event, and a test holds it to that (`ios-release-workflow.test.ts`).
-- **The key lives in the `testflight` environment** (secrets `ASC_KEY_P8`, `ASC_KEY_ID`, `ASC_ISSUER_ID`). The environment accepts only protected branches and asks the owner to approve each run before the job can read a secret. The `.p8` is written to the runner's temp folder with `umask 077` and removed at the end, even when a step fails.
-- **Build numbers** come from App Store Connect: one more than the highest build it has (`scripts/appstore/build-number.ts`), passed as `CURRENT_PROJECT_VERSION` so the app and both extensions share it. Runs never overlap (`concurrency`), so two runs cannot pick the same number.
-- **Signing** is automatic signing through the API key (`-allowProvisioningUpdates` with `-authenticationKey…`): Xcode creates or reuses the profiles and the cloud-managed distribution certificate. No certificate or profile is stored in the repository or the secrets.
-- **It refuses the old identity**: the run stops unless `Identity.xcconfig` names `com.nettsavings.app`.
-- **Runner:** GitHub's `xcode-27` macOS runner, Xcode 27.2, the same as the `ios-build` check.
+**The guard is the `testflight` environment, not the file.** A run started on another branch uses that branch's copy of the workflow, so what keeps the key safe is the environment's own settings, set on GitHub and checked on 10 Dec 2026:
+
+| Setting               | Value                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------- |
+| Deployment branches   | Selected branches: `main` only (not "protected branches", which would take any branch a ruleset covers) |
+| Required reviewers    | The owner; every run waits for his approval before a job can read a secret                              |
+| Administrators bypass | Off                                                                                                     |
+| Secrets               | `ASC_KEY_P8`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, only here                                                  |
+
+The workflow file on `main` adds what a test can hold it to (`ios-release-workflow.test.ts`), job by job:
+
+- Started by hand (Actions → iOS release → Run workflow); no pull request or other trigger.
+- One job, behind the environment and an `if` for `main` of this repository.
+- **GitHub-hosted runners only:** the first step refuses anything else, because the `xcode-27` label could one day match a self-hosted Mac that outlives the job. The checkout keeps no git credentials.
+- No `${{ }}` inside any script: inputs and secrets reach the shell only through `env`.
+- The `.p8` is written to the runner's temp folder with `umask 077` and removed at the end, even when a step fails.
+- **Build numbers** come from App Store Connect (one more than its highest, checked to be digits) and runs never overlap. A build appears in App Store Connect only after Apple has received it, so a run started right after another can pick the same number; Apple then refuses the upload, and a run a few minutes later succeeds.
+- **The identity:** the run stops unless `Identity.xcconfig` names `com.nettsavings.app`, and the export's team comes from the same file. Until the app's identity moves (the domain and identity cutover), the release workflow refuses to run.
 - **Export compliance:** the app declares `ITSAppUsesNonExemptEncryption = NO`, so builds skip the encryption questions.
 
-First run, things to check (they cannot be tested before the key exists): that archiving with automatic signing needs no development certificate on the runner (if it does, archive with `CODE_SIGN_IDENTITY="Apple Distribution"`), and that the exported build carries `aps-environment` `production`. TestFlight builds use APNs production, so push to them needs the production APNs host on the server side (D-127 only sends to the sandbox today).
+**Signing** is automatic signing through the API key (`-allowProvisioningUpdates` with `-authenticationKey…`). What the first run checks, because none of it can be tried before the key exists:
+
+- The key must be a **Team key with the Admin role**, so Xcode may create profiles and use the cloud-managed distribution certificate.
+- The archive step signs for development first. On a fresh runner Xcode may create a development certificate through the API ("Created via API"), which emails the team's admins; those are cleaned up in the Developer portal now and then. If the team's certificate limit is near, that is the first thing to look at. Never force a distribution identity at archive time: that can mint a distribution certificate per run.
+- If signing fails with `errSecInternalComponent`, the runner's login keychain was locked: the fix is a temporary keychain created and unlocked in the job.
+- The App Group `group.com.nettsavings.app` is registered by Xcode for the three app ids on the first signed build.
+- The exported build should carry `aps-environment` `production`. TestFlight builds use APNs production, so push to them needs the production APNs host on the server side (D-127 only sends to the sandbox today).
 
 ## 3. Running the setup script
 

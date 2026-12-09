@@ -212,6 +212,13 @@ describe('planSetup', () => {
     ]);
   });
 
+  it('never makes a second group or product when the group was renamed by hand', () => {
+    const renamed = { ...app().subscriptionGroups[0]!, referenceName: 'Renamed by hand' };
+    const plan = planSetup(NETT_STORE, stateWith({ app: app({ subscriptionGroups: [renamed] }) }));
+    expect(plan.requests).toStrictEqual([]);
+    expect(plan.differs).toStrictEqual([expect.stringMatching(/group reference name/u)]);
+  });
+
   it('creates the internal TestFlight group when it is missing', () => {
     const plan = planSetup(NETT_STORE, stateWith({ app: app({ betaGroups: [] }) }));
     expect(withoutSummaries(plan)).toStrictEqual([

@@ -57,6 +57,8 @@ A subscription unlocks Nett after a 14-day free trial. Payment is charged to you
 
 ## 2. App Review information (D-174)
 
+Pending: Sign in with Apple, the paywall, Restore Purchases and Manage subscription are not in the app yet; these notes describe them as they will ship, and are checked against the build before submission.
+
 - **Sign-in:** none needed for the tour. On the first screen, **Explore the demo** opens a populated workspace with invented data, no account.
 - **To test the subscription:** on the first screen, follow **See what I can spend** through the steps, then **Continue with Apple**. That makes a fresh account; the next screen offers the 14-day free trial, bought with the reviewer's sandbox account. Restore Purchases and Manage subscription are in Settings › Subscription.
 - **Account deletion:** Settings › Delete account, confirmed by typing "delete my account". It deletes the account and signs the person out of Sign in with Apple.

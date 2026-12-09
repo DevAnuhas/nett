@@ -1,7 +1,7 @@
 /**
- * A small App Store Connect API client for the release scripts (docs/appstore/README.md): bearer
- * token per request, JSON:API pages followed through `links.next`, Apple's error list turned into
- * one message. The token is only ever sent to api.appstoreconnect.apple.com.
+ * A small App Store Connect API client for the release scripts (docs/appstore/README.md): a bearer
+ * token per request and Apple's error list turned into one message. Paths must be API paths, so
+ * the token is only ever sent to api.appstoreconnect.apple.com.
  */
 
 export const ASC_API = 'https://api.appstoreconnect.apple.com';
@@ -11,7 +11,6 @@ export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promi
 export interface JsonApiDocument {
   data?: unknown;
   included?: unknown[];
-  links?: { next?: string };
 }
 
 export class AscError extends Error {
@@ -57,10 +56,6 @@ function toDocument(body: unknown): JsonApiDocument {
   if (!isObject(body)) return {};
   const doc: JsonApiDocument = { data: body.data };
   if (Array.isArray(body.included)) doc.included = body.included;
-  if (isObject(body.links)) {
-    const next = stringAt(body.links, 'next');
-    doc.links = next === null ? {} : { next };
-  }
   return doc;
 }
 
@@ -68,14 +63,6 @@ function urlFor(path: string, query: Record<string, string> = {}): URL {
   if (!path.startsWith('/v')) throw new Error(`Expected an App Store Connect API path, got ${path}`);
   const url = new URL(path, ASC_API);
   for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
-  return url;
-}
-
-function sameApi(next: string): URL {
-  const url = new URL(next);
-  if (url.origin !== ASC_API) {
-    throw new Error('A next link points outside App Store Connect; not following it');
-  }
   return url;
 }
 
@@ -91,14 +78,11 @@ async function failure(request: string, res: Response): Promise<AscError> {
 
 export interface AscClient {
   get: (path: string, query?: Record<string, string>) => Promise<JsonApiDocument>;
-  /** Every item of a list, across pages. */
-  getAll: (path: string, query?: Record<string, string>) => Promise<unknown[]>;
-  post: (path: string, body: unknown) => Promise<JsonApiDocument | null>;
-  patch: (path: string, body: unknown) => Promise<JsonApiDocument | null>;
+  post: (path: string, body: unknown) => Promise<JsonApiDocument>;
 }
 
 export function createAscClient(deps: { token: () => Promise<string>; fetch: Fetch }): AscClient {
-  async function send(method: string, url: URL, body?: unknown): Promise<JsonApiDocument | null> {
+  async function send(method: 'GET' | 'POST', url: URL, body?: unknown): Promise<JsonApiDocument> {
     const headers: Record<string, string> = {
       authorization: `Bearer ${await deps.token()}`,
       accept: 'application/json',
@@ -110,31 +94,13 @@ export function createAscClient(deps: { token: () => Promise<string>; fetch: Fet
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (!res.ok) throw await failure(`${method} ${url.pathname}`, res);
-    if (res.status === 204) return null;
+    if (res.status === 204) return {};
     const parsed: unknown = await res.json();
     return toDocument(parsed);
   }
 
-  async function get(path: string, query?: Record<string, string>): Promise<JsonApiDocument> {
-    return (await send('GET', urlFor(path, query))) ?? {};
-  }
-
-  async function getAll(path: string, query?: Record<string, string>): Promise<unknown[]> {
-    const items: unknown[] = [];
-    let url: URL | null = urlFor(path, query);
-    while (url !== null) {
-      // oxlint-disable-next-line no-await-in-loop -- pages are sequential by nature
-      const page: JsonApiDocument = (await send('GET', url)) ?? {};
-      if (Array.isArray(page.data)) items.push(...(page.data as unknown[]));
-      url = page.links?.next === undefined ? null : sameApi(page.links.next);
-    }
-    return items;
-  }
-
   return {
-    get,
-    getAll,
+    get: async (path, query) => send('GET', urlFor(path, query)),
     post: async (path, body) => send('POST', urlFor(path), body),
-    patch: async (path, body) => send('PATCH', urlFor(path), body),
   };
 }

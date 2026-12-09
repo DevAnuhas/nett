@@ -17,6 +17,8 @@ export interface WantedBundleId {
 }
 
 export interface WantedStore {
+  /** The app's own bundle id; App Store Connect finds the app record by it. */
+  appBundleId: string;
   bundleIds: readonly WantedBundleId[];
   subscriptionGroup: { referenceName: string; localizations: readonly { locale: string; name: string }[] };
   subscription: {
@@ -34,10 +36,14 @@ export interface WantedStore {
   betaGroup: { name: string };
 }
 
+/** The iPhone app's bundle id (docs/domains.md §4). */
+export const NETT_APP_BUNDLE_ID = 'com.nettsavings.app';
+
 export const NETT_STORE: WantedStore = {
+  appBundleId: NETT_APP_BUNDLE_ID,
   bundleIds: [
     {
-      identifier: 'com.nettsavings.app',
+      identifier: NETT_APP_BUNDLE_ID,
       name: 'Nett',
       capabilities: ['APP_GROUPS', 'ASSOCIATED_DOMAINS', 'PUSH_NOTIFICATIONS', 'APPLE_ID_AUTH'],
     },

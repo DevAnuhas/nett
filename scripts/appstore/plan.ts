@@ -103,14 +103,21 @@ export function planSetup(wanted: WantedStore, state: StoreState): SetupPlan {
   const { app } = state;
   if (app === null) {
     blocked.push(
-      `Create the app record on App Store Connect's website (no API exists): Apps → + → New App, bundle id ${wanted.bundleIds[0]?.identifier ?? ''}`,
+      `Create the app record on App Store Connect's website (no API exists): Apps → + → New App, bundle id ${wanted.appBundleId}`,
     );
     return { requests, blocked, differs };
   }
 
-  const group = app.subscriptionGroups.find(
-    (g) => g.referenceName === wanted.subscriptionGroup.referenceName,
-  );
+  // The group that already sells our product wins, whatever it is called now; else the one by name.
+  const group =
+    app.subscriptionGroups.find((g) =>
+      g.subscriptions.some((sub) => sub.productId === wanted.subscription.productId),
+    ) ?? app.subscriptionGroups.find((g) => g.referenceName === wanted.subscriptionGroup.referenceName);
+  if (group !== undefined && group.referenceName !== wanted.subscriptionGroup.referenceName) {
+    differs.push(
+      `subscription group reference name: store has "${group.referenceName}", config has "${wanted.subscriptionGroup.referenceName}"`,
+    );
+  }
   if (group === undefined) {
     requests.push({
       method: 'POST',
@@ -146,7 +153,7 @@ export function planSetup(wanted: WantedStore, state: StoreState): SetupPlan {
         );
       }
     }
-    planSubscription(wanted, group, requests, differs);
+    planSubscription(wanted, app, group, { requests, differs });
   }
 
   if (!app.betaGroups.some((g) => g.name === wanted.betaGroup.name)) {
@@ -169,14 +176,17 @@ export function planSetup(wanted: WantedStore, state: StoreState): SetupPlan {
 
 function planSubscription(
   wanted: WantedStore,
+  app: NonNullable<StoreState['app']>,
   group: NonNullable<StoreState['app']>['subscriptionGroups'][number],
-  requests: PlannedRequest[],
-  differs: string[],
+  out: Pick<SetupPlan, 'requests' | 'differs'>,
 ): void {
   const want = wanted.subscription;
-  const sub = group.subscriptions.find((s) => s.productId === want.productId);
+  // A product id is unique across the app: look in every group, so a renamed group never gets a second one.
+  const sub = app.subscriptionGroups
+    .flatMap((g) => g.subscriptions)
+    .find((s) => s.productId === want.productId);
   if (sub === undefined) {
-    requests.push({
+    out.requests.push({
       method: 'POST',
       path: '/v1/subscriptions',
       body: {
@@ -197,12 +207,12 @@ function planSubscription(
     return;
   }
   if (sub.period !== want.period) {
-    differs.push(`subscription period: store has ${sub.period}, config has ${want.period}`);
+    out.differs.push(`subscription period: store has ${sub.period}, config has ${want.period}`);
   }
   for (const loc of want.localizations) {
     const have = sub.localizations.find((l) => l.locale === loc.locale);
     if (have === undefined) {
-      requests.push({
+      out.requests.push({
         method: 'POST',
         path: '/v1/subscriptionLocalizations',
         body: {
@@ -215,14 +225,16 @@ function planSubscription(
         summary: `name and describe the subscription in ${loc.locale}`,
       });
     } else {
-      if (have.name !== loc.name) differs.push(`subscription name (${loc.locale}): store has "${have.name}"`);
+      if (have.name !== loc.name) {
+        out.differs.push(`subscription name (${loc.locale}): store has "${have.name}"`);
+      }
       if (have.description !== loc.description) {
-        differs.push(`subscription description (${loc.locale}): store has "${have.description}"`);
+        out.differs.push(`subscription description (${loc.locale}): store has "${have.description}"`);
       }
     }
   }
   if (sub.territories === null) {
-    requests.push({
+    out.requests.push({
       method: 'POST',
       path: '/v1/subscriptionAvailabilities',
       body: {
@@ -238,7 +250,7 @@ function planSubscription(
       summary: `make the subscription available in ${want.territories.join(', ')} only`,
     });
   } else if (!sameSet(sub.territories, want.territories)) {
-    differs.push(
+    out.differs.push(
       `subscription territories: store has ${sub.territories.join(', ')}, config has ${want.territories.join(', ')}`,
     );
   }
