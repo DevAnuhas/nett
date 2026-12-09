@@ -44,8 +44,24 @@ export const CODE_SIGNAL_SOURCE = [
 /** A message that reports money that already moved: '<CCY> <amount> debited from AC ...'. */
 export const MONEY_ALERT_SOURCE = String.raw`^\s*([a-z]{3}|rs\.?)\s?[0-9][0-9,]*(\.[0-9]+)?\s+(debited|credited)\s+(from|to)\s+(ac|a/c|account)\b`;
 
-/** Security footers that mention OTPs without carrying one ('Get protected -Do not Share OTP'). */
-export const OTP_WARNING_SOURCE = String.raw`(get\s+protected\s*-?\s*)?(do\s*not|don'?t|never)\s+(share|disclose|reveal|give)\s+(your\s+|the\s+|this\s+|any\s+)?(otp|one[\s-]*time[\s-]*password)s?(\s+with\s+anyone)?`;
+/** The grammar every do-not-share warning shares: '[Get protected -]Never share your …[ with anyone]'. */
+const GET_PROTECTED = String.raw`(get\s+protected\s*-?\s*)?`;
+const DO_NOT_SHARE = String.raw`(do\s*not|don'?t|never)\s+(share|disclose|reveal|give)\s+(your\s+|the\s+|this\s+|any\s+)?`;
+const OTP_WORD = String.raw`(otp|one[\s-]*time[\s-]*password)`;
+const SECRET_WORD = String.raw`(otp|one[\s-]*time[\s-]*password|pin|password|passcode)`;
+const WITH_ANYONE = String.raw`(\s+with\s+anyone)?`;
+
+/**
+ * Security footers that mention OTPs without carrying one ('Get protected -Do not Share OTP'). The
+ * phone runs this very pattern (parsers/shortcut.ts), so it never changes without a Shortcut release.
+ */
+export const OTP_WARNING_SOURCE = `${GET_PROTECTED}${DO_NOT_SHARE}${OTP_WORD}s?${WITH_ANYONE}`;
+
+/**
+ * The same warning when it lists more than the OTP ('Never share your OTP/PIN with anyone', 'your
+ * PIN or OTP'): read past only by a bound sender's filter on the server (formats/sms-filter.ts).
+ */
+export const CODE_FOOTER_SOURCE = String.raw`${GET_PROTECTED}${DO_NOT_SHARE}${SECRET_WORD}s?(\s*(/|,|or|and|&)\s*${SECRET_WORD}s?)*${WITH_ANYONE}`;
 
 /** Words that suggest a code is present even when the OTP word itself is not. */
 export const CODE_WORDS_SOURCE = String.raw`\b(code|password|passcode|pin)\b`;
@@ -54,11 +70,17 @@ const OTP_SIGNAL = new RegExp(OTP_SIGNAL_SOURCE, 'iu');
 const CODE_SIGNAL = new RegExp(CODE_SIGNAL_SOURCE, 'iu');
 const MONEY_ALERT = new RegExp(MONEY_ALERT_SOURCE, 'iu');
 const OTP_WARNING = new RegExp(OTP_WARNING_SOURCE, 'giu');
+const CODE_FOOTER = new RegExp(CODE_FOOTER_SOURCE, 'giu');
 const CODE_WORDS = new RegExp(CODE_WORDS_SOURCE, 'iu');
 
-/** The text without its do-not-share-your-OTP footers: what the rest of the message says. */
-export function withoutOtpWarnings(text: string): string {
+/** The text without its do-not-share-your-OTP footers, as the phone reads it. */
+function withoutOtpWarnings(text: string): string {
   return cleanText(text).replaceAll(OTP_WARNING, ' ');
+}
+
+/** The text without any do-not-share warning, an OTP's or a list's: what the rest of it says. */
+export function withoutCodeFooters(text: string): string {
+  return cleanText(text).replaceAll(CODE_FOOTER, ' ');
 }
 
 /**

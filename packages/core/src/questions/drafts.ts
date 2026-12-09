@@ -363,9 +363,15 @@ export function personOverpaidQuestion(input: {
 }
 
 /**
+ * The best guess of a question Nett has no guess for: an id no option has. Never null, which
+ * installed iPhone builds cannot decode; with it they style no option "Best guess" (D-132).
+ */
+export const NO_BEST_OPTION = '';
+
+/**
  * A bank SMS Nett could not read surely (D-132): which way did the money go, and on which account?
  * Installed iPhone builds show any single question and answer it by option id, so its actions are
- * opaque to them (`sms_out`, `sms_in`, `sms_dismiss`), none is rulable (a swipe never answers it),
+ * opaque to them (`sms_out`, `sms_in`, `sms_dismiss`), none is rulable (a full swipe never answers it),
  * and there is no "Something else" (filing and voiding do not fit a message nothing posted yet).
  * Option ids are fixed when it is asked: o1/i1 for the first account, o2/i2 …, then n.
  */
@@ -418,7 +424,8 @@ export function smsUnsureQuestion(input: {
         : `A bank text said ${amount} on ${likely.name}. What was it?`,
     detail: `From ${input.sender} on ${formatShortDate(input.day)}. ${why}`,
     options,
-    bestOptionId: options[0]?.id ?? 'n',
+    // Only the account the message names, or its sender's, is a guess: never the first by name.
+    bestOptionId: likely === null ? NO_BEST_OPTION : (options[0]?.id ?? NO_BEST_OPTION),
     amount: input.amount,
     urgent: false,
     dedupeKey: `sms_unsure:${input.originalId}`,

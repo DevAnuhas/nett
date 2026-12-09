@@ -11,6 +11,7 @@ import {
   isUrgent,
   movementLine,
   neverPostedQuestion,
+  NO_BEST_OPTION,
   OTHER_OPTION,
   personOverpaidQuestion,
   routeAccountQuestion,
@@ -426,10 +427,21 @@ describe('smsUnsureQuestion (D-132)', () => {
       q.options.some((o) => o.rulable),
       q.options.some((o) => o.id === 'other'),
     ]).toStrictEqual([false, false, false]);
-    expect([q.prompt, q.detail, q.bestOptionId]).toStrictEqual([
+    expect([q.prompt, q.detail]).toStrictEqual([
       'A bank text from SAMPLEBNK said Rs 1,250.00. What was it?',
       'From SAMPLEBNK on 14 Nov. Its words don’t show which way the money went.',
-      'o1',
     ]);
+  });
+
+  it('marks no best guess when no account is likely: an id no option has, never null', () => {
+    const q = ask('out', null);
+    expect([q.bestOptionId, q.options.some((o) => o.id === q.bestOptionId)]).toStrictEqual([
+      NO_BEST_OPTION,
+      false,
+    ]);
+  });
+
+  it('marks the likely account in the likely direction as the best guess', () => {
+    expect(ask('in', 'a2').bestOptionId).toBe('i1');
   });
 });

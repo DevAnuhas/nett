@@ -10,7 +10,6 @@
  * Pure, never throws.
  */
 import { normalizeMerchant } from '../parsers/merchant.ts';
-import { isOtp, withoutOtpWarnings } from '../parsers/otp.ts';
 import { instantToLocal, localToIso, parseIsoInstant } from '../parsers/shared/dates.ts';
 import { accountRefFromPrinted, parseClock, positiveMoney } from '../parsers/shared/sms.ts';
 import { cleanText } from '../parsers/shared/text.ts';
@@ -18,6 +17,7 @@ import type { AccountRef, Currency, Money, ParsedSms } from '../types.ts';
 import { DATE_FORMATS, readDate } from './dates.ts';
 import type { DateFormat } from './dates.ts';
 import { maskValues } from './sample.ts';
+import { IN_WORDS, isSecurityText, moneyFigures, OUT_WORDS, WITHDRAWAL_WORDS } from './sms-filter.ts';
 import { normalizeSender } from '../sender.ts';
 
 export const SMS_TEMPLATE_SCHEMA = 1;
@@ -70,38 +70,9 @@ export interface SmsTemplate {
 // Before anything is learned: the filter and the mask
 // ------------------------------------------------------------------------------------------
 
-/**
- * Stricter than `isOtp`, and for learning only (the phone's filter is unchanged): a one-time code,
- * or any message about codes, PINs, passwords, sign-ins, devices, verification or a blocked card.
- * Such a message is never stored as an example and never sent. Errs on the side of dropping.
- */
-const SECURITY = [
-  /\b(?:code|pin|passcode|password|passwd|tac|otp)s?\b/iu,
-  /\b(?:log(?:ged)?[\s-]?in|sign(?:ed)?[\s-]?in|log[\s-]?on)\b/iu,
-  /\bverif(?:y|ied|ication)\b/iu,
-  /\b(?:new|unknown|unrecogni[sz]ed)\s+device\b/iu,
-  /\b(?:blocked|locked|suspended|deactivated|reactivated|unblocked)\b/iu,
-  /\bsecurity\b/iu,
-  /\bauthori[sz]ation\b/iu,
-] as const;
-
-/**
- * A bank's do-not-share footer that lists more than the OTP ('Never share your OTP/PIN with
- * anyone'), beyond the OTP-only footer otp.ts already strips.
- */
-const CODE_FOOTER =
-  /(?:do\s*not|don'?t|never)\s+(?:share|disclose|reveal|give)\s+(?:your\s+|the\s+|this\s+|any\s+)?(?:otp|one[\s-]*time[\s-]*password|pin|password|passcode)s?(?:\s*(?:\/|,|or|and|&)\s*(?:otp|one[\s-]*time[\s-]*password|pin|password|passcode)s?)*(?:\s+with\s+anyone)?/giu;
-
-/**
- * The strict filter for a sender the person bound, and for learning (D-132): a one-time code, or a
- * message about codes, passwords, sign-ins, devices or blocked cards. A bank's do-not-share footer
- * is read past first, as `isOtp` reads past Sampath's, so an alert that merely carries one is not.
- */
-export function isSecurityText(text: string): boolean {
-  // The wider footer first ('OTP/PIN'), then the OTP-only one otp.ts reads past.
-  const t = withoutOtpWarnings(cleanText(text).replaceAll(CODE_FOOTER, ' '));
-  return isOtp(t) || SECURITY.some((re) => re.test(t));
-}
+/** A bound sender's filter, and what it is built from (D-132): formats/sms-filter.ts. */
+export { boundSmsDrop, isCodeForEverySender, isSecurityText } from './sms-filter.ts';
+export type { SmsDrop } from './sms-filter.ts';
 
 /**
  * The example as the model sees it, or null when it must not go: single-spaced, every number
@@ -151,9 +122,6 @@ export const NO_ACCOUNT: AccountRef = { kind: 'account_number', value: '' };
 /** At most this many free-text slots (merchant, balance, other): each is a lazy match. */
 const MAX_FREE_TEXT_SLOTS = 3;
 
-/** A money-shaped figure in a masked example: '#,###.##', '##.##'. */
-const MONEY_FIGURE = /(?<![#\w])#{1,3}(?:,#{3})*\.#{2}(?![#\w])/gu;
-
 export type SmsResolveResult =
   | { ok: true; template: SmsTemplate; parsed: ParsedSms }
   | { ok: false; failure: SmsResolveFailure; detail: string; reading?: SmsUnsureReading };
@@ -166,15 +134,26 @@ const LETTER = /\p{L}/gu;
 
 class SmsRefusalError extends Error {
   readonly failure: SmsResolveFailure;
-  constructor(failure: SmsResolveFailure, detail: string) {
+  /** Whether the person may be asked what the refused wording read (false: it would be a guess). */
+  readonly ask: boolean;
+  constructor(failure: SmsResolveFailure, detail: string, ask: boolean) {
     super(detail);
     this.name = 'SmsRefusalError';
     this.failure = failure;
+    this.ask = ask;
   }
 }
 
 function refuse(detail: string, failure: SmsResolveFailure = 'invalid_template'): never {
-  throw new SmsRefusalError(failure, detail);
+  throw new SmsRefusalError(failure, detail, true);
+}
+
+/**
+ * An unsure refusal whose reading would be a guess shown as fact: the message is not asked about,
+ * so it stays unread, listed and counted, and can be learned again (D-132).
+ */
+function refuseWithoutAsking(detail: string): never {
+  throw new SmsRefusalError('unsure', detail, false);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -233,10 +212,6 @@ function checkSlots(kind: SmsKind, slots: readonly { name: SlotName }[], bound: 
  * running balance to prove its sign, so the wording does. Only ever refuses: a template whose words
  * say the other direction, or say none, is unsure and never saved.
  */
-const OUT_WORDS =
-  /\b(?:debited|purchase[ds]?|spent|used|withdrawn|withdrawals?|withdrew|paid|payment|sent|charged|transfer(?:red)?\s+to)\b/iu;
-const IN_WORDS =
-  /\b(?:credited|credit\s+for|received|deposit(?:ed)?|refund(?:ed)?|transfer(?:red)?\s+from)\b/iu;
 const DECLINE_WORDS = /\b(?:declined|rejected|unsuccessful|failed|insufficient)\b/iu;
 
 function literalWords(parts: readonly SmsPart[]): string {
@@ -260,7 +235,17 @@ function checkDirection(kind: SmsKind, parts: readonly SmsPart[]): void {
   let fits = out && !into && !declined;
   if (kind === 'declined') fits = declined;
   if (kind === 'account_credit') fits = into && !out && !declined;
+  // A withdrawal posts as cash: only a wording whose own words name one ('ATM', 'withdrawn').
+  if (kind === 'atm_withdrawal') fits &&= WITHDRAWAL_WORDS.test(words);
   if (!fits) refuse(`the message's own words do not say ${kind}`, 'unsure');
+}
+
+/**
+ * The kind a refused wording's question carries (D-132): a withdrawal only when the bank's own words
+ * name one, so an "out" answer posts cash; otherwise none, and the answer alone gives the direction.
+ */
+function refusedKind(kind: SmsKind | null, parts: readonly SmsPart[]): SmsKind | null {
+  return kind === 'atm_withdrawal' && WITHDRAWAL_WORDS.test(literalWords(parts)) ? kind : null;
 }
 
 /** The example cut into literal wording and slots, left to right; every slot must be found in order. */
@@ -297,11 +282,11 @@ const SLOT_PATTERN: Readonly<Record<SlotName, string>> = {
   amount: String.raw`[0-9][0-9,]*(?:\.[0-9]{1,3})?`,
   currency: String.raw`[A-Za-z]{3}|Rs\.?`,
   account: String.raw`[0-9Xx*#•.\-]*[0-9]{3,}`,
-  merchant: String.raw`.+?`,
+  merchant: String.raw`.{1,${MAX_SLOT_TEXT}}?`,
   date: String.raw`[0-9]{1,4}[/.\-][0-9]{1,2}[/.\-][0-9]{2,4}|[0-9]{1,2}[\s\-][A-Za-z]{3,9}[\s\-][0-9]{2,4}`,
   time: String.raw`[0-9]{1,2}[:.][0-9]{2}(?:[:.][0-9]{2})?(?:\s?[AaPp][Mm])?`,
-  balance: String.raw`.+?`,
-  other: String.raw`.+?`,
+  balance: String.raw`.{1,${MAX_SLOT_TEXT}}?`,
+  other: String.raw`.{1,${MAX_SLOT_TEXT}}?`,
 };
 
 function escapeLiteral(lit: string): string {
@@ -507,16 +492,29 @@ export function applySmsTemplate(template: SmsTemplate, text: string, ctx: SmsCo
   return match === null ? { kind: 'no_match' } : build(match, template, ctx);
 }
 
+/** A step's refusal: what is said of it, and whether its reading may be asked about. */
+interface Refused {
+  ok: false;
+  failure: SmsResolveFailure;
+  detail: string;
+  ask: boolean;
+}
+
 /** Runs a resolving step: a refusal becomes its failure, anything unexpected `invalid_template`. */
-function guarded<T>(
-  step: () => T,
-): { ok: true; value: T } | { ok: false; failure: SmsResolveFailure; detail: string } {
+function guarded<T>(step: () => T): { ok: true; value: T } | Refused {
   try {
     return { ok: true, value: step() };
   } catch (error) {
-    if (error instanceof SmsRefusalError) return { ok: false, failure: error.failure, detail: error.message };
-    return { ok: false, failure: 'invalid_template', detail: 'unexpected' };
+    if (error instanceof SmsRefusalError) {
+      return { ok: false, failure: error.failure, detail: error.message, ask: error.ask };
+    }
+    return { ok: false, failure: 'invalid_template', detail: 'unexpected', ask: true };
   }
+}
+
+/** A refusal as the resolver says it. */
+function refusal(refused: Refused): Extract<SmsResolveResult, { ok: false }> {
+  return { ok: false, failure: refused.failure, detail: refused.detail };
 }
 
 /** An answer cut against its example: its kind (null when it gave none), slots and wording. */
@@ -544,11 +542,26 @@ function shapeOf(answer: unknown, masked: string): Shape | null {
   };
 }
 
-/** Two money figures printed and none marked the balance: which is the amount is a guess. */
-function checkOneAmount(shape: Shape): void {
-  const figures = shape.masked.match(MONEY_FIGURE)?.length ?? 0;
-  if (figures >= 2 && count(shape.slots, 'balance') === 0) {
-    refuse('two amounts are printed and none is marked the balance', 'unsure');
+/** Slots whose numbers are never money: blanked before the money figures are counted. */
+const NOT_MONEY = /^(?:account|date|time)\d+$/u;
+
+/**
+ * Two money figures printed and none marked the balance: which is the amount is a guess, so the
+ * wording is never saved and the guess never asked (D-132). Counted on the real message the
+ * template reads, outside its account, date and time, however the figures are printed ('LKR
+ * 2500.00', 'LKR 2,500', 'LKR2500').
+ */
+function checkOneAmount(shape: Shape, text: string): void {
+  if (count(shape.slots, 'balance') > 0) return;
+  const read = new RegExp(compileSms(shape.parts).source, 'du').exec(text);
+  let rest = text;
+  for (const [name, at] of Object.entries(read?.indices?.groups ?? {})) {
+    if (at !== undefined && NOT_MONEY.test(name)) {
+      rest = `${rest.slice(0, at[0])}${' '.repeat(at[1] - at[0])}${rest.slice(at[1])}`;
+    }
+  }
+  if (moneyFigures(rest).length >= 2) {
+    refuseWithoutAsking('two amounts are printed and none is marked the balance');
   }
 }
 
@@ -563,10 +576,11 @@ function checkedTemplate(
     refuse('the answer says both that it is and is not a transaction', 'unsure');
   }
   checkSlots(kind, shape.slots, ctx.bound === true);
-  checkOneAmount(shape);
   checkDirection(kind, shape.parts);
-  const match = compileSms(shape.parts).exec(cleanText(text));
+  const real = cleanText(text);
+  const match = compileSms(shape.parts).exec(real);
   if (match === null) refuse('the template does not read the message it was learned from', 'no_match');
+  checkOneAmount(shape, real);
   const template = templateOf(shape, kind, match, ctx);
   const dateText = group(match, 'date');
   if (dateText !== null && template.dateFormat === null) {
@@ -604,7 +618,8 @@ function refusedReading(shape: Shape, text: string, ctx: SmsContext): SmsUnsureR
   // The facts its slots read; a purchase stands in only for an answer that gave no kind.
   const read = build(match, templateOf(shape, shape.kind ?? 'card_purchase', match, ctx), ctx);
   const direction = wordsDirection(shape.parts);
-  if (read.kind === 'unsure') return { facts: read.facts, direction, smsKind: shape.kind };
+  const smsKind = refusedKind(shape.kind, shape.parts);
+  if (read.kind === 'unsure') return { facts: read.facts, direction, smsKind };
   if (read.kind === 'no_match') return null;
   const { parsed } = read;
   // The merchant from its slot, whatever kind the refused answer said (a credit carries none).
@@ -616,7 +631,7 @@ function refusedReading(shape: Shape, text: string, ctx: SmsContext): SmsUnsureR
     merchant,
     account,
   };
-  return { facts, direction, smsKind: shape.kind };
+  return { facts, direction, smsKind };
 }
 
 /**
@@ -632,13 +647,16 @@ export function resolveSmsTemplate(
   ctx: SmsContext,
 ): SmsResolveResult {
   const shaped = guarded(() => shapeOf(answer, example.masked));
-  if (!shaped.ok) return shaped;
+  if (!shaped.ok) return refusal(shaped);
   const shape = shaped.value;
   if (shape === null) return { ok: false, failure: 'not_a_transaction', detail: 'not a transaction' };
   const checked = guarded(() => checkedTemplate(shape, example.text, ctx));
   if (checked.ok) return { ok: true, ...checked.value };
+  if (!checked.ask) return refusal(checked);
   const reading = guarded(() => refusedReading(shape, example.text, ctx));
-  return reading.ok && reading.value !== null ? { ...checked, reading: reading.value } : checked;
+  return reading.ok && reading.value !== null
+    ? { ...refusal(checked), reading: reading.value }
+    : refusal(checked);
 }
 
 /** The template's wording without its slots: what makes it one layout (its key). */

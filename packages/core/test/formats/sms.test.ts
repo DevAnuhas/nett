@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  balanceAsAmount,
   CREDIT_ANSWER,
   CREDIT_RECEIVED,
   CREDIT_SMS,
@@ -21,6 +22,9 @@ import {
   SAMPLE_SENDER,
   SECURITY_SMS,
   TWO_AMOUNTS,
+  TWO_FIGURES_DECIMAL,
+  TWO_FIGURES_RECEIVED,
+  TWO_FIGURES_WHOLE,
   WITHDRAWAL_AGAIN_RECEIVED,
   WITHDRAWAL_ANSWER,
   WITHDRAWAL_RECEIVED,
@@ -37,7 +41,7 @@ import {
   resolveSmsTemplate,
   smsSkeleton,
 } from '../../src/formats/sms.ts';
-import type { SmsContext, SmsTemplate } from '../../src/formats/sms.ts';
+import type { SmsContext, SmsPart, SmsTemplate } from '../../src/formats/sms.ts';
 import { normalizeMerchant } from '../../src/parsers/merchant.ts';
 
 const ZONE = 'Asia/Colombo';
@@ -147,20 +151,40 @@ describe('what counts as an answer, and when it is asked instead (D-132)', () =>
     });
   });
 
-  it('asks when two amounts are printed and neither is marked the balance', () => {
+  it('never saves a wording when two amounts are printed and neither is marked the balance', () => {
     const noBalance = {
       ...PURCHASE_ANSWER,
       slots: PURCHASE_ANSWER.slots.filter((x) => x.name !== 'balance'),
     };
-    expect(resolve(noBalance, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({
+    const result = resolve(noBalance, PURCHASE_SMS, PURCHASE_RECEIVED);
+    expect(result).toMatchObject({ ok: false, failure: 'unsure' });
+    // Asking would show the model's guess as the amount: the message stays unread instead.
+    expect(result).not.toHaveProperty('reading');
+  });
+
+  it('carries a withdrawal only when the bank’s words name one, so an ATM wording answered out posts as one', () => {
+    const noAccount = {
+      ...WITHDRAWAL_ANSWER,
+      slots: WITHDRAWAL_ANSWER.slots.filter((x) => x.name !== 'account'),
+    };
+    expect(resolve(noAccount, WITHDRAWAL_SMS, WITHDRAWAL_RECEIVED)).toMatchObject({
       ok: false,
-      failure: 'unsure',
+      reading: { smsKind: 'atm_withdrawal' },
     });
   });
 
-  it('carries the kind the answer gave, so an ATM wording answered out posts as a withdrawal', () => {
+  it('never carries a kind the bank’s words do not name: a purchase the model called a withdrawal', () => {
+    const asAtm = { ...PURCHASE_ANSWER, kind: 'atm_withdrawal' };
+    expect(resolve(asAtm, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({
+      ok: false,
+      failure: 'unsure',
+      reading: { smsKind: null },
+    });
+  });
+
+  it('carries no kind for a refused wording of money in or out: the answer gives the direction', () => {
     expect(resolve(PURCHASE_AS_CREDIT, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({
-      reading: { smsKind: 'account_credit' },
+      reading: { smsKind: null },
     });
   });
 
@@ -185,6 +209,62 @@ describe('what counts as an answer, and when it is asked instead (D-132)', () =>
   });
 });
 
+describe('two money figures, however they are printed, and no balance marked (D-132)', () => {
+  it.each([
+    ['neither with a thousands separator', TWO_FIGURES_DECIMAL, '#####.##'],
+    ['neither with cents', TWO_FIGURES_WHOLE, '##,###'],
+  ])(
+    'refuses a wording that reads the balance as the amount, %s, and asks nothing',
+    (_name, text, balance) => {
+      const result = resolve(balanceAsAmount(balance), text, TWO_FIGURES_RECEIVED);
+      expect(result).toMatchObject({ ok: false, failure: 'unsure' });
+      expect(result).not.toHaveProperty('reading');
+    },
+  );
+
+  it.each([
+    ['neither with a thousands separator', TWO_FIGURES_DECIMAL, '####.##', '#####.##'],
+    ['neither with cents', TWO_FIGURES_WHOLE, '#,###', '##,###'],
+  ])('saves it when the balance is marked, %s', (_name, text, amount, balance) => {
+    const marked = {
+      is_transaction: true,
+      kind: 'card_purchase',
+      slots: [
+        { name: 'currency', text: 'LKR' },
+        { name: 'amount', text: amount },
+        { name: 'account', text: '########' },
+        { name: 'merchant', text: 'SAMPLE CAFE' },
+        { name: 'date', text: '##/##/##' },
+        { name: 'balance', text: `LKR ${balance}` },
+      ],
+    };
+    expect(resolve(marked, text, TWO_FIGURES_RECEIVED)).toMatchObject({
+      ok: true,
+      parsed: { amount: { minor: 250_000, currency: 'LKR' } },
+    });
+  });
+});
+
+/** Three free-text slots with only a comma between them: the most a template may have. */
+const THREE_FREE: readonly SmsPart[] = [
+  { lit: 'Paid LKR ' },
+  { slot: 'amount' },
+  { lit: ' to ' },
+  { slot: 'merchant' },
+  { lit: ',' },
+  { slot: 'other' },
+  { lit: ',' },
+  { slot: 'other' },
+  { lit: ' from A/C ' },
+  { slot: 'account' },
+  { lit: '.' },
+];
+
+/** A purchase through THREE_FREE whose merchant is `merchant`. */
+function paidTo(merchant: string): string {
+  return `Paid LKR 1.00 to ${merchant},REF,NOTE from A/C 0001.`;
+}
+
 describe('free-text slots stay cheap to match', () => {
   it('refuses more than three free-text slots, and two pressed together with only a space', () => {
     const four = {
@@ -206,6 +286,19 @@ describe('free-text slots stay cheap to match', () => {
       ],
     };
     expect(resolve(pressed, PURCHASE_SMS, PURCHASE_RECEIVED)).toMatchObject({ ok: false });
+  });
+
+  it('gives up on a hostile 1000-character message against three free-text slots in well under a tenth of a second', () => {
+    const head = 'Paid LKR 1.00 to ';
+    const hostile = `${head}${','.repeat(1000 - head.length)}`;
+    const started = performance.now();
+    compileSms(THREE_FREE).exec(hostile);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it('reads a free-text slot of at most 120 characters, the most an answer may mark', () => {
+    const re = compileSms(THREE_FREE);
+    expect([re.test(paidTo('S'.repeat(120))), re.test(paidTo('S'.repeat(121)))]).toStrictEqual([true, false]);
   });
 
   it('reads a long message that nearly matches in well under a tenth of a second', () => {

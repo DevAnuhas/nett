@@ -101,6 +101,43 @@ export const MISSING_SLOT_TEXT: SmsTemplateOutput = {
   ],
 };
 
+/**
+ * One-time codes that carry a do-not-share warning (D-132): `isOtp` drops each, and so must a bound
+ * sender's filter, which reads past such a warning only on an alert of money that moved.
+ */
+export const FOOTED_CODES = [
+  'Do not share this OTP 000000 with anyone.',
+  '000000 - Never share your OTP with anyone. Sample Bank',
+  '000000. Do not share your one-time password.',
+  'Never share your OTP/PIN 000000 with anyone',
+  'Sample Bank: 000000. Do not share this OTP. Valid for 5 minutes.',
+  '000000 Never share your PIN or OTP with anyone',
+] as const;
+
+/**
+ * Two money figures, neither with a thousands separator or neither with cents, and no balance
+ * marked: which one is the amount is a guess, so the wording is never saved (D-132).
+ */
+export const TWO_FIGURES_DECIMAL =
+  'Lanka Sample Bank: LKR 2500.00 debited from A/C XXXX0001 at SAMPLE CAFE on 14/11/26. Avl Bal LKR 45000.00';
+export const TWO_FIGURES_WHOLE =
+  'Lanka Sample Bank: LKR 2,500 debited from A/C XXXX0001 at SAMPLE CAFE on 14/11/26. Avl Bal LKR 45,000';
+export const TWO_FIGURES_RECEIVED = '2026-11-14T10:00:00+05:30';
+
+/** A careless answer for a two-figures message: the balance (masked as `balance`) as the amount. */
+export function balanceAsAmount(balance: string): SmsTemplateOutput {
+  return {
+    is_transaction: true,
+    kind: 'card_purchase',
+    slots: [
+      { name: 'account', text: '########' },
+      { name: 'merchant', text: 'SAMPLE CAFE' },
+      { name: 'date', text: '##/##/##' },
+      { name: 'amount', text: balance },
+    ],
+  };
+}
+
 /** Must never be stored as an example, and never reach the model. */
 export const OTP_SMS = 'Your one time password is 000000. Do not share it with anyone.';
 export const SECURITY_SMS =
