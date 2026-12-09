@@ -5,6 +5,7 @@
  * (revenuecat.com/docs/api-v2: Customer, Subscription), read 10 Dec 2026.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ENTITLEMENT } from '@nett/core/billing.ts';
 import {
   REVENUECAT_API,
   RevenueCatError,
@@ -117,7 +118,13 @@ function subscription(over: Record<string, unknown> = {}) {
     entitlements: {
       object: 'list',
       items: [
-        { object: 'entitlement', id: NETT_ID, lookup_key: 'nett', display_name: 'Nett', state: 'active' },
+        {
+          object: 'entitlement',
+          id: NETT_ID,
+          lookup_key: ENTITLEMENT,
+          display_name: 'Nett',
+          state: 'active',
+        },
       ],
       next_page: null,
       url: '/v2/x',
@@ -213,7 +220,7 @@ describe('entitlementFromRevenueCat', () => {
     });
   });
 
-  it('knows nothing when no subscription carries the nett entitlement', () => {
+  it('knows nothing when no subscription carries the entitlement', () => {
     const other = subscription({
       entitlements: list([{ object: 'entitlement', id: 'entlother', lookup_key: 'other' }]),
     });
@@ -314,7 +321,7 @@ describe('entitlementFromRevenueCat', () => {
   it.each([
     ['empty', ''],
     ['too long', 'p'.repeat(256)],
-    ['a control character', 'nett\u0000monthly'],
+    ['a control character', 'sample\u0000monthly'],
     ['not a string', 42],
   ])('keeps no product id that is %s', (_what, productId) => {
     expect(

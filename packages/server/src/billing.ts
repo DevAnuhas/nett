@@ -18,7 +18,7 @@
  * function; the web slice wires its Server Actions, route handlers and page data, and the cron
  * tick's category jobs' AI ports (apps/web/src/env.ts).
  */
-import { accessFrom, isAppUserId } from '@nett/core/billing.ts';
+import { ENTITLEMENT, accessFrom, isAppUserId } from '@nett/core/billing.ts';
 import type {
   Access,
   BillingEnvironment,
@@ -141,7 +141,7 @@ export async function readAccess(ctx: Ctx): Promise<Access> {
       select p.is_demo, e.active, e.period_type, e.store, e.environment, e.product_id, e.expires_at,
              e.will_renew, e.billing_issue_at, e.refreshed_at
       from nett.profiles p
-      left join nett.entitlements e on e.owner_id = p.owner_id and e.entitlement = 'nett'
+      left join nett.entitlements e on e.owner_id = p.owner_id and e.entitlement = ${ENTITLEMENT}
       where p.owner_id = ${ctx.userId}`,
     'profile',
   );
@@ -193,8 +193,12 @@ export const REFRESHES_PER_HOUR = 10;
 
 const HOUR_SECONDS = 3600;
 
-/** The audit action of a refresh: one row per refresh that reached RevenueCat, or was refused. */
-const REFRESH_ACTION = 'billing.refresh';
+/**
+ * The audit row of a refresh: one per refresh that reached RevenueCat, or was refused. Spelled as
+ * an `action:` literal so the web's activity-log test finds it and asks for its label.
+ */
+const REFRESH_AUDIT = { action: 'billing.refresh' } as const;
+const REFRESH_ACTION = REFRESH_AUDIT.action;
 
 function waitWords(seconds: number): string {
   const minutes = Math.ceil(seconds / 60);

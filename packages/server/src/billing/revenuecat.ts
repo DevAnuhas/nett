@@ -211,9 +211,9 @@ export function entitlementFromRevenueCat(
   const ids = new Set<string>();
   const candidates: NettSubscription[] = [];
   for (const subscription of items(subscriptions)) {
-    const nett = nettEntitlementIds(subscription);
-    if (nett.length === 0) continue;
-    for (const id of nett) ids.add(id);
+    const carried = nettEntitlementIds(subscription);
+    if (carried.length === 0) continue;
+    for (const id of carried) ids.add(id);
     candidates.push({
       givesAccess: bool(field(subscription, 'gives_access')),
       endsAt: endOf(subscription),

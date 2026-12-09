@@ -16,7 +16,7 @@
  * The first that fails is the answer: `off` with its cause, or `cap` for the last. The cause is for
  * tests, logs and the admin panel's counts; the person is told only the reason (`aiUnavailable`).
  */
-import { accessFrom } from '@nett/core/billing.ts';
+import { ENTITLEMENT, accessFrom } from '@nett/core/billing.ts';
 import type { BillingEnvironment, BillingStore, PeriodType } from '@nett/core/billing.ts';
 import type { AiPorts } from '../contracts-ai-model.ts';
 import type { Ctx } from '../db.ts';
@@ -136,7 +136,7 @@ export async function checkAiGate(
            e.active, e.period_type, e.store, e.environment, e.expires_at, e.will_renew,
            e.billing_issue_at, e.refreshed_at
     from nett.profiles p
-    left join nett.entitlements e on e.owner_id = p.owner_id and e.entitlement = 'nett'
+    left join nett.entitlements e on e.owner_id = p.owner_id and e.entitlement = ${ENTITLEMENT}
     where p.owner_id = ${ctx.userId}`;
   const row = one(rows, 'profile');
   const billingEnforced = ports?.requireSubscription === true;

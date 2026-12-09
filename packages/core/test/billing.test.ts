@@ -33,8 +33,8 @@ function row(over: Partial<EntitlementRow> = {}): EntitlementRow {
 }
 
 describe('the vocabulary', () => {
-  it('has one entitlement, nett', () => {
-    expect(ENTITLEMENT).toBe('nett');
+  it('has one entitlement, named after the product', () => {
+    expect(ENTITLEMENT).toBe('Nett'.toLowerCase());
   });
 
   it('lists the states, period types, stores and environments of the contract', () => {

@@ -10,6 +10,7 @@
  * repeatable-read transaction may not.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ENTITLEMENT } from '@nett/core/billing.ts';
 import type { StoreEntitlement } from '@nett/core/billing.ts';
 import type { Sql, TxSql } from '../../../src/db.ts';
 import { asUser, createTestUser, deleteTestUsers, supabaseAdminSql } from '../helpers.ts';
@@ -126,7 +127,7 @@ async function insertRow(tx: TxSql, owner: string, e: StoreEntitlement): Promise
   await tx`
     insert into nett.entitlements (owner_id, entitlement, active, period_type, store, environment,
       product_id, expires_at, will_renew, billing_issue_at, refreshed_at)
-    values (${owner}, 'nett', ${e.active}, ${e.periodType}, ${e.store}, ${e.environment}, ${e.productId},
+    values (${owner}, ${ENTITLEMENT}, ${e.active}, ${e.periodType}, ${e.store}, ${e.environment}, ${e.productId},
       ${e.expiresAt}, ${e.willRenew}, ${e.billingIssue ? new Date() : null}, now())`;
 }
 

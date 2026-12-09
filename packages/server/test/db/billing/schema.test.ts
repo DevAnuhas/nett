@@ -4,7 +4,7 @@
  * Every test makes its own users; synthetic data only.
  */
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
-import { accessFrom } from '@nett/core/billing.ts';
+import { ENTITLEMENT, accessFrom } from '@nett/core/billing.ts';
 import {
   beginBillingEvent,
   billingSubjects,
@@ -115,7 +115,7 @@ describe('nett.entitlements', () => {
         async ({ tx }) => tx`
         insert into nett.entitlements (owner_id, entitlement, active, period_type, store, environment,
           will_renew, refreshed_at)
-        values (${owner.userId}, 'nett', true, 'normal', 'app_store', 'production', true, now())`,
+        values (${owner.userId}, ${ENTITLEMENT}, true, 'normal', 'app_store', 'production', true, now())`,
       ),
       asUser(
         owner,
