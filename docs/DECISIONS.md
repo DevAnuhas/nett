@@ -1831,3 +1831,31 @@ Billing, news and sign-in each have hourly work that calls a vendor with a secre
 - **Every vendor secret stays in the Supabase functions**: RevenueCat, Resend's full-access key and the Sign in with Apple key. The web app and `apps/mcp` hold none.
 
 Cost: one more function and one more pg_cron entry; vendor clean-up after a deletion can take up to an hour.
+
+## D-181 What onboarding asks stays on the device until the account is saved
+
+The person builds their picture before they have an account (D-172), so nothing they type has anywhere safe to go: the web keeps it in this origin's browser storage and the iPhone app in its own container, cleared after the save succeeds or on "Start again". The catalog and its logos ship with each app, so the first five steps make no network call that carries anything the person typed. Contract: [onboarding.md](onboarding.md).
+
+## D-182 The reveal is one pure estimate, the same on both apps
+
+`estimateSafeToSpend` spreads the month's leftover (salary less the monthly payments and savings typed) over the whole cycle from the last payday to the next, assuming even spending so far, instead of over the days left, which would overstate it mid-month. It lives in `@nett/core`; the iPhone app ports it to Swift and both sides run one shared vectors file, so a change that reaches only one side fails.
+
+## D-183 Saving the picture creates a typed pay cycle, so Safe to spend runs unchanged
+
+Saving creates the places, the salary source, the savings target, labelled reserved amounts (`nett.plan_reserved_items`, summed into `plans.reserved_minor`) and a pay cycle marked `basis = typed`, with Track from set to the last payday. D-129's formula then answers from the first minute without a second code path, and the view labels the figure an estimate until the first salary the ledger sees replaces the typed cycle. Saving is open without a subscription (the paywall comes after it, D-172) and happens once per device's `clientId`; a workspace that already has places or a saved onboarding answers `conflict`.
+
+## D-184 Apple and Google sign in natively on the iPhone, always with a nonce
+
+The iPhone app uses Apple's own sheet and Google's iOS SDK, not a browser, and exchanges their ID tokens with Supabase (`grant_type=id_token`) through NettKit's client. Every exchange carries a nonce (the hash to the provider, the raw value to Supabase), so Supabase's "skip nonce check" stays off: a leaked Google ID token cannot be replayed into a session. Contract: [sign-in-providers.md](sign-in-providers.md).
+
+## D-185 The web's Apple client secret is renewed by a script the owner runs
+
+Supabase needs a client-secret JWT for Apple on the web, valid at most six months. Automating its renewal would mean storing a Supabase management token somewhere that runs on its own, which could change every auth setting. Instead `scripts/auth/apple-client-secret.ts` mints a five-month secret and sets it with the owner's own token, and the admin panel warns 30 and 7 days before it expires.
+
+## D-186 Apple refresh tokens are sealed, and deletion revokes them from the follow-up queue
+
+Apple's revocation (App Store 5.1.1(v)) needs a refresh token, and Supabase keeps none. Nett keeps it: exchanged from the app's authorization code by the app API, or taken from the web callback when Supabase hands one back, then sealed with the functions' public key (ECDH P-256, AES-GCM) so a writer needs only the public key and only the functions can open it. Deleting the account moves it into `nett.deletion_followups` (D-180) and the hourly jobs revoke it. With no token kept, deletion still goes ahead and the iPhone app asks Apple users to confirm with Apple first, which yields a fresh code.
+
+## D-187 "Hide my email" is its own account at launch
+
+An Apple relay address is a different address, and Supabase links accounts only on the same verified email, so a relay sign-in and a real-address sign-in are two accounts. Manual linking would add an account-merging flow before launch for a rare case; Settings shows which address an account uses instead.
