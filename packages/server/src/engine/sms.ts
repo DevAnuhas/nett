@@ -4,12 +4,11 @@ import type { BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { afterPosted } from './hooks.ts';
 import { parserBySender } from './parsers.ts';
-import { loadPlaces, loadProfile, STATEMENT_KINDS } from './places.ts';
+import { loadPlaces, loadProfile, lockPlace, STATEMENT_KINDS } from './places.ts';
 import type { Places, Profile } from './places.ts';
 import { routeRef } from './routing.ts';
-import { jsonValue } from './rows.ts';
 import { loadSmsInput } from './sms-load.ts';
-import { writeSmsPlan } from './sms-write.ts';
+import { setSmsStatus, writeSmsFeedOverlap, writeSmsPlan } from './sms-write.ts';
 import type { SmsWriteResult } from './sms-write.ts';
 
 export interface StoredSms {
@@ -19,15 +18,19 @@ export interface StoredSms {
   receivedAt: string;
 }
 
-type OriginalStatus = 'parsed' | 'ignored' | 'unrouted' | 'failed';
-
-async function setStatus(
+/**
+ * The SMS against the account's bank feed: held, joined to a feed posting (planning and memory
+ * see it, with no alert and no AI job, D-128), or null to plan it as usual.
+ */
+async function feedOverlap(
   ctx: Ctx,
-  id: string,
-  status: OriginalStatus,
-  parse: Record<string, unknown>,
-): Promise<void> {
-  await ctx.tx`update nett.originals set status = ${status}, parse = ${ctx.tx.json(jsonValue(parse))} where id = ${id}`;
+  input: Parameters<typeof writeSmsFeedOverlap>[1],
+): Promise<SmsWriteResult | null> {
+  const feed = await writeSmsFeedOverlap(ctx, input);
+  if (feed !== null && feed.transactionId !== null) {
+    await afterPosted(ctx, [feed.transactionId], { quiet: true });
+  }
+  return feed;
 }
 
 /** Whether the user has a live statement place (bank account or card) at this bank. */
@@ -60,7 +63,7 @@ function captureShape(text: string): 'amount' | 'amount_date' | 'date' | 'unlabe
   return date ? 'date' : 'unlabelled';
 }
 
-const STATUS_OF: Record<SmsWriteResult['outcome'], OriginalStatus> = {
+const STATUS_OF: Record<SmsWriteResult['outcome'], Parameters<typeof setSmsStatus>[2]> = {
   estimated: 'parsed',
   joined: 'parsed',
   event: 'parsed',
@@ -86,13 +89,13 @@ export async function processSms(
     : await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
   const parser = preloaded ? preloaded.parser : allowedParser(sms.sender, places);
   if (!parser) {
-    await setStatus(ctx, sms.id, 'ignored', { error: 'sender_not_allowed' });
+    await setSmsStatus(ctx, sms.id, 'ignored', { error: 'sender_not_allowed' });
     return { outcome: 'sender_not_allowed', transactionId: null, questionIds: [] };
   }
   const parsed = preloaded?.parsed ?? parseWith(parser, sms, profile.timeZone);
   const meta = { parser: parser.bankCode, version: parser.parserVersion, result: parsed.type };
   if (parsed.type === 'otp' || parsed.type === 'unrecognised') {
-    await setStatus(
+    await setSmsStatus(
       ctx,
       sms.id,
       'ignored',
@@ -102,6 +105,10 @@ export async function processSms(
   }
   const ref = 'account' in parsed ? parsed.account : null;
   const place = ref === null ? null : await routeRef(ctx, places, parser.bankCode, ref);
+  if (place !== null) await lockPlace(ctx, 'import', place.id);
+  const origin = { ...meta, accountId: place?.id ?? null };
+  const feed = await feedOverlap(ctx, { place, parsed, profile, originalId: sms.id, parse: origin });
+  if (feed !== null) return feed;
   const input = await loadSmsInput(ctx, {
     places,
     profile,
@@ -113,11 +120,11 @@ export async function processSms(
   });
   const plan = planSms(input);
   const result = await writeSmsPlan(ctx, places, plan, { id: sms.id, placeId: place?.id ?? null });
-  await setStatus(
+  await setSmsStatus(
     ctx,
     sms.id,
     STATUS_OF[result.outcome],
-    plan.kind === 'ignored' ? { ...meta, error: plan.reason } : meta,
+    plan.kind === 'ignored' ? { ...origin, error: plan.reason } : origin,
   );
   if (result.transactionId !== null && result.outcome !== 'event') {
     await afterPosted(ctx, [result.transactionId]);

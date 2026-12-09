@@ -3,17 +3,18 @@ import { planImport, rowFingerprints, sha256Hex } from '@nett/core/reconcile/ind
 import type { ImportCounts } from '@nett/core/reconcile/index.ts';
 import type { Ctx } from './db.ts';
 import type { ImportResult, ImportStatementInput, ImportStatusView } from './contracts.ts';
-import { applyPlan, ClosingMismatchError } from './engine/import-apply.ts';
+import { applyPlan, ClosingMismatchError, holdOverlappingFeedImport } from './engine/import-apply.ts';
 import {
   heldReasonOf,
-  IMPORT_COLUMNS,
   loadAccountStatus,
+  loadRecentImportRows,
   resultFromRow,
   selfCheckResult,
   summaryOf,
 } from './engine/import-result.ts';
-import type { ImportDbRow } from './engine/import-result.ts';
 import { loadImportInput, trackedPart } from './engine/import-load.ts';
+import { readStatementFile } from './engine/import-reading.ts';
+import type { ReadOptions } from './engine/import-reading.ts';
 import {
   assertFileSize,
   finish,
@@ -21,13 +22,22 @@ import {
   setOriginalStatus,
   storeOriginal,
 } from './engine/import-store.ts';
-import { detectStatement } from './engine/parsers.ts';
 import { currencyOf, loadPlaces, loadProfile, lockPlace } from './engine/places.ts';
 import { accountRefLabel, routeStatement } from './engine/routing.ts';
 
+/** The words of a hold for a file that does not say which account it is for. */
+export const ACCOUNT_NOT_NAMED =
+  'This statement doesn’t say which account it is for. Import it again and choose the account.';
+
 /** Stores the original, self-checks, matches, creates, pairs, splits fees, checks the closing balance.
- *  All-or-nothing: a held import writes the original + a 'held' statement_imports row only. */
-export async function importStatement(ctx: Ctx, input: ImportStatementInput): Promise<ImportResult> {
+ *  All-or-nothing: a held import writes the original + a 'held' statement_imports row only.
+ *  Reads the file with a plug-in first, then with the person's learned templates (D-131); never
+ *  with the model. */
+export async function importStatement(
+  ctx: Ctx,
+  input: ImportStatementInput,
+  opts: ReadOptions = {},
+): Promise<ImportResult> {
   assertFileSize(input.bytes);
   const fingerprint = await sha256Hex(input.bytes);
   const { originalId, duplicateOf } = await storeOriginal(ctx, input, fingerprint);
@@ -40,38 +50,21 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
       createdAt: ctx.now.toISOString(),
     };
   }
-  const failed = async (bankCode: string, message: string): Promise<ImportResult> => {
-    await setOriginalStatus(ctx, originalId, 'failed', { parser: bankCode, error: message });
-    const id = await insertImport(ctx, {
-      originalId,
-      accountId: null,
-      bankCode,
-      format: 'unknown',
-      statement: null,
-      status: 'failed',
-      selfCheck: null,
-      ledgerClosing: null,
-      difference: null,
-      heldReason: { kind: 'unsupported', message },
-      summary: null,
-    });
-    return finish(ctx, id);
-  };
-  const parser = detectStatement(input.fileName, input.bytes);
-  if (!parser) return failed('unknown', 'This file is not a statement Nett can read yet.');
-  const parsed = parser.parseStatement(input.fileName, input.bytes);
-  if (!parsed.ok) {
-    return failed(parser.bankCode, `Could not read the ${parser.displayName} statement: ${parsed.error}`);
-  }
-  const file = parsed.statement;
+  const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
+  const outcome = await readStatementFile(
+    ctx,
+    { input, originalId, ...(opts.table === undefined ? {} : { table: opts.table }) },
+    { places, profile },
+  );
+  if (outcome.kind === 'done') return outcome.result;
+  const { reading } = outcome;
+  const { parser, file } = reading;
   await setOriginalStatus(ctx, originalId, 'parsed', {
     parser: parser.bankCode,
     version: parser.parserVersion,
     format: file.format,
     rows: file.rows.length,
   });
-
-  const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
   const place = await routeStatement(ctx, places, input, file);
   const tracked = trackedPart(file, profile.trackFrom);
   const statement = tracked.kind === 'before_start' ? file : tracked.statement;
@@ -86,11 +79,16 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
       ledgerClosing: null,
       difference: null,
       summary: null,
-      heldReason: {
-        kind: 'unknown_account',
-        message: `No account matches ${accountRefLabel(statement)}. Add it, then import again.`,
-        accountRef: statement.account.value,
-      },
+      // A file that names an account no place has: add it. A file that names none (a learned layout
+      // without an account number): ask which account, never guess (installed apps show `message`).
+      heldReason:
+        statement.account.value === ''
+          ? { kind: 'account_not_named', message: ACCOUNT_NOT_NAMED }
+          : {
+              kind: 'unknown_account',
+              message: `No account matches ${accountRefLabel(statement)}. Add it, then import again.`,
+              accountRef: statement.account.value,
+            },
     });
     return finish(ctx, id);
   }
@@ -137,6 +135,13 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
     });
     return finish(ctx, id);
   }
+  const feedHold = await holdOverlappingFeedImport(ctx, {
+    originalId,
+    bankCode: parser.bankCode,
+    input: loaded.input,
+    plan,
+  });
+  if (feedHold !== null) return feedHold;
   try {
     const applied = await applyPlan(ctx, {
       places,
@@ -176,17 +181,15 @@ export async function importStatement(ctx: Ctx, input: ImportStatementInput): Pr
   }
 }
 
+/** One import by id; a held one a later reconcile of the same file took over answers with that import. */
 export async function getImport(ctx: Ctx, importId: string): Promise<ImportResult> {
   return finish(ctx, importId);
 }
 
+/** The latest imports (a held one a later reconcile took over is left out) and each account's status. */
 export async function getImportStatus(ctx: Ctx, opts?: { limit?: number }): Promise<ImportStatusView> {
   const limit = Math.min(Math.max(opts?.limit ?? 10, 1), 50);
-  const rows = await ctx.tx.unsafe<ImportDbRow[]>(
-    `select ${IMPORT_COLUMNS} from nett.statement_imports i left join nett.accounts a on a.id = i.account_id
-     order by i.created_at desc, i.id limit $1`,
-    [limit],
-  );
+  const rows = await loadRecentImportRows(ctx, limit);
   const [accounts, profile] = await Promise.all([loadAccountStatus(ctx), loadProfile(ctx)]);
   return {
     trackFrom: profile.trackFrom,

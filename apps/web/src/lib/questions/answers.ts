@@ -11,5 +11,5 @@ export const ASSET_SALE: PickerAnswer = { type: 'asset_sale' };
 
 /** What the question stack submits for one answer: an option, or a custom answer from the picker. */
 export type AnswerPayload =
-  | { optionId: string; cashCountedMinor?: number }
+  | { optionId: string; cashCountedMinor?: number; confirmNotDuplicate?: boolean }
   | { custom: PickerAnswer; saveAsRule: boolean };

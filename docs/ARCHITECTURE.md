@@ -4,19 +4,20 @@ This document pins the shared contracts every part of Nett builds against. Code 
 
 Pinned artefacts referenced below:
 
-| Contract                                                    | File                                          |
-| ----------------------------------------------------------- | --------------------------------------------- |
-| Database schema, RLS, invariants                            | `supabase/migrations/20261202000001_init.sql` |
-| Domain types, enums, parser interface, question/rule shapes | `packages/core/src/types.ts`                  |
-| Money arithmetic                                            | `packages/core/src/money.ts`                  |
-| Parser registry                                             | `packages/core/src/parsers/index.ts`          |
-| Server API (read models, inputs)                            | `packages/server/src/contracts.ts`            |
-| Server use-case signatures                                  | `packages/server/src/*.ts` stubs              |
-| Request context, RLS-scoped transactions, audit             | `packages/server/src/db.ts`                   |
-| MCP tool names, scopes, input schemas                       | `packages/mcp/src/schemas.ts`                 |
-| AI questions and memory: design, routes, schema plan        | `docs/ai.md`                                  |
-| AI contract: proposals, memory, model payloads              | `packages/server/src/contracts-ai*.ts`        |
-| AI disclosure copy (one source)                             | `packages/core/src/ai-disclosure.ts`          |
+| Contract                                                    | File                                                                  |
+| ----------------------------------------------------------- | --------------------------------------------------------------------- |
+| Database schema, RLS, invariants                            | `supabase/migrations/20261202000001_init.sql`                         |
+| Domain types, enums, parser interface, question/rule shapes | `packages/core/src/types.ts`                                          |
+| Money arithmetic                                            | `packages/core/src/money.ts`                                          |
+| Parser registry                                             | `packages/core/src/parsers/index.ts`                                  |
+| Server API (read models, inputs)                            | `packages/server/src/contracts.ts`                                    |
+| Server use-case signatures                                  | `packages/server/src/*.ts` stubs                                      |
+| Request context, RLS-scoped transactions, audit             | `packages/server/src/db.ts`                                           |
+| MCP tool names, scopes, input schemas                       | `packages/mcp/src/schemas.ts`                                         |
+| AI questions and memory: design, routes, schema plan        | `docs/ai.md`                                                          |
+| AI contract: proposals, memory, model payloads              | `packages/server/src/contracts-ai*.ts`                                |
+| AI disclosure copy (one source)                             | `packages/core/src/ai-disclosure.ts`                                  |
+| Learned formats: design, what is sent, templates            | `docs/learned-formats.md`, `packages/server/src/contracts-formats.ts` |
 
 ---
 
@@ -25,7 +26,7 @@ Pinned artefacts referenced below:
 1. **Exact to the cent.** Amounts are integer minor units (`bigint` in Postgres, safe integers in TS) plus an ISO currency. No floats anywhere near money. FX uses integer parts-per-million rates and banker's rounding (`money.ts`).
 2. **Deterministic core; AI only proposes.** Parsing, matching, reconciliation, balances, rules and planning maths are pure, tested TypeScript. Nett's AI (OpenAI, `docs/ai.md`, D-117, built from phase B) only proposes a category or reads the person's own words into drafts: code validates every proposal, it never changes an amount, a balance, a link or reconciliation, and what the person explains waits for their Confirm. Other judgement (reading photos, advice) belongs to the user's own agent via MCP.
 3. **Double entry.** Every transaction is ≥ 2 ledger lines that sum to zero per currency. A balance is the sum of a place's lines. Both are enforced by the database.
-4. **The bank statement is the truth.** SMS and manual entries are _estimates_ until a statement row clears them. An import that does not reconcile to the cent is _held_, never partially applied.
+4. **The bank statement is the truth.** SMS, manual and bank feed entries remain unverified estimates until a statement row clears them. An import that does not reconcile to the cent is _held_, never partially applied.
 5. **Isolation by the database.** Every row has `owner_id`; RLS restricts rows to `auth.uid()`. Server code never bypasses it (§7.1).
 6. **Ask, then remember.** When unsure, create a question with a best guess and 2–4 one-tap options; answers become rules so the same question never returns.
 7. **Runtime-agnostic packages.** `packages/*` run in Node (Next.js on Vercel) and Deno (Supabase Edge Functions). No `node:*` imports in `src/`, relative imports carry `.ts`, env access only in adapters.
@@ -39,6 +40,7 @@ packages/core/                Pure domain logic. No IO.
   src/parsers/**              [parsers]       bank plug-ins + fixtures + merchant normaliser
   src/ledger/** reconcile/** rules/** questions/**  [engine]
   src/planning/**             [planning]
+  src/formats/**              [import]        learned statement templates: sample, resolve, apply, validate (D-131)
 packages/server/              Use-cases over Postgres (postgres.js). Node + Deno.
   src/db.ts errors.ts contracts.ts   [orchestrator]
   src/ingest.ts imports.ts review.ts entries.ts transactions.ts   [engine]
@@ -206,7 +208,7 @@ Budget: an SMS becomes an estimated transaction within one request (< 1 s server
 The pure planner (`core/reconcile`) computes everything; the use-case loads inputs, calls it, writes the plan in **one** DB transaction, then re-checks the balance in SQL before commit.
 
 0. **Store the original.** sha256 of the bytes = file fingerprint. Same bytes imported before → `duplicate_file` (return the previous result). Upload to Storage `originals/<owner_id>/statements/<yyyy>/<uuid>.<ext>`.
-1. **Detect + parse** with the plug-in (`detectStatementParser`). Unknown format → `failed` (`unsupported`).
+1. **Detect + parse** with the plug-in (`detectStatementParser`), else with one of the person's learned templates (`nett.learned_formats`, [learned formats](learned-formats.md), D-131): deterministic, no model, and every check of its §4 first. A template that matches but fails a check → held `format_check_failed` with the rule, the row and the difference. Nothing reads it → `failed` (`unsupported`). Learning a new layout is a separate use-case (`formats.learnStatementFormat`), off until its disclosure is approved.
 2. **Route** `ParsedStatement.account` → place via aliases (or `input.accountId`). Unknown → held `unknown_account` (the UI offers "Add this account" then re-run).
 3. **(a) Self-consistency.** `running = opening`; for each row `running += amount`; when the row prints a balance it must equal `running`; finally `running` must equal `closing`. First failure → held `self_check_failed` with the row, expected, printed and difference.
    **Track from (D-057).** A self-consistent file is then cut at `profiles.track_from` (core `statementFrom`): the leading rows dated before it are left out (`summary.beforeStart`), the statement opens on that day with its own running balance at the end of the day before (the printed balance of the last earlier row, else the opening plus the earlier rows), and its rows are renumbered from 0. Every later step sees only the cut statement, so the opening line lands on the day before the start and the rest reconciles to the cent. A statement that ends before the start is held `before_track_from` with nothing imported.
@@ -314,7 +316,7 @@ Rule created from an answer (`deriveRule`, on the same `subjectPattern` as the q
 A long history import raises a question per payment; most of them are the same few merchants. Open classify questions (`categorize`, `transfer_or_spend`) are grouped by the rule their answer would teach (D-049):
 
 - **Group key** (`questionGroupKey`, core, next to `deriveRule` on one `subjectPattern`): `m:<direction>:<normalised merchant>` or `d:<direction>:<account id>:<description pattern>`; null (always single) when no rule can be derived. A rule derived from any member matches every member (property test). Stored in `questions.group_key`, set as questions are raised and refreshed whenever a transaction is posted or changes (`afterPosted`: a statement row confirming an SMS can change the subject). Questions raised before the migration: `scripts/backfill-question-groups.ts` (idempotent; audits only owners it changed).
-- **Groups**: two or more open questions with one key, one kind and one currency. When one key splits by kind or currency, each part's key gets `#<kind>#<currency>`. `getReviewQueue(ctx, { limit })` → `{ groups, singles, progress }`: groups sorted by total (absolute), then count, then key, each with the newest member as the representative (its options, best guess and up to three sample transactions); singles in the one-by-one order; `limit` caps both, groups first, but while there are groups `min(10, singles, limit - 1)` slots stay for singles (`queueSlots`), so a long history never hides every single question.
+- **Groups**: two or more open questions with one key, one kind and one currency. When one key splits by kind or currency, each part's key gets `#<kind>#<currency>`. `getReviewQueue(ctx, { limit })` → `{ groups, singles, progress, heldMessages? }` (`heldMessages`: the 20 newest bank SMS held over a possible bank feed duplicate in the last 31 days, present only when there are any, D-128): groups sorted by total (absolute), then count, then key, each with the newest member as the representative (its options, best guess and up to three sample transactions); singles in the one-by-one order; `limit` caps both, groups first, but while there are groups `min(10, singles, limit - 1)` slots stay for singles (`queueSlots`), so a long history never hides every single question.
 - **Progress** ("Teach Nett: taught of total", `engine/backlog.ts`): every question records when it left `open` (`questions.resolved_at`, stamped by a trigger however it was resolved). From when each question was raised and resolved, a key (group key, kind, currency, as the queue groups them) is a group while two or more of its questions are open at once. The **backlog** is the run of overlapping groups that reaches today: it starts when the earliest of them formed and ends once none is open (progress is then null, and the next group starts a new backlog). total = keys that formed a group in the backlog, each once; taught = those with no open group now. So, within a backlog, answering a group raises taught and keeps total, answering a single changes nothing, new groups raise total, and only Undo lowers taught (or, for a group taught in an earlier backlog, adds it to this one); a property test over random imports, answers and Undo holds it to that.
 - **`answerGroup(ctx, { groupKey, answer, questionId? })`**, one transaction: lock the open questions with the key, recompute the group (`not_found` when none is open; `invalid_input` for a malformed key, one member left, or a plain key that has split since). Option ids are positions in one question's list, so an `optionId` answer must carry `questionId`, the representative the client read it from, and is resolved against that question while it is still an open member (otherwise `invalid_input`: read the queue again); a custom answer needs none, and the web sends the option's action as custom. The answer must file the payment (categorize, person, split, transfer, income) and always saves a rule (`saveAsRule: false` → `invalid_input`). Every other member is answered first exactly as `answerQuestion` would (answered, filed at full confidence), then the representative's answer saves the rule once (`source_group_key` set), which also files waiting payments outside the group; every member's transaction is stamped with the rule, and every member stores the resolved action (`{ custom, saveAsRule: true }`), never an option id. Any member that cannot take the answer rolls the whole group back. Undo sends every member back to review.
 
@@ -429,35 +431,40 @@ Env is read in exactly one module per runtime (`apps/web/src/env.ts`, `supabase/
 
 Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are integer minor units with a currency (`{ "minor": 125000, "currency": "LKR" }` = Rs 1,250.00); outputs also include a formatted string.
 
-| Tool                  | Scope      | Server call                             |
-| --------------------- | ---------- | --------------------------------------- |
-| `get_balances`        | read       | `accounts.getBalances`                  |
-| `list_transactions`   | read       | `transactions.listTransactions`         |
-| `get_spending`        | read       | `planning.getSpending`                  |
-| `get_review_queue`    | read       | `review.getReviewQueue` (groups first)  |
-| `get_people_balances` | read       | `accounts.getPeopleBalances`            |
-| `get_safe_to_spend`   | read       | `planning.getSafeToSpend`               |
-| `get_goals`           | read       | `goals.getGoals`                        |
-| `get_holdings`        | read       | `goals.getHoldings`                     |
-| `get_import_status`   | read       | `imports.getImportStatus` / `getImport` |
-| `list_memory`         | read       | `ai.listMemory`                         |
-| `add_transaction`     | read_write | `entries.addTransaction` (source agent) |
-| `resolve_question`    | read_write | `review.answerQuestion`                 |
-| `resolve_group`       | read_write | `review.answerGroup` (saves a rule)     |
-| `add_rule`            | read_write | `review.addRule`                        |
-| `undo_rule`           | read_write | `review.undoRule`                       |
-| `import_statement`    | read_write | `imports.importStatement` (base64 file) |
-| `record_cash_count`   | read_write | `entries.recordCashCount`               |
-| `attach_receipt`      | read_write | `entries.attachReceipt`                 |
-| `settle_person`       | read_write | `entries.settlePerson`                  |
-| `set_plan`            | read_write | `planning.setPlan`                      |
-| `explain_question`    | read_write | `ai.explainQuestion` (audits itself)    |
-| `answer_proposal`     | read_write | `ai.answerProposal` (audits itself)     |
-| `confirm_proposal`    | read_write | `ai.confirmProposal`                    |
-| `undo_proposal`       | read_write | `ai.undoProposal`                       |
-| `remember_proposal`   | read_write | `ai.rememberProposal`                   |
+| Tool                   | Scope      | Server call                             |
+| ---------------------- | ---------- | --------------------------------------- |
+| `get_balances`         | read       | `accounts.getBalances`                  |
+| `list_transactions`    | read       | `transactions.listTransactions`         |
+| `get_spending`         | read       | `planning.getSpending`                  |
+| `get_review_queue`     | read       | `review.getReviewQueue` (groups first)  |
+| `get_people_balances`  | read       | `accounts.getPeopleBalances`            |
+| `get_safe_to_spend`    | read       | `planning.getSafeToSpend`               |
+| `get_goals`            | read       | `goals.getGoals`                        |
+| `get_holdings`         | read       | `goals.getHoldings`                     |
+| `get_import_status`    | read       | `imports.getImportStatus` / `getImport` |
+| `list_memory`          | read       | `ai.listMemory`                         |
+| `add_transaction`      | read_write | `entries.addTransaction` (source agent) |
+| `resolve_question`     | read_write | `review.answerQuestion`                 |
+| `resolve_group`        | read_write | `review.answerGroup` (saves a rule)     |
+| `add_rule`             | read_write | `review.addRule`                        |
+| `undo_rule`            | read_write | `review.undoRule`                       |
+| `import_statement`     | read_write | `imports.importStatement` (base64 file) |
+| `preview_bank_feed`    | read       | `bank-feed.previewBankFeed` (no writes) |
+| `apply_bank_feed`      | read_write | `bank-feed.applyBankFeed` (one receipt) |
+| `get_bank_feed_status` | read       | `bank-feed.getBankFeedStatus`           |
+| `record_cash_count`    | read_write | `entries.recordCashCount`               |
+| `attach_receipt`       | read_write | `entries.attachReceipt`                 |
+| `settle_person`        | read_write | `entries.settlePerson`                  |
+| `set_plan`             | read_write | `planning.setPlan`                      |
+| `explain_question`     | read_write | `ai.explainQuestion` (audits itself)    |
+| `answer_proposal`      | read_write | `ai.answerProposal` (audits itself)     |
+| `confirm_proposal`     | read_write | `ai.confirmProposal`                    |
+| `undo_proposal`        | read_write | `ai.undoProposal`                       |
+| `remember_proposal`    | read_write | `ai.rememberProposal`                   |
 
-25 tools. `resolve_group` and `list_memory` are audited once per call with a count (questions resolved, facts read), never words; `confirm_proposal`, `undo_proposal` and `remember_proposal` with counts or flags. `explain_question` and `answer_proposal` call OpenAI for up to about 15 s, so they run outside `audited` (no transaction around the call, no retry) and write their own one audit row under `mcp.<tool>` (`docs/ai.md` §10.4); the text an agent sends goes to OpenAI like the person's own words, and their descriptions say so. An AI error names its reason, a proposal refusal its refusal (`Error (ai_unavailable: cap)`, `Error (conflict: stale)`, and in the structured content). Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints, and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices, `docs/ai.md` §10.5).
+28 tools. `resolve_group` and `list_memory` are audited once per call with a count (questions resolved, facts read), never words; `confirm_proposal`, `undo_proposal` and `remember_proposal` with counts or flags. `explain_question` and `answer_proposal` call OpenAI for up to about 15 s, so they run outside `audited` (no transaction around the call, no retry) and write their own one audit row under `mcp.<tool>` (`docs/ai.md` §10.4); the text an agent sends goes to OpenAI like the person's own words, and their descriptions say so. An AI error names its reason, a proposal refusal its refusal (`Error (ai_unavailable: cap)`, `Error (conflict: stale)`, and in the structured content). Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints, and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices, `docs/ai.md` §10.5).
+
+The [bank feed tools](bank-feed.md) keep observations and receipts separate from statement verification. Preview uses read-only credential resolution and a read-only transaction without an audit write. Apply can post independently identified booked movements and records canonical source links and receipts. The account posting lock and source evidence serialize SMS, manual entry, receipts, savings confirmations, feed and statement reconciliation (D-070's lock table). Every source asks whether a line could be the same movement with the statement matcher's own scoring (D-128). Ambiguous matches hold without posting, and held SMS show in the review queue. Feed apply does not clear a line or advance statement verification.
 
 ## 10. Web app
 
@@ -468,6 +475,7 @@ Routes: `/` Home · `/timeline` (+ `?t=<id>` sheet) · `/questions` · `/import`
 - **Groups first.** Each group is an `[article]` named by its label, saying "<n> times · Rs <whole> · <months>", with the representative's rulable options, best guess first. One tap calls `answerGroupAction` (the `resolve_group` schema, through `mutate`) with the option's action as `custom`, never its id: ids are positions in the newest member's list, which can change before the tap lands, and the toast reads "Filed <n>", the saved rule, and Undo. "Something else" files a group only where a rule can follow.
 - **Progress.** The section heading is "Teach Nett: <taught> of <total> merchants". It counts groups answered here until the server catches up, and stays at all taught once the last one is done (the server then reports none). The group list is always rendered, so it keeps that through the refresh. "Filed <n>" is the card's count; anything else the rule filed is said apart.
 - **Singles.** Every other question, one by one as before, in the `[region] "One at a time"`.
+- **Held bank messages.** `heldMessages`, when there are any, as "Bank messages kept aside": the amount, direction and day, and the server's words (D-128).
 - **Links.** A `?q=<id>` link opens the one-by-one list, because the question may be a member of a group.
 - **Home and badges.** Home's card shows the top group when there is one. Nav badges count one per group plus one per single.
 

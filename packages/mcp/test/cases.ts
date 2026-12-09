@@ -4,8 +4,41 @@ import type { ToolName } from '../src/schemas.ts';
 const ID = '7c1f1f4e-6a4b-4c1e-9a53-0d6c3f6b1a10';
 const ID2 = '9b2e7d10-3f1c-4a8e-b0d4-5e6f7a8b9c0d';
 const LKR = (minor: number) => ({ minor, currency: 'LKR' });
+const FEED_ROW = { occurrenceId: ID2, state: 'booked', amount: LKR(-1201), bookingDate: '2026-11-06' };
+const FEED_BATCH = {
+  batchId: ID,
+  sourceId: ID2,
+  captureId: ID2,
+  accountId: ID,
+  coverage: { from: '2026-11-01', to: '2026-11-12' },
+  rows: [FEED_ROW],
+};
 
 export const CASES: Record<ToolName, { good: unknown[]; bad: unknown[] }> = {
+  preview_bank_feed: {
+    good: [FEED_BATCH],
+    bad: [
+      {},
+      { ...FEED_BATCH, complete: true },
+      { ...FEED_BATCH, availableBalance: LKR(100) },
+      { ...FEED_BATCH, rows: [FEED_ROW, FEED_ROW] },
+      { ...FEED_BATCH, rows: Array.from({ length: 41 }, () => FEED_ROW) },
+      { ...FEED_BATCH, rows: [{ ...FEED_ROW, amount: LKR(0.01) }] },
+      { ...FEED_BATCH, rows: [{ ...FEED_ROW, amount: LKR(Number.MAX_SAFE_INTEGER + 1) }] },
+      { ...FEED_BATCH, rows: [{ ...FEED_ROW, bookingDate: '2026-11-31' }] },
+      // No server-side group or role identity: only the connector's opaque eventId.
+      { ...FEED_BATCH, rows: [{ ...FEED_ROW, posting: { groupId: ID2, role: 'principal' } }] },
+      { ...FEED_BATCH, coverage: { from: '2026-11-01', to: '2026-12-02' } },
+    ],
+  },
+  apply_bank_feed: {
+    good: [{ batch: FEED_BATCH, previewFingerprint: 'a'.repeat(64) }],
+    bad: [{ batch: FEED_BATCH }, { batch: FEED_BATCH, previewFingerprint: 'wrong' }],
+  },
+  get_bank_feed_status: {
+    good: [{ batchId: ID }],
+    bad: [{}, { batchId: 'wrong' }, { batchId: ID, ownerId: ID2 }],
+  },
   get_balances: { good: [{}, undefined], bad: [] },
   list_transactions: {
     good: [

@@ -1,9 +1,15 @@
 'use client';
 import { useEffect } from 'react';
-import { isEditableTarget, questionKeyCommand } from './keys';
+import { isEditableTarget } from '@/lib/editable';
+import { overlayIsOpen } from '@/lib/interruption';
+import { questionKeyCommand } from './keys';
 import type { QuestionKeyCommand } from './keys';
 
-/** Listens for the question shortcuts while `enabled`; leaves typing, menus and dialogs alone. */
+/**
+ * Listens for the question shortcuts while `enabled`; leaves typing alone, and does nothing while
+ * anything is open over the card (a sheet, a confirmation such as "Void this transaction?", a picker
+ * or a menu: the rule the AI notice and fast add share).
+ */
 export function useQuestionKeys(
   enabled: boolean,
   optionCount: number,
@@ -12,13 +18,8 @@ export function useQuestionKeys(
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
       if (event.defaultPrevented) return;
+      if (overlayIsOpen(document)) return;
       const { target } = event;
-      if (
-        target instanceof Element &&
-        target.closest('[role="dialog"],[role="menu"],[role="listbox"]') !== null
-      ) {
-        return;
-      }
       const command = questionKeyCommand(
         {
           key: event.key,

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { cn } from '@/lib/utils';
 import { useHydrated } from '@/lib/use-hydrated';
+import { MoneyProse } from './money-prose';
 
 interface OptionButtonProps {
   label: string;
@@ -86,7 +87,10 @@ export function OptionButton({
       )}
     >
       <span className="flex min-w-0 flex-1 flex-col" aria-hidden="true">
-        <span className="font-medium">{label}</span>
+        {/* Read by its aria-label; shown with its amounts kept whole ("Yes, Rs 30.00 is a fee"). */}
+        <span className="font-medium">
+          <MoneyProse text={label} />
+        </span>
         {hint === undefined ? null : (
           <span className={cn('text-sm font-normal', hintTone(selected, bestGuess))}>{hint}</span>
         )}

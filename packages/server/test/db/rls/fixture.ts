@@ -5,6 +5,7 @@
  */
 import { one } from '../../../src/db.ts';
 import type { Ctx } from '../../../src/db.ts';
+import { seedFeedLineage } from '../../support/bank-feed-fixture.ts';
 
 async function firstId(query: Promise<readonly { id: string }[]>, what: string): Promise<string> {
   return one(await query, what).id;
@@ -182,6 +183,16 @@ async function seedAi(
   await tx`insert into nett.memory_fact_people (fact_id, person_id) values (${fact}, ${places.person})`;
   await tx`insert into nett.ai_proposals (question_id, transaction_id, source, memory_fact_id, subject_fingerprint)
            values (${ledger.question}, ${ledger.purchase}, 'memory', ${fact}, 'fixture')`;
+  // A learned statement template (D-131): layout only, learned by that call.
+  await tx`insert into nett.learned_formats (kind, layout_key, bank_code, template, template_schema, status,
+             call_id, prompt_version)
+           values ('statement', ${fakeHash()}, 'samplebank', ${tx.json({ schema: 1, header: ['date', 'narration'] })},
+                   1, 'active', ${call}, 'format-1')`;
+  // A refusal too: the only rows their owner may delete (owner_delete_rejected), never another's.
+  await tx`insert into nett.learned_formats (kind, layout_key, bank_code, template, template_schema, status,
+             failure, call_id, prompt_version)
+           values ('statement', ${fakeHash()}, 'samplebank', ${tx.json({ schema: 1, container: 'csv' })},
+                   1, 'rejected', 'balance_chain', ${call}, 'format-1')`;
 }
 
 async function seedPlanning(ctx: Ctx, places: Awaited<ReturnType<typeof seedPlaces>>) {
@@ -207,6 +218,7 @@ export async function seedEverything(ctx: Ctx): Promise<void> {
   const places = await seedPlaces(ctx);
   const { device } = await seedAccess(ctx);
   const ledger = await seedLedger(ctx, places, device);
+  await seedFeedLineage(ctx, places.bank, ledger.purchase);
   await seedPlanning(ctx, places);
   await seedAi(ctx, places, ledger);
   await ctx.tx`insert into nett.recurring_charges (series_key, merchant_key, amount_minor, currency, cadence, evidence, status)

@@ -1,6 +1,7 @@
 import type { GoalView } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
 import { Chip } from '@/components/nett/chip';
+import { MoneyProse } from '@/components/nett/money-prose';
 import { SectionHeader } from '@/components/nett/section-header';
 import { Progress } from '@/components/ui/progress';
 import { formatShortDate } from '@/lib/format/dates';
@@ -44,7 +45,9 @@ export function GoalsSection({ goals, today }: { goals: GoalView[]; today: strin
                 className="[&>[data-slot=progress-indicator]]:bg-mint"
               />
               {unitLine(goal) === null ? null : <p className="text-sm text-subtle">{unitLine(goal)}</p>}
-              <p className="text-sm text-muted-foreground">{goal.explanation}</p>
+              <p className="text-sm text-muted-foreground">
+                <MoneyProse text={goal.explanation} />
+              </p>
               <div className="flex flex-wrap items-center gap-2">
                 {goal.projectedDate === null ? (
                   <Chip kind="attention">Not on track at the current rate</Chip>

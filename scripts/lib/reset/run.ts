@@ -23,7 +23,7 @@ import type {
   IngestSmsInput,
   IngestSmsResult,
 } from '../../../packages/server/src/contracts.ts';
-import { withUser } from '../../../packages/server/src/db.ts';
+import { withUser, writeAuditRow } from '../../../packages/server/src/db.ts';
 import type { Actor, Ctx, Sql } from '../../../packages/server/src/db.ts';
 import { ingestSms } from '../../../packages/server/src/ingest.ts';
 import { countOwnerObjects, removeOwnerObjects } from '../../../packages/server/src/platform/demo-storage.ts';
@@ -191,16 +191,18 @@ async function setupState(ctx: Ctx): Promise<NonNullable<ResetReport['after']>> 
 
 /** The replay's audit entry, as the live ingest writes it: the phone, the outcome, never the text. */
 async function auditReplayed(ctx: Ctx, m: KeptSms, result: IngestSmsResult): Promise<void> {
-  const actor =
+  const actor: Actor =
     m.deviceId === null
-      ? { type: 'system', id: 'script.reset-workspace', label: 'Reset script' }
-      : { type: 'device', id: m.deviceId, label: 'Replayed after reset' };
-  const originalId = result.detail?.originalId ?? null;
-  await ctx.tx`
-    insert into nett.audit_log (owner_id, actor_type, actor_id, actor_label, action, target_type, target_id, outcome, detail)
-    values (${ctx.userId}, ${actor.type}, ${actor.id}, ${actor.label}, 'ingest.sms',
-            ${originalId === null ? null : 'original'}, ${originalId}, 'ok',
-            ${ctx.tx.json({ via: 'reset-replay', ...resultAudit(result) })})`;
+      ? { type: 'system', userId: ctx.userId, id: 'script.reset-workspace', label: 'Reset script' }
+      : { type: 'device', userId: ctx.userId, id: m.deviceId, label: 'Replayed after reset' };
+  const originalId = result.detail?.originalId ?? undefined;
+  await writeAuditRow(ctx.tx, actor, {
+    action: 'ingest.sms',
+    outcome: 'ok',
+    targetType: originalId === undefined ? undefined : 'original',
+    targetId: originalId,
+    detail: { via: 'reset-replay', ...resultAudit(result) },
+  });
 }
 
 /** Replays the kept SMS in arrival order through the real ingest use-case; counts by result. */

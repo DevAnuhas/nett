@@ -4,7 +4,9 @@
  * on, so nothing is shared between test files.
  */
 import { createAgentToken, createDevice } from '../../../src/access.ts';
+import { one } from '../../../src/db.ts';
 import { resolveDeviceToken } from '../../../src/system.ts';
+import { seedFeedLineage } from '../../support/bank-feed-fixture.ts';
 import { seedRecurringDecision } from '../../support/recurring-fixture.ts';
 import { replay, scenarioLedger } from '../engine/scenario-kit.ts';
 import { asUser, testSql } from '../helpers.ts';
@@ -222,6 +224,12 @@ async function fillAi(owner: string): Promise<void> {
   await sql`
     insert into nett.ai_proposals (owner_id, question_id, transaction_id, source, memory_fact_id, subject_fingerprint)
     values (${owner}, ${question.id}, ${question.transaction_id}, 'memory', ${fact?.id ?? null}, 'sample')`;
+  // A learned statement layout (D-131), learned by that call.
+  await sql`
+    insert into nett.learned_formats (owner_id, kind, layout_key, bank_code, template, template_schema, status,
+                                      call_id, prompt_version)
+    values (${owner}, 'statement', ${'0'.repeat(64)}, 'samplebank', '{"schema":1}'::jsonb, 1, 'active',
+            ${call?.id ?? null}, 'format-1')`;
 }
 
 /** A user with a month of statements and SMS, a phone, an agent, a session and a row in every owner table. */
@@ -234,6 +242,16 @@ export async function fullOwner(label: string): Promise<FullOwner> {
     createAgentToken(ctx, { name: 'Sample agent', scope: 'read_write' }),
   );
   await fillTheRest(user, device.token);
+  await asUser(user, async (ctx) => {
+    const line = one(
+      await ctx.tx<{ account_id: string; transaction_id: string }[]>`
+      select l.account_id, l.transaction_id from nett.ledger_lines l
+      join nett.accounts a on a.id = l.account_id
+      where a.kind in ('bank', 'credit_card') and l.statement_row_id is not null
+      order by l.id limit 1`,
+    );
+    await seedFeedLineage(ctx, line.account_id, line.transaction_id);
+  });
   const session = crypto.randomUUID();
   await testSql()`
     insert into auth.sessions (id, user_id, created_at, not_after) values (${session}, ${user.userId}, now(), null)`;

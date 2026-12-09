@@ -8,7 +8,7 @@ import type { AnswerGroupResult, AnswerQuestionResult, UndoRuleResult } from '@n
 import { mutate } from '@/lib/data/mutate';
 import type { ActionResult } from '@/lib/data/result';
 import { routeAnswerInput } from '@/lib/questions/answer-input';
-import { uiError } from '@/lib/ui-error';
+import { explainRefusal, uiError } from '@/lib/ui-error';
 import { fixtureAnswer, fixtureGroupAnswer } from './fixture-answers';
 
 const ALREADY_ANSWERED = {
@@ -17,13 +17,15 @@ const ALREADY_ANSWERED = {
 
 type CustomAnswer = Extract<QuestionAnswer, { custom: unknown }>['custom'];
 
-function toAnswer(
-  optionId: string | undefined,
-  custom: CustomAnswer | undefined,
-  cashCountedMinor: number | undefined,
-  saveAsRule: boolean | undefined,
-): QuestionAnswer | null {
-  if (optionId !== undefined) return { optionId, saveAsRule, cashCountedMinor };
+function toAnswer(input: {
+  optionId?: string;
+  custom?: CustomAnswer;
+  cashCountedMinor?: number;
+  saveAsRule?: boolean;
+  confirmNotDuplicate?: boolean;
+}): QuestionAnswer | null {
+  const { optionId, custom, cashCountedMinor, saveAsRule, confirmNotDuplicate } = input;
+  if (optionId !== undefined) return { optionId, saveAsRule, cashCountedMinor, confirmNotDuplicate };
   if (custom !== undefined) return { custom, saveAsRule };
   return null;
 }
@@ -31,8 +33,8 @@ function toAnswer(
 export async function answerQuestionAction(input: unknown): Promise<ActionResult<AnswerQuestionResult>> {
   const routed = routeAnswerInput(input);
   if (routed.kind === 'invalid') return { ok: false, error: uiError('invalid_input') };
-  const { questionId, optionId, custom, cashCountedMinor, saveAsRule } = routed.input;
-  const answer = toAnswer(optionId, custom, cashCountedMinor, saveAsRule);
+  const { questionId, optionId, custom } = routed.input;
+  const answer = toAnswer(routed.input);
   if (answer === null) return { ok: false, error: uiError('invalid_input') };
 
   const result = await mutate({
@@ -42,6 +44,8 @@ export async function answerQuestionAction(input: unknown): Promise<ActionResult
     target: () => ({ type: 'question', id: questionId }),
     detail: { kind: optionId === undefined ? `custom:${custom?.type ?? ''}` : 'option' },
     overrides: ALREADY_ANSWERED,
+    // Confirming savings the bank feed may already have moved.
+    explain: explainRefusal('bank_feed_duplicate', 'Not moved'),
   });
   if (result.ok) refresh();
   return result;

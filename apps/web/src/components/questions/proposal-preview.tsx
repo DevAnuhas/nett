@@ -1,5 +1,5 @@
-import { formatMoney } from '@nett/core/money.ts';
 import type { ProposalDraft, ProposalPerson } from '@nett/server/contracts-ai.ts';
+import { Amount } from '@/components/nett/amount';
 
 const shareLabel = {
   owes: 'owes you',
@@ -41,17 +41,19 @@ function renderDraft(draft: ProposalDraft) {
       return (
         <>
           <span>
-            {draft.description} · {formatMoney(draft.total)}
+            {draft.description} · <Amount value={draft.total} size="sm" className="font-normal" />
           </span>
           <ul className="pl-3 text-muted-foreground">
             {draft.myShare === null ? null : (
               <li>
-                Your share in {draft.myShare.categoryName} · {formatMoney(draft.myShare.amount)}
+                Your share in {draft.myShare.categoryName} ·{' '}
+                <Amount value={draft.myShare.amount} size="sm" className="font-normal" />
               </li>
             )}
             {draft.shares.map((share) => (
               <li key={personKey(share.person)}>
-                {share.person.name} · {formatMoney(share.amount)} · {shareLabel[share.relation]}
+                {share.person.name} · <Amount value={share.amount} size="sm" className="font-normal" /> ·{' '}
+                {shareLabel[share.relation]}
               </li>
             ))}
           </ul>
@@ -62,7 +64,7 @@ function renderDraft(draft: ProposalDraft) {
       return (
         <span>
           Link {draft.description} ({draft.date}) as {draft.person.name}’s repayment ·{' '}
-          {formatMoney(draft.amount)}
+          <Amount value={draft.amount} size="sm" className="font-normal" />
         </span>
       );
     }
@@ -73,14 +75,16 @@ function renderDraft(draft: ProposalDraft) {
             ? `${draft.person.name} paid you`
             : `You paid ${draft.person.name}`}
           {' · '}
-          {formatMoney(draft.amount)} · {draft.accountName} · {draft.date}
+          <Amount value={draft.amount} size="sm" className="font-normal" /> · {draft.accountName} ·{' '}
+          {draft.date}
         </span>
       );
     }
     case 'person_balance': {
       return (
         <span>
-          Change to what {draft.person.name} owes you · {formatMoney(draft.change)}
+          Change to what {draft.person.name} owes you ·{' '}
+          <Amount value={draft.change} size="sm" className="font-normal" />
         </span>
       );
     }

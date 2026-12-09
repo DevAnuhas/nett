@@ -716,7 +716,7 @@ exactly four cases); each is a `NavigationStack` in a system `TabView` whose own
 The pill is the system's tab bar (`UITabBar` in the app's `MainTabBar`), so its glass, its
 selection, the Liquid Glass bubble that lifts under a finger and follows it across the tabs, the
 badge and the accessibility are the system's own (owner, 9 Dec;
-[D-131](../DECISIONS.md#d-131-the-iphone-tab-bar-is-the-system-control-placed-by-its-glass-and-floats-over-the-screens)).
+[D-135](../DECISIONS.md#d-135-the-iphone-tab-bar-is-the-system-control-placed-by-its-glass-and-floats-over-the-screens)).
 The system draws that glass inside the bar's frame, not on it: on an iPhone 14 Pro, 21 pt in from
 each side with 21 pt of empty bar under it. `TabPillHost` therefore measures where the bar drew
 its glass and gives the bar the frame that puts the glass exactly on the pill's slot

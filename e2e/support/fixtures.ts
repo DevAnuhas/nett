@@ -23,7 +23,10 @@ interface JourneyFixtures {
 
 export const test = base.extend<JourneyFixtures>({
   // These journeys exercise the non-AI flows. Decline through the real UI whenever the
-  // consent notice appears, including on new tabs and independent sign-ins.
+  // consent notice appears, including on new tabs and independent sign-ins. The notice opens only
+  // on arrival at a page where nothing is open (useOpenOnArrival), so it never closes a picker or
+  // sheet mid-step: a journey that finds its picker closed under the notice has found that defect
+  // again, and must fail rather than reopen it.
   context: async ({ context }, use) => {
     context.on('page', declineAiNotice);
     await use(context);

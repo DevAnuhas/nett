@@ -118,4 +118,18 @@ describe('the words', () => {
       { section: 'savings_decision', cycleId: CYCLE, decision: 'skip' },
     ]);
   });
+
+  it('sends confirmNotDuplicate only for Move anyway', () => {
+    expect(decisionInput(named, 'confirm', { confirmNotDuplicate: true })).toStrictEqual({
+      section: 'savings_decision',
+      cycleId: CYCLE,
+      decision: 'confirm',
+      confirmNotDuplicate: true,
+    });
+    expect(decisionInput(named, 'confirm', { confirmNotDuplicate: false })).toStrictEqual({
+      section: 'savings_decision',
+      cycleId: CYCLE,
+      decision: 'confirm',
+    });
+  });
 });

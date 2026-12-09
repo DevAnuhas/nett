@@ -85,7 +85,7 @@ export function IncomeForm({ income = null }: { income?: Income | null }) {
         value={expectedDayValue(fields.expectedDay)}
         onValueChange={handleDay}
       />
-      <Button type="submit" size="lg" disabled={pending || input === null} aria-busy={pending}>
+      <Button type="submit" size="lg" wrap disabled={pending || input === null} aria-busy={pending}>
         {incomeSaveLabel(fields.name, income !== null)}
       </Button>
     </form>

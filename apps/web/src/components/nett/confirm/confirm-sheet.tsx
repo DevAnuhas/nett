@@ -11,6 +11,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } f
 import { DESKTOP_SHEET_QUERY, useMediaQuery } from '@/lib/use-media-query';
 import { useSheetFocus } from '@/lib/use-sheet-focus';
 import type { ReturnFocus } from '@/lib/use-sheet-focus';
+import { MoneyProse } from '../money-prose';
 import { ConfirmActions } from './confirm-actions';
 
 /**
@@ -113,7 +114,9 @@ export function ConfirmSheet({
         >
           <AlertDialogHeader className="gap-2">
             <AlertDialogTitle className={TITLE}>{title}</AlertDialogTitle>
-            <AlertDialogDescription className="text-base">{consequence}</AlertDialogDescription>
+            <AlertDialogDescription className="text-base">
+              <MoneyProse text={consequence} />
+            </AlertDialogDescription>
           </AlertDialogHeader>
           {actions}
         </AlertDialogContent>
@@ -132,7 +135,9 @@ export function ConfirmSheet({
       >
         <DrawerHeader className="gap-2 px-5 pt-3 pb-5 text-left">
           <DrawerTitle className={TITLE}>{title}</DrawerTitle>
-          <DrawerDescription className="text-base">{consequence}</DrawerDescription>
+          <DrawerDescription className="text-base">
+            <MoneyProse text={consequence} />
+          </DrawerDescription>
         </DrawerHeader>
         <div className="px-5 pb-[max(20px,env(safe-area-inset-bottom))]">{actions}</div>
       </DrawerContent>

@@ -82,7 +82,7 @@ export function GoalForm({ today, goal = null }: GoalFormProps) {
         onToggle={handleHasDate}
         onDate={handleDate}
       />
-      <Button type="submit" size="lg" disabled={pending || input === null} aria-busy={pending}>
+      <Button type="submit" size="lg" wrap disabled={pending || input === null} aria-busy={pending}>
         {addOrSaveLabel('goal', fields.name, editing)}
       </Button>
     </form>

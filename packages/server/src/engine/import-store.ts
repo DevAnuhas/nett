@@ -50,6 +50,7 @@ export async function insertImport(
   return id;
 }
 
+/** The import as people see it (loadImportRow); one just written is itself, as nothing came after it. */
 export async function finish(ctx: Ctx, importId: string): Promise<ImportResult> {
   if (!isUuid(importId)) throw new NettError('not_found', 'import not found');
   const row = await loadImportRow(ctx, importId);
