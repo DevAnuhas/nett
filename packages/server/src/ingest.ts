@@ -1,7 +1,7 @@
 /** Owner: engine builder. SMS -> inbox original -> estimated transaction / event / question. ARCHITECTURE.md §5.1 */
-import { isOtp } from '@nett/core/parsers/index.ts';
 import { isSmsAlertType } from '@nett/core/parsers/shortcut.ts';
 import { sha256Hex, smsFingerprintSource } from '@nett/core/reconcile/index.ts';
+import { normalizeSender } from '@nett/core/sender.ts';
 import type { BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from './db.ts';
 import { maybeOne } from './db.ts';
@@ -9,9 +9,17 @@ import type { IngestSmsInput, IngestSmsResult } from './contracts.ts';
 import { NettError } from './errors.ts';
 import { advisoryLock, beforeStart, loadPlaces, loadProfile } from './engine/places.ts';
 import { parserBySender, registeredParsers } from './engine/parsers.ts';
-import type { Places } from './engine/places.ts';
-import { allowedParser, hasStatementPlace, parseWith, processSms } from './engine/sms.ts';
-import type { StoredSms } from './engine/sms.ts';
+import type { Places, Profile } from './engine/places.ts';
+import {
+  hasStatementPlace,
+  isCodeForEverySender,
+  parseWith,
+  processSms,
+  readSms,
+  senderDrop,
+  senderReader,
+} from './engine/sms.ts';
+import type { LearnedReading, StoredSms } from './engine/sms.ts';
 
 const MAX_TEXT = 1000;
 const MAX_SENDER = 32;
@@ -65,7 +73,7 @@ export const SMS_DELIVERY_WINDOW_DAYS = 31;
 
 /** The lock serializing ingests of one (sender, text) for one owner; tests watch pg_locks for it. */
 export function smsTextLockKey(ownerId: string, sender: string, text: string): string {
-  return `nett.sms:${ownerId}:${sender.trim().toUpperCase()}:${text}`;
+  return `nett.sms:${ownerId}:${normalizeSender(sender)}:${text}`;
 }
 
 /**
@@ -79,7 +87,7 @@ async function sameDelivery(
 ): Promise<{ retry: boolean; reused: boolean }> {
   const days = `${SMS_DELIVERY_WINDOW_DAYS} days`;
   const [row] = await ctx.tx<{ retry: boolean | null; seen: boolean }[]>`
-    select bool_or(upper(sender) = ${input.sender.trim().toUpperCase()} and body = ${input.text}) as retry,
+    select bool_or(upper(sender) = ${normalizeSender(input.sender)} and body = ${input.text}) as retry,
            count(*) > 0 as seen
     from nett.originals
     where kind = 'sms' and delivery_id = ${input.deliveryId}::uuid
@@ -101,7 +109,7 @@ async function sameTextNearby(
   const minutes = `${SMS_DUPLICATE_WINDOW_MINUTES} minutes`;
   const rows = await ctx.tx<{ id: string }[]>`
     select id from nett.originals
-    where kind = 'sms' and upper(sender) = ${input.sender.trim().toUpperCase()} and body = ${input.text}
+    where kind = 'sms' and upper(sender) = ${normalizeSender(input.sender)} and body = ${input.text}
       and received_at between ${input.receivedAt}::timestamptz - ${minutes}::interval
                           and ${input.receivedAt}::timestamptz + ${minutes}::interval
       and (not ${opts.withoutDeliveryOnly}::boolean or delivery_id is null)
@@ -142,6 +150,8 @@ async function seenBefore(ctx: Ctx, input: IngestSmsInput): Promise<Seen> {
 interface Route {
   parser: BankParser;
   parsed: ParsedSms;
+  /** The learned wording that read it, if one did (D-132): processing holds an unsure reading. */
+  learned: LearnedReading | null;
   sender: string;
 }
 
@@ -167,18 +177,14 @@ export function isNumberShapedSender(sender: string): boolean {
  *     has whose parser reads the text as an alert, stored under that bank's sender id. None, or
  *     more than one, and it is dropped: a guess is never stored.
  */
-function routeSms(input: IngestSmsInput, places: Places, timeZone: string): Route | null {
-  const sender = input.sender.trim();
+function routeByContent(input: IngestSmsInput, places: Places, timeZone: string): Route | null {
+  const { sender } = input;
   const sms = (as: string): StoredSms => ({
     id: '',
     text: input.text,
     sender: as,
     receivedAt: input.receivedAt,
   });
-  const bySender = allowedParser(sender, places);
-  if (bySender !== null) {
-    return { parser: bySender, parsed: parseWith(bySender, sms(sender), timeZone), sender };
-  }
   if (parserBySender(sender) !== null || isNumberShapedSender(sender)) return null;
   const readers = registeredParsers()
     .filter((parser) => hasStatementPlace(places, parser.bankCode))
@@ -186,25 +192,50 @@ function routeSms(input: IngestSmsInput, places: Places, timeZone: string): Rout
       const [bankSender] = parser.smsSenders;
       if (bankSender === undefined) return [];
       const parsed = parseWith(parser, sms(bankSender), timeZone);
-      return isSmsAlertType(parsed.type) ? [{ parser, parsed, sender: bankSender }] : [];
+      return isSmsAlertType(parsed.type) ? [{ parser, parsed, learned: null, sender: bankSender }] : [];
     });
   const [only, ...others] = readers;
   return only !== undefined && others.length === 0 ? only : null;
 }
 
 /**
+ * Which of the user's banks a text belongs to, read: by its sender (the bank's plug-in, or a sender
+ * the person bound to an account, D-131, each falling back to the learned wordings), else by content.
+ */
+async function routeSms(
+  ctx: Ctx,
+  input: IngestSmsInput,
+  loaded: { places: Places; profile: Profile },
+): Promise<Route | null> {
+  const { sender } = input;
+  const bySender = await senderReader(ctx, sender, loaded.places);
+  if (bySender === null) return routeByContent(input, loaded.places, loaded.profile.timeZone);
+  const sms = { id: '', text: input.text, sender, receivedAt: input.receivedAt };
+  const { parsed, learned } = await readSms(ctx, bySender, { sms, profile: loaded.profile });
+  return { parser: bySender, parsed, learned, sender };
+}
+
+/**
  * Idempotent by fingerprint, and by the delivery id or the same text nearby (`seenBefore`, a
- * retry). OTPs are dropped before anything is stored. Must finish well under 1 s.
+ * retry). OTPs are dropped before anything is stored, and so are security messages from a sender
+ * the person bound (D-132). The sender is normalised first (`normalizeSender`), so every
+ * comparison, route and stored row uses its one form. Must finish well under 1 s.
  */
 export async function ingestSms(ctx: Ctx, given: IngestSmsInput): Promise<IngestSmsResult> {
   validate(given);
-  const input =
-    given.deliveryId === undefined ? given : { ...given, deliveryId: given.deliveryId.toLowerCase() };
-  // OTPs never touch the database: neither the shared detector nor the bank's own parser may see one stored.
-  if (isOtp(input.text)) return { status: 'dropped', detail: { outcome: 'otp' } };
+  const input = {
+    ...given,
+    sender: normalizeSender(given.sender),
+    ...(given.deliveryId === undefined ? {} : { deliveryId: given.deliveryId.toLowerCase() }),
+  };
+  // A code never touches the database, whoever sent it: dropped before any lookup (D-132).
+  if (isCodeForEverySender(input.text)) return { status: 'dropped', detail: { outcome: 'otp' } };
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
+  // Then what the sender's route drops: neither the detector nor the bank's own parser may see one stored.
+  const drop = await senderDrop(ctx, input, places);
+  if (drop !== null) return { status: 'dropped', detail: { outcome: drop } };
   // D-030/D-048: a text no bank of the user's reads is never stored, not even as 'ignored'.
-  const route = routeSms(input, places, profile.timeZone);
+  const route = await routeSms(ctx, input, { places, profile });
   if (route === null) return { status: 'dropped', detail: { outcome: 'sender_not_allowed' } };
   const { parser, parsed, sender } = route;
   if (parsed.type === 'otp') return { status: 'dropped', detail: { outcome: 'otp' } };
@@ -230,7 +261,11 @@ export async function ingestSms(ctx: Ctx, given: IngestSmsInput): Promise<Ingest
       returning id`,
   );
   if (!inserted) return { status: 'duplicate' };
-  const result = await processSms(ctx, { ...sms, id: inserted.id }, { places, profile, parser, parsed });
+  const result = await processSms(
+    ctx,
+    { ...sms, id: inserted.id },
+    { places, profile, parser, parsed, learned: route.learned },
+  );
   return {
     status: 'accepted',
     detail: {

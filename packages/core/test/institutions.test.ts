@@ -11,7 +11,8 @@ import {
   supportFrom,
 } from '../src/institutions.ts';
 import type { Institution } from '../src/institutions.ts';
-import { PARSERS } from '../src/parsers/index.ts';
+import { PARSERS, parserForSender } from '../src/parsers/index.ts';
+import { normalizeSender } from '../src/sender.ts';
 import { ACCOUNT_KINDS } from '../src/types.ts';
 
 /** The banks the owner listed (UI run 5 brief), all on CBSL's licensed lists as at 1 Dec 2026. */
@@ -118,6 +119,16 @@ function lower(values: readonly string[]): string[] {
   return values.map((v) => v.toLowerCase());
 }
 
+/** Every SMS sender id the catalog lists. */
+function listedSenders(): string[] {
+  return INSTITUTIONS.flatMap((i) => [...(i.smsSenders ?? [])]);
+}
+
+/** In its one form, and not a plug-in bank's (its parser lists those). */
+function acceptableSender(sender: string): boolean {
+  return normalizeSender(sender) === sender && parserForSender(sender) === null;
+}
+
 describe('the institutions registry', () => {
   it("lists the owner's banks and the other deposit-taking licensed banks, the three wallets and the card networks", () => {
     expect(names('bank').toSorted()).toStrictEqual([...OWNER_LISTED, ...CBSL_ADDED].toSorted());
@@ -149,6 +160,16 @@ describe('the institutions registry', () => {
 
   it('gives every row a code, a name, a short code and a kind it knows', () => {
     expect(INSTITUTIONS.filter((i) => incomplete(i)).map((i) => i.code)).toStrictEqual([]);
+  });
+
+  it('ships no SMS sender ids yet: they come from the banks, verified, never guessed (D-132)', () => {
+    expect(INSTITUTIONS.filter((i) => i.smsSenders !== undefined).map((i) => i.code)).toStrictEqual([]);
+  });
+
+  it('would list a sender only in its one form, never a plug-in bank’s, never twice', () => {
+    const senders = listedSenders();
+    expect(senders.filter((s) => !acceptableSender(s))).toStrictEqual([]);
+    expect(new Set(senders).size).toBe(senders.length);
   });
 
   it('draws a row with a logo file as that logo', () => {

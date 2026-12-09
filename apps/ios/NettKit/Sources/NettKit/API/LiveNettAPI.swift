@@ -221,6 +221,18 @@ public struct LiveNettAPI: NettAPI {
     try await sendExpectingNoContent(.delete("devices", id))
   }
 
+  public func smsSenders() async throws -> [SmsSender] {
+    try await send(.get("sms-senders"), as: SmsSenderList.self).senders
+  }
+
+  public func bindSmsSender(_ input: SmsSenderInput) async throws -> SmsSender {
+    try await send(try .post("sms-senders", json: input))
+  }
+
+  public func unbindSmsSender(_ sender: String) async throws {
+    try await sendExpectingNoContent(.delete("sms-senders", sender))
+  }
+
   public func registerPushToken(_ input: PushTokenInput) async throws {
     try await sendExpectingNoContent(try .post("push-tokens", json: input))
   }

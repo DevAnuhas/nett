@@ -33,4 +33,9 @@ export const QUERY_LIMITS = {
   auditDefault: 50,
   auditMax: 200,
   maxQueryChars: 2000,
+  /**
+   * A bank's SMS sender as typed: POST /v1/sms-senders and the DELETE path. Its one form is at most
+   * 32 characters (formats/senders.ts); this leaves room for the spaces and dashes a person types.
+   */
+  smsSenderMaxChars: 64,
 } as const;

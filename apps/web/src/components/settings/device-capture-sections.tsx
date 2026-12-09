@@ -7,7 +7,10 @@ export function DeviceCaptureSections({
   data,
   demo,
 }: {
-  data: Pick<Awaited<ReturnType<typeof loadSettings>>, 'viewer' | 'devices' | 'bankSms'>;
+  data: Pick<
+    Awaited<ReturnType<typeof loadSettings>>,
+    'viewer' | 'devices' | 'bankSms' | 'smsSenders' | 'unreadSms'
+  >;
   demo: boolean;
 }) {
   const { today, timeZone } = data.viewer;
@@ -17,7 +20,14 @@ export function DeviceCaptureSections({
         <DevicesSection devices={devices} today={today} timeZone={timeZone} demo={demo} />
       ))}
       {orFailed(data.bankSms, { id: 'capture', title: 'Nett Capture' }, (capture) => (
-        <CaptureSection capture={capture} timeZone={timeZone} demo={demo} />
+        <CaptureSection
+          capture={capture}
+          timeZone={timeZone}
+          today={today}
+          demo={demo}
+          smsSenders={data.smsSenders}
+          unreadSms={data.unreadSms}
+        />
       ))}
     </>
   );

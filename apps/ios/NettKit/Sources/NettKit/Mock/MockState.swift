@@ -29,6 +29,8 @@ struct MockState: Sendable {
   var goals: [GoalView]
   var holdings: [HoldingView]
   var devices: [DeviceView]
+  /// Bank SMS senders bound to accounts (none in the sample workspace).
+  var smsSenders: [SmsSender] = []
   var pushTokens: Set<String> = []
   var tokens: [AgentTokenView]
   var grants: [OAuthGrantView]

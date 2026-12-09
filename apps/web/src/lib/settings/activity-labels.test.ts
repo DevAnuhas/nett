@@ -119,8 +119,8 @@ describe('activity log labels', () => {
         'app.delete_memory_fact',
       ].filter((a) => !app.has(a)),
     ).toStrictEqual([]);
-    // The route table has 32 writes through the standard audit wrapper.
-    expect(appWrites()).toHaveLength(32);
+    // The route table has 34 writes through the standard audit wrapper.
+    expect(appWrites()).toHaveLength(34);
   });
 
   it('says the app’s actions in the web’s words, and Start over’s files staying, on both sides', () => {

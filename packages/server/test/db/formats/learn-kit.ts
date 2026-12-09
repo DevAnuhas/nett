@@ -62,6 +62,9 @@ export function scripted(answer: StatementLayoutOutput | Error, steps: string[] 
             usage: { model: FORMAT_SETTINGS.model, inputTokens: 900, outputTokens: 300, latencyMs: 5 },
           };
         },
+        learnSmsTemplate: async () => {
+          throw new Error('statement learning never calls the SMS model');
+        },
       },
     },
   };

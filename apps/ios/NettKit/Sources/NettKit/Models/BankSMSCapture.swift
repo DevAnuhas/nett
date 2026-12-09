@@ -20,10 +20,13 @@ public struct CaptureDeviceHealth: Codable, Hashable, Sendable, Identifiable {
   public var lastCaptureAt: Date?
   public var lastTestAt: Date?
   public var unrecognisedCount: Int
+  /// A linked sender's security messages from this phone that Nett dropped, never stored: per
+  /// phone, all time for now. 0 from a server from before it.
+  public var securityDroppedCount: Int
 
   public init(
     id: String, name: String, status: CaptureDeviceStatus, lastCaptureAt: Date? = nil,
-    lastTestAt: Date? = nil, unrecognisedCount: Int = 0
+    lastTestAt: Date? = nil, unrecognisedCount: Int = 0, securityDroppedCount: Int = 0
   ) {
     self.id = id
     self.name = name
@@ -31,6 +34,24 @@ public struct CaptureDeviceHealth: Codable, Hashable, Sendable, Identifiable {
     self.lastCaptureAt = lastCaptureAt
     self.lastTestAt = lastTestAt
     self.unrecognisedCount = unrecognisedCount
+    self.securityDroppedCount = securityDroppedCount
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case id, name, status, lastCaptureAt, lastTestAt, unrecognisedCount, securityDroppedCount
+  }
+
+  /// As the server sends it. `securityDroppedCount` came later (#122), so a server without it
+  /// decodes as 0, not a failure. Encoding is synthesised: every field, the count included.
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(String.self, forKey: .id)
+    name = try container.decode(String.self, forKey: .name)
+    status = try container.decode(CaptureDeviceStatus.self, forKey: .status)
+    lastCaptureAt = try container.decodeIfPresent(Date.self, forKey: .lastCaptureAt)
+    lastTestAt = try container.decodeIfPresent(Date.self, forKey: .lastTestAt)
+    unrecognisedCount = try container.decode(Int.self, forKey: .unrecognisedCount)
+    securityDroppedCount = try container.decodeIfPresent(Int.self, forKey: .securityDroppedCount) ?? 0
   }
 }
 

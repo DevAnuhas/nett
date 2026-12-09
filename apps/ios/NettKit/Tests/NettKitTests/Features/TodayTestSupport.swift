@@ -195,6 +195,9 @@ actor GatedAPI: NettAPI {
     try await mock.revokeDevice(id: id)
     try await enter(.revokeDevice)
   }
+  func smsSenders() async throws -> [SmsSender] { try await mock.smsSenders() }
+  func bindSmsSender(_ input: SmsSenderInput) async throws -> SmsSender { try await mock.bindSmsSender(input) }
+  func unbindSmsSender(_ sender: String) async throws { try await mock.unbindSmsSender(sender) }
   func registerPushToken(_ input: PushTokenInput) async throws {
     try await enter(.registerPushToken)
     try await mock.registerPushToken(input)

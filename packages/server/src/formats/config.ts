@@ -28,6 +28,8 @@ export const FORMAT_LEARNING: FormatLearningPolicy = Object.freeze({
 export interface FormatSettings {
   readonly model: string;
   readonly promptVersion: string;
+  /** The SMS wording call's prompt and schema. */
+  readonly smsPromptVersion: string;
   readonly modelTimeoutMs: number;
   readonly maxOutputTokens: number;
 }
@@ -35,6 +37,7 @@ export interface FormatSettings {
 export const FORMAT_SETTINGS: FormatSettings = {
   model: 'gpt-6-luna',
   promptVersion: 'format-1',
+  smsPromptVersion: 'format-sms-1',
   modelTimeoutMs: 20_000,
   maxOutputTokens: 1500,
 };
