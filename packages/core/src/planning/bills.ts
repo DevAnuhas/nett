@@ -8,21 +8,27 @@
  *   latest passed estimate counts too while unpaid and the next has not come (detection allows 1 to
  *   3 days), even when it fell before this payday: it was never paid from the last pay.
  * - A lapsed series (no statement shows its next charge past that tolerance) is walked along its
- *   own schedule from the estimate it missed, at most two of its periods back: from the latest
- *   estimate whose following charge was due before today, as an older one can no longer count.
- *   Older ones are taken as paid; the walk still sees a stopped series stop. Each estimate paid
- *   (from any source: SMS, by hand, a feed), early or late, steps on to the next estimate, never
- *   to a date a period after the payment: a late payment moving the dates could count a bill
- *   already paid and miss the real next one. If every one is paid up to today, the series is
- *   current again and its coming estimates count as usual (a late statement is not a missed
- *   payment). An unpaid one is skipped (neither a bill nor a stop) when a later estimate on the
- *   schedule was paid on or after its date: a biller's free month, say. A payment a day or two
- *   before the following date never ends the series: until that date it pays it early and the
- *   missed one still counts; once it has passed, it is the missed one's, paid late, and the
- *   following date counts as unpaid. Otherwise the first one still unpaid counts, and so do the
- *   coming ones before payday (it errs toward counting a bill), until a payment for it posts, or
- *   until the date the following charge was due has passed with still no payment: then the series
- *   reads as stopped and nothing counts, so a cancelled subscription does not count forever.
+ *   own schedule from the estimate it missed:
+ *   - At most two of its periods back: from the latest estimate whose following charge was due
+ *     before today, as an older one can no longer count. Older ones are taken as paid; the walk
+ *     still sees a stopped series stop. So a skip older than that is taken as a skip, and a
+ *     payment just before the date after it reads as that date's own.
+ *   - Each estimate paid (from any source: SMS, by hand, a feed), early or late, steps on to the
+ *     next estimate, never to a date a period after the payment: a late payment moving the dates
+ *     could count a bill already paid and miss the real next one. If every one is paid up to
+ *     today, the series is current again and its coming estimates count as usual (a late
+ *     statement is not a missed payment).
+ *   - An unpaid one does not stop a series its payments show alive (each reading errs toward
+ *     counting a bill). It is skipped, neither a bill nor a stop, when a later estimate was paid
+ *     on or after its date (a biller's free month), or when the estimate after the following one
+ *     was paid early (two dates missed, then paid again just before the next). It is paid late by
+ *     a payment a day or two before the following date once that date has passed (until then the
+ *     payment pays that date early, and the missed one still counts), or when two such payments
+ *     sit just before it (catching up: one is the missed one's).
+ *   - Otherwise the first one still unpaid counts, and so do the coming ones before payday, until
+ *     a payment for it posts, or until the date the following charge was due has passed with still
+ *     no payment: then the series reads as stopped and nothing counts, so a cancelled
+ *     subscription does not count forever.
  * - An estimate's payment is a purchase with the same merchant and amount, from the cadence's
  *   tolerance before it, or any day after it (a payment just before payday included: it was the
  *   last pay's spending), and before the following charge's own window; each purchase pays one bill. A
@@ -119,6 +125,19 @@ function bill(walk: Walk, dueOn: string): void {
   walk.due.push({ seriesId, merchant, dueOn, amountMinor: amount.minor });
 }
 
+/** The payments no bill has taken yet with the series' merchant and amount, dated in [from, to). */
+function unusedPayments(walk: Walk, from: string, to: string): number[] {
+  return walk.payments.flatMap((p, i) =>
+    !walk.used.has(i) &&
+    p.key === walk.key &&
+    p.minor === walk.charge.amount.minor &&
+    p.date >= from &&
+    p.date < to
+      ? [i]
+      : [],
+  );
+}
+
 /**
  * Where the estimate's payment is among the payments no bill has taken yet (-1 if none posted): a
  * purchase of the series' merchant and amount on or after `from`, and before the following charge's
@@ -126,14 +145,7 @@ function bill(walk: Walk, dueOn: string): void {
  */
 function findPayment(walk: Walk, dueOn: string, from: string): number {
   const nextWindow = addDays(followingDate(dueOn, walk.charge.cadence), -walk.tolerance);
-  return walk.payments.findIndex(
-    (p, i) =>
-      !walk.used.has(i) &&
-      p.key === walk.key &&
-      p.minor === walk.charge.amount.minor &&
-      p.date >= from &&
-      p.date < nextWindow,
-  );
+  return unusedPayments(walk, from, nextWindow)[0] ?? -1;
 }
 
 /** Takes the payment at `found` (-1: none), so it pays no other bill. */
@@ -150,14 +162,29 @@ function paymentFor(walk: Walk, dueOn: string): Payment | null {
 }
 
 /**
- * A payment a day or two before `following`, a date that has passed: it paid the missed date late
- * or `following` early, and either way the series is alive. It is taken as the missed date's, so
- * `following` is judged unpaid and counts: the reading that counts a bill (D-129).
+ * A payment a day or two before `following` (within its tolerance), taken as the missed date's,
+ * paid late (D-129):
+ * - when `following` has passed: it paid the missed date late or `following` early, and either way
+ *   the series is alive; this reading leaves `following` to count, the reading that counts a bill;
+ * - when a second one is left for `following` itself: two payments just before it (catching up),
+ *   one of them the missed date's.
  */
 function paidJustBefore(walk: Walk, following: string): Payment | null {
-  const found = findPayment(walk, following, addDays(following, -walk.tolerance));
-  const payment = walk.payments[found];
-  return payment !== undefined && payment.date < following ? take(walk, found) : null;
+  const early = unusedPayments(walk, addDays(following, -walk.tolerance), following);
+  const needed = following < walk.w.today ? 1 : 2;
+  return early.length >= needed ? take(walk, early[0] ?? -1) : null;
+}
+
+/** A date's payment posted today: the bill still counts today, once, and the payment leaves today's spending. */
+function paidToday(walk: Walk, dueOn: string, payment: Payment): void {
+  if (payment.date !== walk.w.today) return;
+  bill(walk, dueOn);
+  walk.paidTodayIds.push(payment.id);
+}
+
+/** Whether a payment for `dueOn` posted, from its tolerance before it on (nothing is taken). */
+function paidEarly(walk: Walk, dueOn: string): boolean {
+  return findPayment(walk, dueOn, addDays(dueOn, -walk.tolerance)) !== -1;
 }
 
 /** A bill still counts when unpaid or paid today (then once, as the bill); paid before, it is spending. */
@@ -203,7 +230,7 @@ function current(walk: Walk, next: string): void {
  * estimate on its schedule whose following charge was due before today. Nothing before it can
  * count, and an unpaid one there still reads the series as stopped.
  */
-function walkFrom(missed: string, cadence: ChargeCadence, today: string): string {
+export function walkFrom(missed: string, cadence: ChargeCadence, today: string): string {
   let date = missed;
   for (let next = followingDate(date, cadence); followingDate(next, cadence) < today;) {
     date = next;
@@ -238,8 +265,15 @@ function lapsed(walk: Walk, missed: string): void {
       // Skipped when a later date is paid: neither a bill nor a stop, the walk goes on to that date.
       if (paidLater(walk, date)) continue;
       const following = followingDate(date, cadence);
-      // Paid just before a following date that has passed: this one's, late; the walk goes on.
-      if (following < walk.w.today && paidJustBefore(walk, following) !== null) continue;
+      // Paid just before the following date: this one's, late (paidJustBefore); the walk goes on.
+      const late = paidJustBefore(walk, following);
+      if (late !== null) {
+        paidToday(walk, date, late);
+        continue;
+      }
+      // The date after that already paid: two dates missed, then paid again just before the next.
+      // The series is alive: this one reads as skipped, and the walk goes on (that date settles it).
+      if (following < walk.w.today && paidEarly(walk, followingDate(following, cadence))) continue;
       // Unpaid: it counts, and so do the coming ones before payday, until the following charge was
       // due; then the series reads as stopped and none of it counts.
       if (following >= walk.w.today) {
@@ -248,10 +282,7 @@ function lapsed(walk: Walk, missed: string): void {
       }
       return;
     }
-    if (payment.date === walk.w.today) {
-      bill(walk, date);
-      walk.paidTodayIds.push(payment.id);
-    }
+    paidToday(walk, date, payment);
   }
 }
 
