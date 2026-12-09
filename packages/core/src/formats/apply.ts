@@ -23,7 +23,7 @@ import {
 } from './cells.ts';
 import type { BalanceLine } from './breaks.ts';
 import type { Since } from './cells.ts';
-import { checkSkips, linesOf, startsWithTotal } from './breaks.ts';
+import { checkSkips, linesOf, markedAsTotal } from './breaks.ts';
 import { failure } from './checks.ts';
 import type { FormatFailure } from './checks.ts';
 import { inferDateFormat, onlyFormatReading, PERIOD_SPLIT, readDate, readPeriod } from './dates.ts';
@@ -234,7 +234,7 @@ function inferFormats(
   // A page total (nothing like a date, and a total's label or the PDF reader's mark) can't tell
   // the format; any other row is read, and a date column without dates fails here.
   const pageTotalLike = (r: TableRow) =>
-    !looksDatedPayment(r.cells, draft) && (read.pageTotals.has(r.line) || startsWithTotal(r.cells, draft));
+    !looksDatedPayment(r.cells, draft) && markedAsTotal(r, draft, read.pageTotals);
   const moving = region.rows.filter(
     (r) => hasAmount(r.cells, draft) && !isSummaryRow(r.cells, draft) && !pageTotalLike(r),
   );
@@ -391,7 +391,7 @@ function pageTotal(
   at: { out: ReadRows; since: Since; rest: readonly TableRow[] },
 ): boolean {
   if (readDate(row.cells[template.columns.date], template.dateFormat, ctx.date1904) !== null) return false;
-  if (!ctx.pageTotals.has(row.line) && !startsWithTotal(row.cells, template)) return false;
+  if (!markedAsTotal(row, template, ctx.pageTotals)) return false;
   const { out, since } = at;
   const sums = printedSums(row.cells, template, ctx.currency);
   const balance = balanceOf(row.cells, template, ctx.currency);

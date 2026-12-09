@@ -27,6 +27,18 @@ export function startsWithTotal(cells: readonly Cell[], template: TemplateDraft)
   return labels.some((l) => startsWithLabel(first, l));
 }
 
+/**
+ * A line that may be a page total (§4): the PDF reader marked it, or it starts with a total's label
+ * or an end marker. One test for date inference and for reading, so the two never disagree.
+ */
+export function markedAsTotal(
+  row: { line: number; cells: readonly Cell[] },
+  template: TemplateDraft,
+  pageTotals: ReadonlySet<number>,
+): boolean {
+  return pageTotals.has(row.line) || startsWithTotal(row.cells, template);
+}
+
 /** A line skipped because it checks against the running balance (§4). */
 export interface BalanceLine {
   line: number;

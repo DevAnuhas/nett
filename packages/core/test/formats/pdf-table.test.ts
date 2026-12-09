@@ -340,6 +340,25 @@ describe('several pages', () => {
     expect(sheet.rows[2]).toStrictEqual(['Total for page', '', '1,000.00', '', '']);
   });
 
+  it('keeps two payment lines at the same height on two pages that differ only in their dates', () => {
+    // Whole amounts with no separators aren't amount-shaped, so only the unmasked text tells them
+    // apart: compared masked, they would be twins and both dropped.
+    const pages = ['03/11/2026', '09/11/2026'].map((date) =>
+      page([
+        ...heading(100),
+        text(COLS.date, 115, date),
+        text(COLS.description, 115, 'ATM'),
+        amount(COLS.out, 115, '5000'),
+      ]),
+    );
+    const sheet = pdfSheet(pages);
+    expect(sheet.rows.filter((r) => r[1] === 'ATM').map((r) => r[0])).toStrictEqual([
+      '03/11/2026',
+      '09/11/2026',
+    ]);
+    expect(sheet.dropped).toStrictEqual([]);
+  });
+
   it('drops a payment that is identical on two pages, and reports it', () => {
     // A whole amount with no separators and no balance: nothing tells the two apart.
     const pages = [1, 2].map(() =>

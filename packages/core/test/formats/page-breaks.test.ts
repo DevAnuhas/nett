@@ -108,6 +108,42 @@ describe('a page total', () => {
   });
 });
 
+describe('a page total, each of its conditions', () => {
+  it('is read as a payment when it has a date, even where the PDF reader marked the line', () => {
+    const lines = [
+      GROCER,
+      '03/11/2026,03/11/2026,SAMPLE GROCER COLOMBO,"1,250.00",,"22,500.00"',
+      '05/11/2026,05/11/2026,SALARY SAMPLE EMPLOYER,,"150,000.00","172,500.00"',
+      '06/11/2026,06/11/2026,TRANSFER TO K SAMPLE,"10,000.00",,"162,500.00"',
+      'Total,,,"12,500.00","150,000.00",',
+      'Closing Balance:,"162,500.00"',
+    ];
+    // Row 9 (after the 8 heading lines and the first payment) is the second grocer payment.
+    const table = pdfOf(lines, { pageTotalRows: [9] });
+    expect(passed(learnTable(table, SAMPLE_BANK_LAYOUT)).statement.rows).toHaveLength(4);
+  });
+
+  it('is held when it carries no total label, no end marker and no reader mark, even with no date', () => {
+    const lines = [GROCER, SALARY, ',,Subtotal,"1,250.00","150,000.00",', TRANSFER, CHARGE, TOTAL, CLOSING];
+    // Held as today: a line with an amount and no date.
+    expect(checkOf(lines)).toBe('bad_date');
+  });
+
+  it('counts the payments since the last page total, not since the first payment', () => {
+    const lines = [
+      GROCER,
+      SALARY,
+      'Total,,,"1,250.00","150,000.00",',
+      TRANSFER,
+      CHARGE,
+      'Total,,,"10,050.00",0.00,',
+      '20/11/2026,20/11/2026,SAMPLE CAFE GALLE,500.00,,"163,200.00"',
+      'Closing Balance:,"163,200.00"',
+    ];
+    expect(passed(learn(csv(...lines), SAMPLE_BANK_LAYOUT)).statement.rows).toHaveLength(5);
+  });
+});
+
 describe('summary lines inside the table', () => {
   it('skip an opening line after the first payment and a closing line before the last, at the running balance', () => {
     const lines = [
@@ -123,6 +159,20 @@ describe('summary lines inside the table', () => {
     const { statement } = passed(learn(csv(...lines), SAMPLE_BANK_LAYOUT));
     expect(statement.opening).toBe(2_500_000);
     expect(statement.rows).toHaveLength(4);
+  });
+
+  it('check a closing line followed by another, not only the last of them', () => {
+    const lines = [
+      GROCER,
+      SALARY,
+      'Closing Balance:,"173,000.00"',
+      'Closing Balance:,"173,750.00"',
+      TRANSFER,
+      CHARGE,
+      TOTAL,
+      CLOSING,
+    ];
+    expect(checkOf(lines)).toBe('unread_row');
   });
 
   it('hold the import when they are not the running balance', () => {
