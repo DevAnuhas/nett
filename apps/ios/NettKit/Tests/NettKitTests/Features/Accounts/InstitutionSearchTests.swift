@@ -88,6 +88,27 @@ struct InstitutionSearchTests {
     let wallets = all.filter { $0.kind == .wallet }
     #expect(InstitutionSearch.filter(wallets, query: "dialog").map(\.code) == ["genie"])
     #expect(InstitutionSearch.filter(wallets, query: "nations").map(\.code) == ["frimi"])
+    // Card networks (D-130) come last and are in neither picker's list.
+    #expect(all.filter { $0.kind == .card }.map(\.code) == ["amex", "mastercard", "unionpay", "visa"])
+    #expect(InstitutionSearch.filter(banks, query: "union").map(\.code) == ["unionb"])
+  }
+
+  @Test("a card network decodes as a card, and the bank and wallet pickers never offer it")
+  func cardNetworks() throws {
+    let row = try JSONDecoder().decode(
+      InstitutionView.self,
+      from: Data(#"{"code":"visa","name":"Visa","shortCode":"VISA","kind":"card","aliases":[],"logo":"visa.png","support":"manual"}"#.utf8))
+    #expect(row.kind == .card)
+    #expect(InstitutionKind(rawValue: "card") == .card)
+    #expect(InstitutionKind.card.rawValue == "card")
+    // A kind this build doesn't know still decodes, as unknown, and no picker offers it.
+    let later = try JSONDecoder().decode(
+      InstitutionView.self,
+      from: Data(#"{"code":"x","name":"X","shortCode":"X","kind":"broker","aliases":[],"logo":null,"support":"manual"}"#.utf8))
+    #expect(later.kind == .unknown("broker"))
+    for kind in AddAccountForm.Kind.allCases {
+      #expect(kind.institutionKind != .card, "\(kind)")
+    }
   }
 
   @Test("badges never overclaim; VoiceOver reads name, short code, badge")

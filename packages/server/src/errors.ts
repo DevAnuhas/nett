@@ -68,3 +68,20 @@ export function aiUnavailableReason(error: unknown): AiUnavailableReason | null 
   const reason = error.detail?.reason;
   return isAiUnavailableReason(reason) ? reason : null;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+/**
+ * A likely bank feed duplicate on the wire (D-128): its refusal and the existing payments' ids, and
+ * nothing else of the detail. Null for any other error. The App API and MCP both send it.
+ */
+export function feedDuplicateDetail(
+  error: NettError,
+): { refusal: 'bank_feed_duplicate'; transactionIds: string[] } | null {
+  if (error.code !== 'conflict' || error.detail?.refusal !== 'bank_feed_duplicate') return null;
+  const ids: unknown = error.detail.transactionIds;
+  const transactionIds = Array.isArray(ids)
+    ? ids.filter((id): id is string => typeof id === 'string' && UUID.test(id))
+    : [];
+  return { refusal: 'bank_feed_duplicate', transactionIds };
+}

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { SectionSkeleton } from '@/components/home/section-skeleton';
+import { HeldBankMessages } from '@/components/questions/held-bank-messages';
 import { QuestionsPageContent } from '@/components/questions/questions-page-content';
 import { RecurringSuggestions } from '@/components/questions/recurring-suggestions';
 
@@ -22,6 +23,9 @@ export default function QuestionsPage({ searchParams }: PageProps<'/questions'>)
       </header>
       <Suspense fallback={FALLBACK}>
         <QuestionsPageContent searchParams={searchParams} />
+      </Suspense>
+      <Suspense>
+        <HeldBankMessages />
       </Suspense>
       <Suspense>
         <RecurringSuggestions />

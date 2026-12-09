@@ -17,6 +17,7 @@ export async function askAbout(
     profile: Profile;
     txns: readonly TxnSnapshot[];
     kind: 'categorize' | 'transfer_or_spend';
+    push?: boolean;
   },
 ): Promise<string[]> {
   if (args.txns.length === 0) return [];
@@ -71,7 +72,9 @@ export async function askAbout(
   });
   return asked(
     await Promise.all(
-      drafts.map(async (d) => persistQuestion(ctx, d.draft, { transactionId: d.transactionId })),
+      drafts.map(async (d) =>
+        persistQuestion(ctx, d.draft, { transactionId: d.transactionId, push: args.push }),
+      ),
     ),
   );
 }

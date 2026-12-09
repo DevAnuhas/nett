@@ -13,6 +13,7 @@ export interface Choice {
   rulable: boolean;
   saveAsRule: boolean;
   cashCountedMinor?: number;
+  confirmNotDuplicate?: boolean;
 }
 
 export function chosen(
@@ -31,6 +32,7 @@ export function chosen(
       rulable: option.rulable || (isClassifying(option.action) && RULE_KINDS.has(row.kind)),
       saveAsRule: answer.saveAsRule !== false,
       ...(answer.cashCountedMinor === undefined ? {} : { cashCountedMinor: answer.cashCountedMinor }),
+      ...(answer.confirmNotDuplicate === true ? { confirmNotDuplicate: true } : {}),
     };
   }
   return {

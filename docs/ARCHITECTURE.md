@@ -25,7 +25,7 @@ Pinned artefacts referenced below:
 1. **Exact to the cent.** Amounts are integer minor units (`bigint` in Postgres, safe integers in TS) plus an ISO currency. No floats anywhere near money. FX uses integer parts-per-million rates and banker's rounding (`money.ts`).
 2. **Deterministic core; AI only proposes.** Parsing, matching, reconciliation, balances, rules and planning maths are pure, tested TypeScript. Nett's AI (OpenAI, `docs/ai.md`, D-117, built from phase B) only proposes a category or reads the person's own words into drafts: code validates every proposal, it never changes an amount, a balance, a link or reconciliation, and what the person explains waits for their Confirm. Other judgement (reading photos, advice) belongs to the user's own agent via MCP.
 3. **Double entry.** Every transaction is ≥ 2 ledger lines that sum to zero per currency. A balance is the sum of a place's lines. Both are enforced by the database.
-4. **The bank statement is the truth.** SMS and manual entries are _estimates_ until a statement row clears them. An import that does not reconcile to the cent is _held_, never partially applied.
+4. **The bank statement is the truth.** SMS, manual and bank feed entries remain unverified estimates until a statement row clears them. An import that does not reconcile to the cent is _held_, never partially applied.
 5. **Isolation by the database.** Every row has `owner_id`; RLS restricts rows to `auth.uid()`. Server code never bypasses it (§7.1).
 6. **Ask, then remember.** When unsure, create a question with a best guess and 2–4 one-tap options; answers become rules so the same question never returns.
 7. **Runtime-agnostic packages.** `packages/*` run in Node (Next.js on Vercel) and Deno (Supabase Edge Functions). No `node:*` imports in `src/`, relative imports carry `.ts`, env access only in adapters.
@@ -79,14 +79,16 @@ A _place_ is anywhere money sits or goes. `kind`:
 
 Lines on `bank/credit_card/cash/wallet/investment` must be in the place's currency (trigger). Other places can carry several currencies; balances are reported per currency.
 
-**Institutions (`bank_code`).** A bank account or card names its bank, and a wallet its provider, with a code from `packages/core/src/institutions.ts` (D-050). That file is pure data plus helpers:
+**Institutions (`bank_code`).** A bank account or credit card names its bank, and a wallet its provider, with a code from `packages/core/src/institutions.ts`, the one catalog both apps read (D-050, D-130). That file is pure data plus helpers:
 
-- `Institution` has a code, a full name, a short code, a kind (`bank` / `wallet`), search aliases, and a logo file in `apps/web/public/institutions/` (null shows a monogram tile).
-- `INSTITUTIONS` lists every CBSL-licensed bank that takes public deposits, plus Dialog Genie, FriMi and PayPal.
-- `institutionByCode` looks a code up.
-- `institutionSupport(code)` is derived from the parser registry, never written by hand: `sms_and_statements` ("SMS + statements"), `statements` ("Statements") or `manual` ("Manual").
+- `Institution` has a code, a full name, a short code (searched, not shown), a kind (`bank` / `card` / `wallet`), search aliases, and a logo file in `apps/web/public/institutions/` (null shows a monogram).
+- `INSTITUTIONS` lists every CBSL-licensed bank that takes public deposits, Dialog Pay, FriMi and PayPal, then the card networks (catalog-only: no place picks them yet, D-130). The first 32 rows are the ones installed iPhone builds know: new rows only ever go after them.
+- `institutionByCode` looks a code up; `institutionKindsFor(place)` / `institutionsFor(place)` / `institutionFitsPlace(place, code)` say which institutions a kind of place can belong to: banks for `bank` and `credit_card`, wallets for `wallet`, nothing else (D-130).
+- `institutionSupport(code)` is derived from the parser registry. Deprecated (D-130): neither app shows it; `GET /v1/institutions` still sends it, unchanged, for installed builds.
 
-`createAccount` / `updateAccount` take only a listed code of the right kind: a bank code on `bank` / `credit_card`, a wallet code on `wallet`. Anything else is `invalid_input`. The database keeps `bank_code` off every other kind (`accounts_bank_code_only_for_statement_accounts`). Engine code only ever matches `bank_code` against parser codes, so a manual bank's place is never routed an SMS or a statement.
+Every mark sits on one tile, the same in both apps and both themes: `packages/core/src/institution-tile.ts` (`INSTITUTION_TILE`, `monogram`, `tileMark`), free of the parser registry so the browser can load it.
+
+`createAccount` / `updateAccount` take only a listed code the place can belong to (`assertInstitution`, on core's `institutionFitsPlace`): a bank on `bank` / `credit_card`, a wallet on `wallet`. A card network is refused on every place, because routing keys on the bank code. Anything else is `invalid_input`. The database keeps `bank_code` off every other kind (`accounts_bank_code_only_for_statement_accounts`). Engine code only ever matches `bank_code` against parser codes, so a manual bank's place is never routed an SMS or a statement.
 
 ### 3.2 System places (created for every user by `nett.bootstrap_owner`)
 
@@ -167,7 +169,7 @@ Rules:
 - Times: SMS local times are interpreted in the owner's time zone (`SmsInput.timeZone`, default `Asia/Colombo`) and emitted as ISO 8601 with offset. SMS without a date (ComBank credit) use the receive date.
 - `normalizeMerchant` is shared by all banks: upper-case, collapse spaces, drop trailing country code (2 letters), city tokens glued or not (`STRCOLOMBO 01 LK` → `STR`, `NUGEGODA COLK` → drop), terminal ids (8 digits), card-scheme refs (`* AB12CD`, `+100****0000`), `PAYPAL *X` → `X` with wallet noted by the classifier. It must be idempotent: `n(n(x)) = n(x)`.
 - Statement parsers return rows in file order with signed amounts, and derive opening (first balance − first amount) / closing (last balance) when the file lacks them (`openingDerived`/`closingDerived`).
-- Adding a bank = a new folder + one line in `PARSERS` + fixtures + tests. Nothing else in Nett changes: its code must already be in `INSTITUTIONS` (a test checks every parser has one), and its picker badge turns from "Manual" to "SMS + statements" on its own.
+- Adding a bank = a new folder + one line in `PARSERS` + fixtures + tests. Nothing else in Nett changes: its code must already be in `INSTITUTIONS` (a test checks every parser has one). The pickers show no badge (D-130); the deprecated `support` field of `GET /v1/institutions` turns from `manual` to `sms_and_statements` on its own.
 
 ## 5. Flows
 
@@ -312,7 +314,7 @@ Rule created from an answer (`deriveRule`, on the same `subjectPattern` as the q
 A long history import raises a question per payment; most of them are the same few merchants. Open classify questions (`categorize`, `transfer_or_spend`) are grouped by the rule their answer would teach (D-049):
 
 - **Group key** (`questionGroupKey`, core, next to `deriveRule` on one `subjectPattern`): `m:<direction>:<normalised merchant>` or `d:<direction>:<account id>:<description pattern>`; null (always single) when no rule can be derived. A rule derived from any member matches every member (property test). Stored in `questions.group_key`, set as questions are raised and refreshed whenever a transaction is posted or changes (`afterPosted`: a statement row confirming an SMS can change the subject). Questions raised before the migration: `scripts/backfill-question-groups.ts` (idempotent; audits only owners it changed).
-- **Groups**: two or more open questions with one key, one kind and one currency. When one key splits by kind or currency, each part's key gets `#<kind>#<currency>`. `getReviewQueue(ctx, { limit })` → `{ groups, singles, progress }`: groups sorted by total (absolute), then count, then key, each with the newest member as the representative (its options, best guess and up to three sample transactions); singles in the one-by-one order; `limit` caps both, groups first, but while there are groups `min(10, singles, limit - 1)` slots stay for singles (`queueSlots`), so a long history never hides every single question.
+- **Groups**: two or more open questions with one key, one kind and one currency. When one key splits by kind or currency, each part's key gets `#<kind>#<currency>`. `getReviewQueue(ctx, { limit })` → `{ groups, singles, progress, heldMessages? }` (`heldMessages`: the 20 newest bank SMS held over a possible bank feed duplicate in the last 31 days, present only when there are any, D-128): groups sorted by total (absolute), then count, then key, each with the newest member as the representative (its options, best guess and up to three sample transactions); singles in the one-by-one order; `limit` caps both, groups first, but while there are groups `min(10, singles, limit - 1)` slots stay for singles (`queueSlots`), so a long history never hides every single question.
 - **Progress** ("Teach Nett: taught of total", `engine/backlog.ts`): every question records when it left `open` (`questions.resolved_at`, stamped by a trigger however it was resolved). From when each question was raised and resolved, a key (group key, kind, currency, as the queue groups them) is a group while two or more of its questions are open at once. The **backlog** is the run of overlapping groups that reaches today: it starts when the earliest of them formed and ends once none is open (progress is then null, and the next group starts a new backlog). total = keys that formed a group in the backlog, each once; taught = those with no open group now. So, within a backlog, answering a group raises taught and keeps total, answering a single changes nothing, new groups raise total, and only Undo lowers taught (or, for a group taught in an earlier backlog, adds it to this one); a property test over random imports, answers and Undo holds it to that.
 - **`answerGroup(ctx, { groupKey, answer, questionId? })`**, one transaction: lock the open questions with the key, recompute the group (`not_found` when none is open; `invalid_input` for a malformed key, one member left, or a plain key that has split since). Option ids are positions in one question's list, so an `optionId` answer must carry `questionId`, the representative the client read it from, and is resolved against that question while it is still an open member (otherwise `invalid_input`: read the queue again); a custom answer needs none, and the web sends the option's action as custom. The answer must file the payment (categorize, person, split, transfer, income) and always saves a rule (`saveAsRule: false` → `invalid_input`). Every other member is answered first exactly as `answerQuestion` would (answered, filed at full confidence), then the representative's answer saves the rule once (`source_group_key` set), which also files waiting payments outside the group; every member's transaction is stamped with the rule, and every member stores the resolved action (`{ custom, saveAsRule: true }`), never an option id. Any member that cannot take the answer rolls the whole group back. Undo sends every member back to review.
 
@@ -427,45 +429,51 @@ Env is read in exactly one module per runtime (`apps/web/src/env.ts`, `supabase/
 
 Schemas: `packages/mcp/src/schemas.ts`. All amounts in inputs and outputs are integer minor units with a currency (`{ "minor": 125000, "currency": "LKR" }` = Rs 1,250.00); outputs also include a formatted string.
 
-| Tool                  | Scope      | Server call                             |
-| --------------------- | ---------- | --------------------------------------- |
-| `get_balances`        | read       | `accounts.getBalances`                  |
-| `list_transactions`   | read       | `transactions.listTransactions`         |
-| `get_spending`        | read       | `planning.getSpending`                  |
-| `get_review_queue`    | read       | `review.getReviewQueue` (groups first)  |
-| `get_people_balances` | read       | `accounts.getPeopleBalances`            |
-| `get_safe_to_spend`   | read       | `planning.getSafeToSpend`               |
-| `get_goals`           | read       | `goals.getGoals`                        |
-| `get_holdings`        | read       | `goals.getHoldings`                     |
-| `get_import_status`   | read       | `imports.getImportStatus` / `getImport` |
-| `list_memory`         | read       | `ai.listMemory`                         |
-| `add_transaction`     | read_write | `entries.addTransaction` (source agent) |
-| `resolve_question`    | read_write | `review.answerQuestion`                 |
-| `resolve_group`       | read_write | `review.answerGroup` (saves a rule)     |
-| `add_rule`            | read_write | `review.addRule`                        |
-| `undo_rule`           | read_write | `review.undoRule`                       |
-| `import_statement`    | read_write | `imports.importStatement` (base64 file) |
-| `record_cash_count`   | read_write | `entries.recordCashCount`               |
-| `attach_receipt`      | read_write | `entries.attachReceipt`                 |
-| `settle_person`       | read_write | `entries.settlePerson`                  |
-| `set_plan`            | read_write | `planning.setPlan`                      |
-| `explain_question`    | read_write | `ai.explainQuestion` (audits itself)    |
-| `answer_proposal`     | read_write | `ai.answerProposal` (audits itself)     |
-| `confirm_proposal`    | read_write | `ai.confirmProposal`                    |
-| `undo_proposal`       | read_write | `ai.undoProposal`                       |
-| `remember_proposal`   | read_write | `ai.rememberProposal`                   |
+| Tool                   | Scope      | Server call                             |
+| ---------------------- | ---------- | --------------------------------------- |
+| `get_balances`         | read       | `accounts.getBalances`                  |
+| `list_transactions`    | read       | `transactions.listTransactions`         |
+| `get_spending`         | read       | `planning.getSpending`                  |
+| `get_review_queue`     | read       | `review.getReviewQueue` (groups first)  |
+| `get_people_balances`  | read       | `accounts.getPeopleBalances`            |
+| `get_safe_to_spend`    | read       | `planning.getSafeToSpend`               |
+| `get_goals`            | read       | `goals.getGoals`                        |
+| `get_holdings`         | read       | `goals.getHoldings`                     |
+| `get_import_status`    | read       | `imports.getImportStatus` / `getImport` |
+| `list_memory`          | read       | `ai.listMemory`                         |
+| `add_transaction`      | read_write | `entries.addTransaction` (source agent) |
+| `resolve_question`     | read_write | `review.answerQuestion`                 |
+| `resolve_group`        | read_write | `review.answerGroup` (saves a rule)     |
+| `add_rule`             | read_write | `review.addRule`                        |
+| `undo_rule`            | read_write | `review.undoRule`                       |
+| `import_statement`     | read_write | `imports.importStatement` (base64 file) |
+| `preview_bank_feed`    | read       | `bank-feed.previewBankFeed` (no writes) |
+| `apply_bank_feed`      | read_write | `bank-feed.applyBankFeed` (one receipt) |
+| `get_bank_feed_status` | read       | `bank-feed.getBankFeedStatus`           |
+| `record_cash_count`    | read_write | `entries.recordCashCount`               |
+| `attach_receipt`       | read_write | `entries.attachReceipt`                 |
+| `settle_person`        | read_write | `entries.settlePerson`                  |
+| `set_plan`             | read_write | `planning.setPlan`                      |
+| `explain_question`     | read_write | `ai.explainQuestion` (audits itself)    |
+| `answer_proposal`      | read_write | `ai.answerProposal` (audits itself)     |
+| `confirm_proposal`     | read_write | `ai.confirmProposal`                    |
+| `undo_proposal`        | read_write | `ai.undoProposal`                       |
+| `remember_proposal`    | read_write | `ai.rememberProposal`                   |
 
-25 tools. `resolve_group` and `list_memory` are audited once per call with a count (questions resolved, facts read), never words; `confirm_proposal`, `undo_proposal` and `remember_proposal` with counts or flags. `explain_question` and `answer_proposal` call OpenAI for up to about 15 s, so they run outside `audited` (no transaction around the call, no retry) and write their own one audit row under `mcp.<tool>` (`docs/ai.md` §10.4); the text an agent sends goes to OpenAI like the person's own words, and their descriptions say so. An AI error names its reason, a proposal refusal its refusal (`Error (ai_unavailable: cap)`, `Error (conflict: stale)`, and in the structured content). Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints, and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices, `docs/ai.md` §10.5).
+28 tools. `resolve_group` and `list_memory` are audited once per call with a count (questions resolved, facts read), never words; `confirm_proposal`, `undo_proposal` and `remember_proposal` with counts or flags. `explain_question` and `answer_proposal` call OpenAI for up to about 15 s, so they run outside `audited` (no transaction around the call, no retry) and write their own one audit row under `mcp.<tool>` (`docs/ai.md` §10.4); the text an agent sends goes to OpenAI like the person's own words, and their descriptions say so. An AI error names its reason, a proposal refusal its refusal (`Error (ai_unavailable: cap)`, `Error (conflict: stale)`, and in the structured content). Not exposed: deleting originals, editing confirmed statement rows, changing checkpoints, and editing or deleting what Nett remembers, the AI switch and consent (the person's own choices, `docs/ai.md` §10.5).
+
+The [bank feed tools](bank-feed.md) keep observations and receipts separate from statement verification. Preview uses read-only credential resolution and a read-only transaction without an audit write. Apply can post independently identified booked movements and records canonical source links and receipts. The account posting lock and source evidence serialize SMS, manual entry, receipts, savings confirmations, feed and statement reconciliation (D-070's lock table). Every source asks whether a line could be the same movement with the statement matcher's own scoring (D-128). Ambiguous matches hold without posting, and held SMS show in the review queue. Feed apply does not clear a line or advance statement verification.
 
 ## 10. Web app
 
-Routes: `/` Home · `/timeline` (+ `?t=<id>` sheet) · `/questions` · `/import` (+ `/import/<id>` result) · `/spending` · `/people` · `/plan` (this payday's proposed savings, moved or skipped there too, each confirmed; payday, caps (removing one offers Undo), goals, holdings, projects, shared bills; income, goals, projects and shared bills are added and edited, a project's status is Active, Done or Archived) · `/rules` (active rules newest first, undone ones apart in a muted Undone section; after Undo a row gives the server's count and Go to Questions) · `/settings` (profile, accounts, devices, agents & tokens, notifications, passkeys, audit log, Start over, Delete account; `/settings/shortcut` Connect your iPhone) · `/onboarding` · `/sign-in` · `/auth/callback` · `/oauth/consent`. Public, signed out: `/terms` · `/privacy` · `/support` (drafts marked "not yet in effect" until the owner approves them, D-108) · `/account-deleted`. Mobile-first (390 px), first-class at 1440 px, light + dark. The bank and wallet picker (onboarding and Settings → Accounts) is `[combobox] "Bank"` / `"Wallet"`, opening `[searchbox] "Search banks"` over `[option]` rows named `<full name>, <short code>, <badge>`: a bottom sheet on phones, a popover from 768 px. Logos render only through `<img>` (sources and rules: `docs/brand-sources.md`). Opened on their own, `/institutions/*` files carry a lock-down CSP (`lib/institutions/files.ts`).
+Routes: `/` Home · `/timeline` (+ `?t=<id>` sheet) · `/questions` · `/import` (+ `/import/<id>` result) · `/spending` · `/people` · `/plan` (this payday's proposed savings, moved or skipped there too, each confirmed; payday, caps (removing one offers Undo), goals, holdings, projects, shared bills; income, goals, projects and shared bills are added and edited, a project's status is Active, Done or Archived) · `/rules` (active rules newest first, undone ones apart in a muted Undone section; after Undo a row gives the server's count and Go to Questions) · `/settings` (profile, accounts, devices, agents & tokens, notifications, passkeys, audit log, Start over, Delete account; `/settings/shortcut` Connect your iPhone) · `/onboarding` · `/sign-in` · `/auth/callback` · `/oauth/consent`. Public, signed out: `/terms` · `/privacy` · `/support` (drafts marked "not yet in effect" until the owner approves them, D-108) · `/account-deleted`. Mobile-first (390 px), first-class at 1440 px, light + dark. The bank and wallet picker (onboarding and Settings → Accounts) is `[combobox] "Bank"` / `"Wallet"`, opening `[searchbox] "Search banks"` / `"Search wallets"` over `[option]` rows named by the full name only (D-130; search still matches short codes and aliases): a bottom sheet on phones, a popover from 768 px. Logos render only through `<img>` (sources and rules: `docs/brand-sources.md`). Opened on their own, `/institutions/*` files carry a lock-down CSP (`lib/institutions/files.ts`).
 
 **Questions** (`/questions`, Home's card) read `review.getReviewQueue`:
 
 - **Groups first.** Each group is an `[article]` named by its label, saying "<n> times · Rs <whole> · <months>", with the representative's rulable options, best guess first. One tap calls `answerGroupAction` (the `resolve_group` schema, through `mutate`) with the option's action as `custom`, never its id: ids are positions in the newest member's list, which can change before the tap lands, and the toast reads "Filed <n>", the saved rule, and Undo. "Something else" files a group only where a rule can follow.
 - **Progress.** The section heading is "Teach Nett: <taught> of <total> merchants". It counts groups answered here until the server catches up, and stays at all taught once the last one is done (the server then reports none). The group list is always rendered, so it keeps that through the refresh. "Filed <n>" is the card's count; anything else the rule filed is said apart.
 - **Singles.** Every other question, one by one as before, in the `[region] "One at a time"`.
+- **Held bank messages.** `heldMessages`, when there are any, as "Bank messages kept aside": the amount, direction and day, and the server's words (D-128).
 - **Links.** A `?q=<id>` link opens the one-by-one list, because the question may be a member of a group.
 - **Home and badges.** Home's card shows the top group when there is one. Nav badges count one per group plus one per single.
 

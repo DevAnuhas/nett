@@ -1,8 +1,11 @@
 /** Writing one SMS plan (ARCHITECTURE.md §5.1 step 5) in the caller's transaction. */
+import { dateInZone } from '@nett/core/ledger/dates.ts';
+import type { ParsedSms } from '@nett/core/types.ts';
 import type { SmsPlan } from '@nett/core/reconcile/index.ts';
 import type { Ctx } from '../db.ts';
 import type { IngestSmsResult } from '../contracts.ts';
-import type { Places } from './places.ts';
+import type { PlaceRow, Places, Profile } from './places.ts';
+import { matchFeedEvidence } from './feed-duplicates.ts';
 import { asked, closeQuestions, persistQuestion } from '../questions-store.ts';
 import { jsonValue } from './rows.ts';
 import { bumpRuleHits, bumpTemplateHits, insertDrafts, insertEvidence } from './write.ts';
@@ -13,6 +16,70 @@ export interface SmsWriteResult {
   outcome: SmsOutcome;
   transactionId: string | null;
   questionIds: string[];
+}
+
+type OriginalStatus = 'parsed' | 'ignored' | 'unrouted' | 'failed';
+
+export async function setSmsStatus(
+  ctx: Ctx,
+  id: string,
+  status: OriginalStatus,
+  parse: Record<string, unknown>,
+): Promise<void> {
+  await ctx.tx`update nett.originals set status = ${status}, parse = ${ctx.tx.json(jsonValue(parse))} where id = ${id}`;
+}
+
+export async function writeSmsFeedOverlap(
+  ctx: Ctx,
+  input: {
+    place: PlaceRow | null;
+    parsed: ParsedSms;
+    profile: Profile;
+    originalId: string;
+    parse: Record<string, unknown>;
+  },
+): Promise<SmsWriteResult | null> {
+  const { place, parsed, profile, originalId, parse } = input;
+  if (
+    place === null ||
+    (parsed.type !== 'card_purchase' &&
+      parsed.type !== 'account_credit' &&
+      parsed.type !== 'atm_withdrawal' &&
+      parsed.type !== 'transfer_out')
+  ) {
+    return null;
+  }
+  const date = dateInZone(parsed.occurredAt, profile.timeZone);
+  const merchant = parsed.type === 'card_purchase' ? parsed.merchantRaw : null;
+  const amount = {
+    minor: parsed.type === 'account_credit' ? parsed.amount.minor : -parsed.amount.minor,
+    currency: parsed.amount.currency,
+  };
+  const overlap = await matchFeedEvidence(
+    ctx,
+    {
+      accountId: place.id,
+      date,
+      amount,
+      description: merchant,
+    },
+    'sms',
+  );
+  if (overlap.kind === 'none') return null;
+  if (overlap.kind === 'hold') {
+    // Kept with its facts so the review queue can say what was held (never its text), and a later
+    // payment can be matched to it by the same test as the SMS join: amount, day and merchant.
+    await setSmsStatus(ctx, originalId, 'unrouted', {
+      ...parse,
+      accountId: place.id,
+      error: 'bank_feed_overlap',
+      held: { amount, date, merchant },
+    });
+    return { outcome: 'unrouted', transactionId: null, questionIds: [] };
+  }
+  await insertEvidence(ctx, [{ transactionId: overlap.transactionId, role: 'sms', originalId }]);
+  await setSmsStatus(ctx, originalId, 'parsed', { ...parse, accountId: place.id });
+  return { outcome: 'joined', transactionId: overlap.transactionId, questionIds: [] };
 }
 
 async function linkDeclines(ctx: Ctx, eventIds: readonly string[], transactionId: string): Promise<void> {

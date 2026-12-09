@@ -1,19 +1,14 @@
 /**
- * The bank picker's search and labels (UI run 5). Pure and client-safe: the options arrive as plain
- * data from the server (institutionOptions), so the parser registry never ships to the browser.
+ * The bank picker's search (UI run 5). Pure and client-safe: the options arrive as plain data from
+ * the server (institutionChoices), so the parser registry never ships to the browser.
  */
-import type { Institution, InstitutionSupport } from '@nett/core/institutions.ts';
+import type { Institution } from '@nett/core/institutions.ts';
 
-/** One picker row: the registry entry plus what Nett can read for it. */
-export interface InstitutionOption extends Institution {
-  support: InstitutionSupport;
-}
-
-export const SUPPORT_LABEL: Readonly<Record<InstitutionSupport, string>> = {
-  sms_and_statements: 'SMS + statements',
-  statements: 'Statements',
-  manual: 'Manual',
-};
+/**
+ * One picker row: a catalog row as plain data. Only its name is shown (D-130); the short code and
+ * aliases are there to search by.
+ */
+export type InstitutionOption = Institution;
 
 /** Lower case, no accents or apostrophes, "&" read as "and", words split at anything else. */
 function words(text: string): string[] {
@@ -56,17 +51,4 @@ export function filterInstitutions(
     .map((o, index) => ({ o, index, rank: rank(o, typed) }))
     .toSorted((a, b) => a.rank - b.rank || a.index - b.index)
     .map(({ o }) => o);
-}
-
-const MINOR_WORDS: ReadonlySet<string> = new Set(['of', 'the', 'and', '&']);
-
-/** The tile text when there is no logo: a short code up to 4 letters, else the name's initials. */
-export function monogram(o: Pick<InstitutionOption, 'name' | 'shortCode'>): string {
-  if (o.shortCode.length <= 4) return o.shortCode;
-  const initials = o.name
-    .split(/\s+/u)
-    .filter((w) => w !== '' && !MINOR_WORDS.has(w.toLowerCase()))
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('');
-  return initials.length >= 2 ? initials.slice(0, 4) : o.shortCode.slice(0, 2);
 }

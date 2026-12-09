@@ -2,17 +2,16 @@
 /** Adding money places: bank accounts, cards and wallets (onboarding and Settings). */
 import { refresh } from 'next/cache';
 import { z } from 'zod';
-import { institutionByCode } from '@nett/core/institutions.ts';
-import type { InstitutionKind } from '@nett/core/institutions.ts';
+import { institutionFitsPlace } from '@nett/core/institutions.ts';
 import { accounts } from '@nett/server';
 import type { AccountSummary, CreateAccountInput } from '@nett/server/contracts.ts';
 import { mutate } from '@/lib/data/mutate';
 import type { ActionResult } from '@/lib/data/result';
 import { uiError } from '@/lib/ui-error';
 
-/** A listed institution of this kind (packages/core/src/institutions.ts); createAccount checks it too. */
-function listed(kind: InstitutionKind) {
-  return z.string().refine((code) => institutionByCode(code)?.kind === kind, `unknown ${kind}`);
+/** A listed institution this kind of place can belong to (core, D-130); createAccount checks it too. */
+function fitsPlace(a: { kind: 'bank' | 'credit_card' | 'wallet'; bankCode: string }): boolean {
+  return institutionFitsPlace(a.kind, a.bankCode);
 }
 
 const name = z.string().trim().min(1).max(60);
@@ -21,7 +20,7 @@ const startingBalanceMinor = z.number().int().refine(Number.isSafeInteger).optio
 const BANK_ACCOUNT = z
   .object({
     kind: z.enum(['bank', 'credit_card']),
-    bankCode: listed('bank'),
+    bankCode: z.string(),
     name,
     cardLast4: z
       .string()
@@ -33,15 +32,18 @@ const BANK_ACCOUNT = z
       .optional(),
     startingBalanceMinor,
   })
+  .refine(fitsPlace, 'a listed bank')
   .refine((a) => a.cardLast4 !== undefined || a.accountNumber !== undefined, 'card ending or account number');
 
-const WALLET = z.object({
-  kind: z.literal('wallet'),
-  bankCode: listed('wallet'),
-  name,
-  currency: z.enum(['LKR', 'USD']),
-  startingBalanceMinor,
-});
+const WALLET = z
+  .object({
+    kind: z.literal('wallet'),
+    bankCode: z.string(),
+    name,
+    currency: z.enum(['LKR', 'USD']),
+    startingBalanceMinor,
+  })
+  .refine(fitsPlace, 'a wallet provider');
 
 const ACCOUNT = z.union([BANK_ACCOUNT, WALLET]);
 

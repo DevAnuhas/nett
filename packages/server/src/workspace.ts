@@ -11,6 +11,7 @@ import { countText } from '@nett/core/count-text.ts';
 import type { Noun } from '@nett/core/count-text.ts';
 import { dateInZone } from '@nett/core/ledger/dates.ts';
 import type { Ctx } from './db.ts';
+import { writeAuditRow } from './db.ts';
 import type { ResetWorkspaceInput, ResetWorkspaceResult, WorkspaceCounts } from './contracts.ts';
 import { NettError } from './errors.ts';
 import { loadProfile, MONEY_KINDS } from './engine/places.ts';
@@ -113,6 +114,9 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
     things: [thing('text', 'text', 'texts'), thing('photo', 'photo', 'photos')],
   },
   statement_rows: { reset: 'wiped', what: SOURCES },
+  bank_feed_sources: { reset: 'wiped', what: SOURCES },
+  bank_feed_events: { reset: 'wiped', what: SOURCES },
+  bank_feed_batches: { reset: 'wiped', what: SOURCES },
   sms_events: { reset: 'wiped', what: SOURCES },
   checkpoints: { reset: 'wiped', what: SOURCES },
   questions: { reset: 'wiped', what: QUESTIONS, things: [thing('question', 'question', 'questions')] },
@@ -370,9 +374,10 @@ export async function resetWorkspace(ctx: Ctx, input: ResetWorkspaceInput): Prom
     select nett.reset_my_workspace(${trackFrom}::date) as deleted`;
   const deleted = Object.fromEntries(Object.entries(row?.deleted ?? {}).map(([t, n]) => [t, Number(n)]));
   const deletedTotal = Object.values(deleted).reduce((sum, n) => sum + n, 0);
-  await ctx.tx`
-    insert into nett.audit_log (owner_id, actor_type, actor_id, actor_label, action, outcome, detail)
-    values (${ctx.userId}, ${ctx.actor.type}, ${ctx.actor.id ?? null}, ${ctx.actor.label ?? null},
-            'workspace.reset', 'ok', ${ctx.tx.json({ trackFrom, deletedTotal, deleted })})`;
+  await writeAuditRow(ctx.tx, ctx.actor, {
+    action: 'workspace.reset',
+    outcome: 'ok',
+    detail: { trackFrom, deletedTotal, deleted },
+  });
   return { trackFrom, deleted, deletedTotal };
 }

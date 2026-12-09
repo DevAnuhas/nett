@@ -15,7 +15,8 @@ export function ThisPaydaySection({
   nextHeadingId: string;
 }) {
   const decide = useCallback(
-    async (decision: PaydayDecision) => setPlanAction(decisionInput(proposal, decision)),
+    async (decision: PaydayDecision, opts?: { confirmNotDuplicate?: boolean }) =>
+      setPlanAction(decisionInput(proposal, decision, opts)),
     [proposal],
   );
   return <ThisPaydayChoice proposal={proposal} decide={decide} nextHeadingId={nextHeadingId} />;

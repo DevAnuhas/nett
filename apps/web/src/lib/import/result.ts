@@ -149,6 +149,16 @@ function plainHeld(
       action: 'Import another file',
     };
   }
+  if (reason?.kind === 'bank_feed_overlap') {
+    return {
+      amount: null,
+      title: 'Held: doesn’t match the bank feed',
+      why: `The bank feed added a payment to ${account} that this statement shows differently, or not at all. Nett imported nothing rather than count a payment twice.`,
+      facts: [],
+      nextStep: `Check the bank feed payments on ${account} for these dates. Void any that this statement doesn’t show, then import this file again.`,
+      action: 'Import the file again',
+    };
+  }
   if (reason?.kind === 'currency_mismatch') {
     return {
       amount: null,
