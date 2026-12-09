@@ -24,6 +24,7 @@ import type {
   TxnState,
   ClearState,
 } from '@nett/core/types.ts';
+import type { SafeToSpendState } from '@nett/core/planning/index.ts';
 import type { AiProfileFields, QuestionAiFields } from './contracts-ai.ts';
 import type { HeldReason } from './contracts-held.ts';
 
@@ -469,18 +470,6 @@ export interface AttachReceiptResult {
 // Planning
 // ------------------------------------------------------------------------------------------
 
-/**
- * Which case Safe to spend is in (D-129). 'no_payday': no payday seen yet, so there is no number:
- * show `explanation` only, never `today`.
- */
-export type SafeToSpendState =
-  | 'no_payday'
-  | 'normal'
-  | 'limited_by_balance'
-  | 'over_today'
-  | 'used_up'
-  | 'payday_late';
-
 export interface SafeToSpend {
   /** The hero number. Never negative; see overBy. Zero, and not to be shown, when state is 'no_payday'. */
   today: Money;
@@ -503,7 +492,10 @@ export interface SafeToSpend {
   /** Spending-money accounts (bank, cash, wallet; known balances only) minus what is owed on cards, now. */
   spendableBalance: Money;
   explanation: string; // one plain sentence
-  /** Added by D-129 (additive). */
+  /**
+   * Which case it is in (D-129, core's SafeToSpendState; additive). 'no_payday': no payday seen yet,
+   * so there is no number: show `explanation` only, never `today`.
+   */
   state: SafeToSpendState;
   /** Confirmed recurring charges still to pay before the next payday; zero without a payday. */
   upcomingBills: Money;
