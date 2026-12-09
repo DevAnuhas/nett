@@ -40,6 +40,8 @@ const AUTHENTICATED_DEFINERS = new Set([
   'published_merchant_logos',
   // Billing (docs/admin.md): aggregates only, refuses anyone not in nett.admins.
   'admin_billing_snapshot',
+  // News (docs/email.md, D-188): the person's own consent, owner = auth.uid(), never an input.
+  'news_record_my_consent',
 ]);
 
 /** Row filter for the copy-insert probe where a trigger would reject the row before RLS sees it. */
@@ -69,14 +71,18 @@ export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   'billing_daily',
   'job_runs',
   'deletion_followups',
+  // News (news/schema.test.ts): footer signups, the daily counters, Resend's applied webhook ids.
+  'news_pending',
+  'news_daily',
+  'news_resend_events',
 ]);
 
 /**
  * Per-owner tables the owner may only read: one select policy, and no insert, update or delete
  * privilege for `authenticated` (a security-definer function on the system path writes them).
- * nett.entitlements: docs/billing.md §3.
+ * nett.entitlements: docs/billing.md §3. The news record: docs/email.md, D-188.
  */
-const OWNER_READ_TABLES = new Set(['entitlements']);
+const OWNER_READ_TABLES = new Set(['entitlements', 'news_subscribers', 'news_consents']);
 
 const ADMIN_TABLES = new Set(['merchant_logo_sources', 'merchant_logo_assets']);
 

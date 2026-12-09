@@ -1,0 +1,114 @@
+/**
+ * Shared helpers for the news DB tests (docs/email.md, D-188..D-191). No module-level mutable state;
+ * synthetic addresses only (`@nett.test`, never a real domain someone could own).
+ */
+import type { Sql } from '../../../src/db.ts';
+import { sha256Hex } from '../../../src/platform/tokens.ts';
+import { createTestUser, testSql } from '../helpers.ts';
+import type { TestUser } from '../helpers.ts';
+
+export const HOUR = 3_600_000;
+export const DAY = 24 * HOUR;
+
+/** A synthetic address no other test uses. */
+export function address(label: string): string {
+  return `${label}-${crypto.randomUUID().slice(0, 8)}@nett.test`;
+}
+
+/** 64 random hex characters: a token hash or an IP key no other test uses. */
+export function hex64(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** The SHA-256 of a lowercase address, as nett.news_email_hash and @nett/core news.ts make it. */
+export async function emailHash(email: string): Promise<string> {
+  return sha256Hex(email.toLowerCase());
+}
+
+/**
+ * A moment in a UTC day no other test uses, `offsetMs` into it: the daily counter is per day, so a
+ * cap test owns its day. Days are drawn from years 2200 to 2999.
+ */
+export function ownDay(offsetMs = 12 * HOUR): Date {
+  const day = Math.floor(Math.random() * 292_000);
+  return new Date(Date.UTC(2200, 0, 1) + day * DAY + offsetMs);
+}
+
+/** A test user whose address Auth has confirmed (as Apple, Google and the email code do). */
+export async function confirmedUser(label: string): Promise<TestUser> {
+  const user = await createTestUser(label);
+  await testSql()`update auth.users set email_confirmed_at = now() where id = ${user.userId}`;
+  return user;
+}
+
+export interface SubscriberRow {
+  id: string;
+  owner_id: string | null;
+  email_hash: string | null;
+  email: string | null;
+  state: 'subscribed' | 'withdrawn';
+  state_at: Date;
+  resend_contact_id: string | null;
+  revision: string;
+  synced_revision: string;
+  welcome_due_at: Date | null;
+  welcome_sent_at: Date | null;
+}
+
+export interface ConsentRow {
+  state: string;
+  source: string;
+  consent_version: string | null;
+  reason: string | null;
+  owner_id: string | null;
+}
+
+/** The account's subscriber row, read past RLS, or null. */
+export async function subscriberOf(ownerId: string): Promise<SubscriberRow | null> {
+  const [row] = await testSql()<SubscriberRow[]>`
+    select id, owner_id, email_hash, email, state, state_at, resend_contact_id, revision::text,
+           synced_revision::text, welcome_due_at, welcome_sent_at
+    from nett.news_subscribers where owner_id = ${ownerId}`;
+  return row ?? null;
+}
+
+/** The footer subscriber of an address, read past RLS, or null. */
+export async function footerSubscriber(email: string): Promise<SubscriberRow | null> {
+  const [row] = await testSql()<SubscriberRow[]>`
+    select id, owner_id, email_hash, email, state, state_at, resend_contact_id, revision::text,
+           synced_revision::text, welcome_due_at, welcome_sent_at
+    from nett.news_subscribers where email_hash = ${await emailHash(email)}`;
+  return row ?? null;
+}
+
+/** A subscriber's consent rows, oldest first, read past RLS (none for no subscriber). */
+export async function consentsOf(subscriberId: string | null | undefined): Promise<ConsentRow[]> {
+  if (subscriberId === null || subscriberId === undefined) return [];
+  return [
+    ...(await testSql()<ConsentRow[]>`
+      select state, source, consent_version, reason, owner_id from nett.news_consents
+      where subscriber_id = ${subscriberId} order by at, id`),
+  ];
+}
+
+/**
+ * Deletes what an address left that no account owns: its pending signups and its footer subscriber
+ * (with its consent rows). Through `admin` (supabaseAdminSql): only the system path writes them.
+ */
+export async function forgetAddress(admin: Sql, email: string): Promise<void> {
+  const hash = await emailHash(email);
+  await admin`delete from nett.news_pending where email_hash = ${hash}`;
+  await admin`delete from nett.news_subscribers where email_hash = ${hash}`;
+}
+
+/** Creates a user whose auth address is `email`, confirmed or not. */
+export async function userWithAddress(email: string, confirmed: boolean): Promise<TestUser> {
+  const userId = crypto.randomUUID();
+  await testSql()`
+    insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at, raw_app_meta_data,
+                            raw_user_meta_data, created_at, updated_at)
+    values (${userId}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', ${email},
+            ${confirmed ? new Date() : null}, '{}', '{}', now(), now())`;
+  return { userId, email };
+}

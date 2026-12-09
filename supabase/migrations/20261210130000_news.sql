@@ -1,0 +1,816 @@
+-- News (docs/email.md "Senders on nettsavings.com", D-158, D-176, D-188..D-191): who gets Nett's
+-- news, the consent record, the footer's pending signups and the `news` function's daily budget.
+--
+-- nett.news_subscribers: one row per subscriber, either an account (owner_id) or an address that
+-- signed up in the website's footer and has no confirmed account (email_hash: the SHA-256 of the
+-- lowercase address). It holds the state now, Resend's contact id once the contact exists, and
+-- what the hourly sync and the welcome email still owe. A footer subscriber's address is kept only
+-- until Resend holds it; an account's address is never copied here (it is read from auth.users).
+-- When an account's address is confirmed, a footer subscription for the same address joins the
+-- account (nett.news_adopt_footer, from a trigger on auth.users), so one person is one record.
+--
+-- nett.news_consents: the consent record, append-only: every subscribe (where, which wording) and
+-- every withdrawal (where, and why for Resend's). The latest row is the subscriber's state.
+--
+-- A person reads their own subscriber row and consent rows; nobody writes them through the app
+-- role. The writers are the security-definer functions below: nett.news_record_my_consent for the
+-- person themselves (onboarding's save, Settings), the rest on the system path (the `news` and
+-- `jobs` functions, through packages/server/src/system.ts).
+--
+-- nett.news_pending: footer signups waiting for their confirmation (single-use token, stored as its
+-- hash, 7 days). The address stays only until it is confirmed; the hashes count signups per
+-- address and per IP an hour. Pruned once expired.
+--
+-- nett.news_daily: per-day counters (UTC days, as Resend's quota): the sends the daily cap counts
+-- (confirmations, welcomes, tips) and Resend's bounces and complaints. No address, no person.
+--
+-- nett.news_resend_events: the Resend webhook deliveries already applied (Svix ids), so a retry is
+-- not counted twice. Pruned after 3 days.
+--
+-- Start over keeps the news record (consent is the person's choice, not workspace data). Account
+-- deletion cascades it; deleting an account's subscriber row with a Resend contact queues a
+-- `resend_contact` follow-up (`<owner id>:<contact id>`) in the same transaction (D-191).
+
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'nett_app') then
+    create role nett_app nologin noinherit;
+  end if;
+end $$;
+
+create table nett.news_subscribers (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid unique references auth.users (id) on delete cascade,
+  email_hash text unique check (email_hash ~ '^[0-9a-f]{64}$'),
+  -- A footer subscriber's address, only until Resend holds it.
+  email text check (
+    email is null
+    or (length(email) between 3 and 254 and email = lower(email) and email !~ '[[:space:][:cntrl:]]')
+  ),
+  state text not null check (state in ('subscribed', 'withdrawn')),
+  -- When the state was set: the time of the latest consent row ('-infinity': never subscribed yet).
+  state_at timestamptz not null,
+  resend_contact_id text check (resend_contact_id is null or resend_contact_id ~ '^[A-Za-z0-9-]{1,64}$'),
+  -- The SHA-256 of the address the contact was made with: an account whose address changed gets a new one.
+  contact_email_hash text check (contact_email_hash is null or contact_email_hash ~ '^[0-9a-f]{64}$'),
+  -- Every change Resend must hear about bumps revision; the sync records the revision it sent.
+  revision bigint not null default 1 check (revision >= 1),
+  synced_revision bigint not null default 0 check (synced_revision >= 0),
+  next_sync_at timestamptz not null,
+  sync_attempts integer not null default 0 check (sync_attempts >= 0),
+  sync_error text check (sync_error is null or sync_error ~ '^[A-Za-z0-9_.:-]{1,64}$'),
+  -- The welcome email after an onboarding opt-in (accounts only): due, sent, failed tries.
+  welcome_due_at timestamptz,
+  welcome_sent_at timestamptz,
+  welcome_attempts integer not null default 0 check (welcome_attempts >= 0),
+  created_at timestamptz not null,
+  constraint news_subscribers_who check (num_nonnulls(owner_id, email_hash) = 1),
+  constraint news_subscribers_email_footer_only check (email is null or owner_id is null),
+  constraint news_subscribers_synced check (synced_revision <= revision),
+  constraint news_subscribers_welcome check (welcome_due_at is null or owner_id is not null)
+);
+create index news_subscribers_sync_due_idx on nett.news_subscribers (next_sync_at)
+  where synced_revision < revision;
+create index news_subscribers_welcome_due_idx on nett.news_subscribers (welcome_due_at)
+  where welcome_due_at is not null and welcome_sent_at is null;
+create index news_subscribers_contact_idx on nett.news_subscribers (resend_contact_id)
+  where resend_contact_id is not null;
+
+alter table nett.news_subscribers enable row level security;
+alter table nett.news_subscribers force row level security;
+revoke all on nett.news_subscribers from public, anon, authenticated, service_role;
+grant select on nett.news_subscribers to authenticated;
+create policy news_subscribers_select_own on nett.news_subscribers
+  for select to authenticated using (owner_id = auth.uid());
+
+create table nett.news_consents (
+  id bigint generated always as identity primary key,
+  subscriber_id uuid not null references nett.news_subscribers (id) on delete cascade,
+  -- The subscriber's account, copied so a person reads their own record (null for a footer address).
+  owner_id uuid references auth.users (id) on delete cascade,
+  state text not null check (state in ('subscribed', 'withdrawn')),
+  source text not null check (source in ('footer', 'onboarding', 'settings', 'unsubscribe_link', 'resend')),
+  -- The version of the exact wording the person agreed to (subscribes; a Settings withdrawal may name it).
+  consent_version text check (consent_version is null or consent_version ~ '^[a-z0-9][a-z0-9._-]{0,31}$'),
+  -- Why Resend withdrew it.
+  reason text check (reason is null or reason in ('unsubscribed', 'bounced', 'complained')),
+  at timestamptz not null,
+  constraint news_consents_subscribe check (
+    state <> 'subscribed' or (source in ('footer', 'onboarding', 'settings') and consent_version is not null)
+  ),
+  constraint news_consents_withdraw check (
+    state <> 'withdrawn' or source in ('onboarding', 'settings', 'unsubscribe_link', 'resend')
+  ),
+  constraint news_consents_reason check ((source = 'resend') = (reason is not null))
+);
+create index news_consents_subscriber_idx on nett.news_consents (subscriber_id, at desc, id desc);
+create index news_consents_owner_idx on nett.news_consents (owner_id) where owner_id is not null;
+
+alter table nett.news_consents enable row level security;
+alter table nett.news_consents force row level security;
+revoke all on nett.news_consents from public, anon, authenticated, service_role;
+grant select on nett.news_consents to authenticated;
+create policy news_consents_select_own on nett.news_consents
+  for select to authenticated using (owner_id = auth.uid());
+
+create table nett.news_pending (
+  id uuid primary key default gen_random_uuid(),
+  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  -- The address, only until it is confirmed.
+  email text check (
+    email is null
+    or (length(email) between 3 and 254 and email = lower(email) and email !~ '[[:space:][:cntrl:]]')
+  ),
+  email_hash text not null check (email_hash ~ '^[0-9a-f]{64}$'),
+  -- An HMAC of the sender's IP address (the `news` function's key), for the per-IP limit.
+  ip_key text not null check (ip_key ~ '^[0-9a-f]{64}$'),
+  consent_version text not null check (consent_version ~ '^[a-z0-9][a-z0-9._-]{0,31}$'),
+  created_at timestamptz not null,
+  expires_at timestamptz not null,
+  confirmed_at timestamptz,
+  subscriber_id uuid references nett.news_subscribers (id) on delete set null,
+  constraint news_pending_life check (expires_at > created_at),
+  constraint news_pending_email check ((confirmed_at is null) = (email is not null))
+);
+create index news_pending_email_idx on nett.news_pending (email_hash, created_at);
+create index news_pending_ip_idx on nett.news_pending (ip_key, created_at);
+create index news_pending_expires_idx on nett.news_pending (expires_at);
+
+alter table nett.news_pending enable row level security;
+alter table nett.news_pending force row level security;
+revoke all on nett.news_pending from public, anon, authenticated, service_role;
+
+create table nett.news_daily (
+  day date primary key,
+  confirmations integer not null default 0 check (confirmations >= 0),
+  welcomes integer not null default 0 check (welcomes >= 0),
+  tips integer not null default 0 check (tips >= 0),
+  bounces integer not null default 0 check (bounces >= 0),
+  complaints integer not null default 0 check (complaints >= 0)
+);
+alter table nett.news_daily enable row level security;
+alter table nett.news_daily force row level security;
+revoke all on nett.news_daily from public, anon, authenticated, service_role;
+
+create table nett.news_resend_events (
+  id text primary key check (id ~ '^[A-Za-z0-9_.:-]{1,128}$'),
+  received_at timestamptz not null
+);
+create index news_resend_events_received_idx on nett.news_resend_events (received_at);
+alter table nett.news_resend_events enable row level security;
+alter table nett.news_resend_events force row level security;
+revoke all on nett.news_resend_events from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- Rules, mirrored from @nett/core news.ts (a DB test holds each pair together, case by case).
+
+-- The SHA-256 of an address as @nett/core news.ts emailHash makes it: lowercase, hex.
+create function nett.news_email_hash(p_email text) returns text
+language sql immutable set search_path = '' as $$
+  select encode(sha256(convert_to(lower(p_email), 'UTF8')), 'hex')
+$$;
+
+-- Whether a change to a subscriber's consent applies (consentChangeApplies): something to change,
+-- and nothing newer already said; a withdrawal at the same instant as a subscribe wins.
+create function nett.news_change_applies(
+  p_current text, p_current_at timestamptz, p_new text, p_new_at timestamptz
+) returns boolean
+language sql immutable set search_path = '' as $$
+  select case
+    when p_new = p_current then false
+    when p_new_at < p_current_at then false
+    when p_new_at = p_current_at then p_new = 'withdrawn'
+    else true
+  end
+$$;
+
+-- The UTC day Resend's daily quota counts a send in.
+create function nett.news_day(p_at timestamptz) returns date
+language sql immutable set search_path = '' as $$
+  select (p_at at time zone 'UTC')::date
+$$;
+
+-- ---------------------------------------------------------------------------------------------
+-- The daily budget.
+
+-- Reserves one send of `p_kind` against the day's cap (confirmations, welcomes and tips together):
+-- true when it fits. Atomic: two callers at the cap's edge cannot both pass.
+create function nett.news_reserve_send(p_kind text, p_at timestamptz, p_cap integer) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_day date := nett.news_day(p_at);
+  v_reserved integer;
+begin
+  if p_kind not in ('confirmations', 'welcomes', 'tips') then
+    raise exception 'nett.news_reserve_send: unknown kind' using errcode = '22023';
+  end if;
+  if p_cap is null or p_cap < 0 then
+    raise exception 'nett.news_reserve_send: the cap must be 0 or more' using errcode = '22023';
+  end if;
+  insert into nett.news_daily (day) values (v_day) on conflict (day) do nothing;
+  -- EXECUTE leaves FOUND alone: the row count says whether the update fit under the cap.
+  execute format(
+    'update nett.news_daily set %1$I = %1$I + 1
+     where day = $1 and confirmations + welcomes + tips < $2', p_kind)
+  using v_day, p_cap;
+  get diagnostics v_reserved = row_count;
+  return v_reserved = 1;
+end $$;
+
+-- Gives a reservation back (Resend refused the send, so it never counted).
+create function nett.news_release_send(p_kind text, p_at timestamptz) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_kind not in ('confirmations', 'welcomes', 'tips') then
+    raise exception 'nett.news_release_send: unknown kind' using errcode = '22023';
+  end if;
+  execute format('update nett.news_daily set %1$I = %1$I - 1 where day = $1 and %1$I > 0', p_kind)
+  using nett.news_day(p_at);
+end $$;
+
+-- Sends counted today (UTC), and the counters the webhook keeps: for the cap check and the panel.
+create function nett.news_sent_on(p_at timestamptz) returns integer
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select confirmations + welcomes + tips from nett.news_daily
+                   where day = nett.news_day(p_at)), 0)
+$$;
+
+create function nett.news_count_event(p_kind text, p_at timestamptz) returns void
+language plpgsql set search_path = '' as $$
+begin
+  if p_kind not in ('bounces', 'complaints') then
+    raise exception 'nett.news_count_event: unknown kind' using errcode = '22023';
+  end if;
+  execute format(
+    'insert into nett.news_daily as d (day, %1$I) values ($1, 1)
+     on conflict (day) do update set %1$I = d.%1$I + 1', p_kind)
+  using nett.news_day(p_at);
+end $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- Subscribers and the consent record.
+
+-- A new subscriber, never subscribed yet: the caller records its first consent in the same
+-- transaction.
+create function nett.news_new_subscriber(p_owner uuid, p_email_hash text, p_email text, p_now timestamptz)
+returns uuid
+language sql security definer set search_path = '' as $$
+  insert into nett.news_subscribers (owner_id, email_hash, email, state, state_at, next_sync_at, created_at)
+  values (p_owner, p_email_hash, p_email, 'withdrawn', '-infinity', p_now, p_now)
+  returning id
+$$;
+
+-- Records one consent change for a subscriber (locked here): a consent row and the subscriber's
+-- new state, when nett.news_change_applies says it applies. `p_reaffirm`: a subscribe that changes
+-- nothing is still recorded (a confirmed footer signup is an act of consent with its own wording).
+-- A change Resend must hear about bumps the revision and makes the sync due at once. A withdrawal
+-- cancels a welcome not yet sent, and drops a footer address Resend never received.
+-- Returns whether the state changed.
+create function nett.news_record(
+  p_subscriber uuid, p_state text, p_source text, p_version text, p_reason text, p_at timestamptz,
+  p_reaffirm boolean
+) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_sub nett.news_subscribers;
+  v_changes boolean;
+begin
+  select * into v_sub from nett.news_subscribers where id = p_subscriber for update;
+  if not found then
+    raise exception 'nett.news_record: no such subscriber' using errcode = '23503';
+  end if;
+  v_changes := nett.news_change_applies(v_sub.state, v_sub.state_at, p_state, p_at);
+  if not v_changes and not (p_reaffirm and p_state = 'subscribed' and v_sub.state = 'subscribed') then
+    return false;
+  end if;
+  insert into nett.news_consents (subscriber_id, owner_id, state, source, consent_version, reason, at)
+  values (p_subscriber, v_sub.owner_id, p_state, p_source, p_version, p_reason, p_at);
+  if not v_changes then
+    return false;
+  end if;
+  update nett.news_subscribers set
+    state = p_state,
+    state_at = p_at,
+    revision = revision + 1,
+    next_sync_at = p_at,
+    sync_attempts = 0,
+    sync_error = null,
+    welcome_due_at = case when p_state = 'withdrawn' then null else welcome_due_at end,
+    email = case when p_state = 'withdrawn' and resend_contact_id is null then null else email end
+  where id = p_subscriber;
+  return true;
+end $$;
+
+-- A footer subscription for the account's confirmed address joins the account (D-188): the footer
+-- row becomes the account's, or, when the account already has one, its consent rows move to it, the
+-- later state wins (a withdrawal on a tie) and the footer row goes. Serialized with the footer's
+-- confirmation by a lock on the address's hash. Returns whether a footer row was found.
+create function nett.news_adopt_footer(p_owner uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_email text;
+  v_hash text;
+  v_footer nett.news_subscribers;
+  v_account nett.news_subscribers;
+begin
+  select lower(u.email) into v_email from auth.users u
+  where u.id = p_owner and u.email_confirmed_at is not null and u.email is not null;
+  if v_email is null then
+    return false;
+  end if;
+  v_hash := nett.news_email_hash(v_email);
+  perform pg_advisory_xact_lock(hashtextextended('nett.news:' || v_hash, 0));
+  select * into v_footer from nett.news_subscribers where email_hash = v_hash for update;
+  if not found then
+    return false;
+  end if;
+  select * into v_account from nett.news_subscribers where owner_id = p_owner for update;
+  if not found then
+    update nett.news_subscribers set
+      owner_id = p_owner, email_hash = null, email = null,
+      revision = revision + 1, next_sync_at = least(next_sync_at, now()), sync_attempts = 0, sync_error = null
+    where id = v_footer.id;
+    update nett.news_consents set owner_id = p_owner where subscriber_id = v_footer.id;
+    return true;
+  end if;
+  update nett.news_consents set subscriber_id = v_account.id, owner_id = p_owner
+  where subscriber_id = v_footer.id;
+  delete from nett.news_subscribers where id = v_footer.id;
+  update nett.news_subscribers set
+    state = case when nett.news_change_applies(v_account.state, v_account.state_at, v_footer.state, v_footer.state_at)
+                 then v_footer.state else state end,
+    state_at = greatest(state_at, v_footer.state_at),
+    resend_contact_id = coalesce(resend_contact_id, v_footer.resend_contact_id),
+    contact_email_hash = case when resend_contact_id is null then v_footer.contact_email_hash
+                              else contact_email_hash end,
+    revision = revision + 1, next_sync_at = least(next_sync_at, now()), sync_attempts = 0, sync_error = null
+  where id = v_account.id;
+  return true;
+end $$;
+
+-- When an account's address is confirmed (or changes), a footer subscription for it joins the
+-- account, and an address change makes the account's contact due for the sync. Never stops a
+-- sign-in: a failure here is a warning, and the footer row stays until the next change.
+create function nett.news_on_auth_user() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  begin
+    if tg_op = 'UPDATE' then
+      if old.email is distinct from new.email then
+        update nett.news_subscribers set revision = revision + 1, next_sync_at = least(next_sync_at, now())
+        where owner_id = new.id;
+      end if;
+    end if;
+    if new.email_confirmed_at is not null then
+      perform nett.news_adopt_footer(new.id);
+    end if;
+  exception when others then
+    raise warning 'nett.news_on_auth_user: %', sqlstate;
+  end;
+  return new;
+end $$;
+-- The conditions read email_confirmed_at through to_jsonb: the bare Postgres image CI applies the
+-- migrations to has an older auth.users without it (GoTrue adds it; the DB tests' fixtures too).
+create trigger nett_news_on_auth_user_created after insert on auth.users
+  for each row when ((to_jsonb(new) ->> 'email_confirmed_at') is not null)
+  execute function nett.news_on_auth_user();
+create trigger nett_news_on_auth_user_updated after update on auth.users
+  for each row when (old.email is distinct from new.email
+                     or (to_jsonb(old) -> 'email_confirmed_at') is distinct from (to_jsonb(new) -> 'email_confirmed_at'))
+  execute function nett.news_on_auth_user();
+
+-- An account's subscriber row with a Resend contact going (the account is being deleted: nothing
+-- else deletes one) queues the contact's deletion in the same transaction (D-191).
+create function nett.news_on_subscriber_deleted() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform nett.queue_deletion_followup('resend_contact', old.owner_id::text || ':' || old.resend_contact_id, now());
+  return old;
+end $$;
+create trigger nett_news_subscriber_deleted after delete on nett.news_subscribers
+  for each row when (old.owner_id is not null and old.resend_contact_id is not null)
+  execute function nett.news_on_subscriber_deleted();
+
+-- The person's own choice (onboarding's save, Settings), as the signed-in owner (auth.uid()):
+--   'recorded'          the consent row was written (and the state changed, or it is a subscribe);
+--   'unchanged'         the state already was that; nothing written;
+--   'email_unconfirmed' an opt-in for an account whose address is not confirmed: nothing written;
+--   'demo'              an opt-in from the demo workspace: nothing written.
+-- A withdrawal is always accepted. An onboarding opt-in makes the welcome email due once.
+-- Returns the outcome and the state afterwards (null: never subscribed).
+create function nett.news_record_my_consent(
+  p_opt_in boolean, p_source text, p_version text, p_at timestamptz
+) returns table (outcome text, state text)
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_owner uuid := auth.uid();
+  v_id uuid;
+  v_changed boolean;
+begin
+  if v_owner is null then
+    raise exception 'nett.news_record_my_consent: no signed-in owner' using errcode = '42501';
+  end if;
+  if p_opt_in is null or p_source is null or p_source not in ('onboarding', 'settings') or p_at is null then
+    raise exception 'nett.news_record_my_consent: invalid input' using errcode = '22023';
+  end if;
+  if p_opt_in and (p_version is null or p_version !~ '^[a-z0-9][a-z0-9._-]{0,31}$') then
+    raise exception 'nett.news_record_my_consent: a consent version is required' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('nett.news.owner:' || v_owner::text, 0));
+  if p_opt_in then
+    if exists (select 1 from nett.profiles p where p.owner_id = v_owner and p.is_demo) then
+      return query select 'demo'::text, (select s.state from nett.news_subscribers s where s.owner_id = v_owner);
+      return;
+    end if;
+    if not exists (select 1 from auth.users u
+                   where u.id = v_owner and u.email is not null and u.email_confirmed_at is not null) then
+      return query select 'email_unconfirmed'::text, (select s.state from nett.news_subscribers s where s.owner_id = v_owner);
+      return;
+    end if;
+    perform nett.news_adopt_footer(v_owner);
+  end if;
+  select s.id into v_id from nett.news_subscribers s where s.owner_id = v_owner;
+  if v_id is null then
+    if not p_opt_in then
+      return query select 'unchanged'::text, null::text;
+      return;
+    end if;
+    v_id := nett.news_new_subscriber(v_owner, null, null, p_at);
+  end if;
+  v_changed := nett.news_record(v_id, case when p_opt_in then 'subscribed' else 'withdrawn' end,
+                                p_source, p_version, null, p_at, false);
+  if v_changed and p_opt_in and p_source = 'onboarding' then
+    update nett.news_subscribers s set welcome_due_at = p_at
+    where s.id = v_id and s.welcome_sent_at is null;
+  end if;
+  return query select case when v_changed then 'recorded' else 'unchanged' end,
+                      (select s.state from nett.news_subscribers s where s.id = v_id);
+end $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- The footer: a signup, its confirmation, and the one-click unsubscribe.
+
+-- Starts a footer signup (D-189), in this order, under locks on the address's and the IP's keys:
+--   'ip_limited' this IP started p_per_ip signups in the last hour: nothing stored, no send;
+--   'quiet'      this address got p_per_address in the last hour: nothing stored, no send, and the
+--                person is told the same as for a send;
+--   'over_cap'   the day's cap is reached: nothing stored, no send;
+--   'send'       a pending row is stored and one confirmation send reserved: send it now.
+-- Mirrors @nett/core news.ts signupDecision.
+create function nett.news_begin_signup(
+  p_email text, p_email_hash text, p_ip_key text, p_token_hash text, p_version text,
+  p_now timestamptz, p_expires_at timestamptz, p_cap integer, p_per_address integer, p_per_ip integer
+) returns table (outcome text, pending_id uuid)
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid;
+begin
+  if nett.news_email_hash(p_email) <> p_email_hash then
+    raise exception 'nett.news_begin_signup: the hash is not the address''s' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('nett.news.ip:' || p_ip_key, 0));
+  perform pg_advisory_xact_lock(hashtextextended('nett.news:' || p_email_hash, 0));
+  if (select count(*) from nett.news_pending
+      where ip_key = p_ip_key and created_at > p_now - interval '1 hour') >= p_per_ip then
+    return query select 'ip_limited'::text, null::uuid;
+    return;
+  end if;
+  if (select count(*) from nett.news_pending
+      where email_hash = p_email_hash and created_at > p_now - interval '1 hour') >= p_per_address then
+    return query select 'quiet'::text, null::uuid;
+    return;
+  end if;
+  if not nett.news_reserve_send('confirmations', p_now, p_cap) then
+    return query select 'over_cap'::text, null::uuid;
+    return;
+  end if;
+  insert into nett.news_pending (token_hash, email, email_hash, ip_key, consent_version, created_at, expires_at)
+  values (p_token_hash, p_email, p_email_hash, p_ip_key, p_version, p_now, p_expires_at)
+  returning id into v_id;
+  return query select 'send'::text, v_id;
+end $$;
+
+-- The confirmation email could not be sent: the signup goes, and with `p_release` (Resend refused
+-- it, so it never counted) its reserved send is given back.
+create function nett.news_abandon_signup(p_pending uuid, p_release boolean, p_at timestamptz) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from nett.news_pending where id = p_pending and confirmed_at is null;
+  if found and p_release then
+    perform nett.news_release_send('confirmations', p_at);
+  end if;
+end $$;
+
+-- The confirmation's POST (D-189):
+--   'confirmed' the token was pending and alive: consent is recorded (source footer) on the account
+--               that has this confirmed address, else on the address's footer subscriber; the
+--               address leaves the pending row (a footer subscriber keeps it until Resend holds it);
+--   'confirmed' also for a token already used whose subscriber is still subscribed (a second tap);
+--   'expired'   unknown, past its 7 days, or used by someone no longer subscribed.
+-- Returns the outcome and the subscriber to sync (null unless confirmed).
+create function nett.news_confirm(p_token_hash text, p_now timestamptz)
+returns table (outcome text, subscriber_id uuid)
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_pending nett.news_pending;
+  v_owner uuid;
+  v_sub uuid;
+begin
+  select * into v_pending from nett.news_pending where token_hash = p_token_hash for update;
+  if not found then
+    return query select 'expired'::text, null::uuid;
+    return;
+  end if;
+  if v_pending.confirmed_at is not null then
+    if exists (select 1 from nett.news_subscribers s
+               where s.id = v_pending.subscriber_id and s.state = 'subscribed') then
+      return query select 'confirmed'::text, v_pending.subscriber_id;
+    else
+      return query select 'expired'::text, null::uuid;
+    end if;
+    return;
+  end if;
+  if v_pending.expires_at <= p_now then
+    return query select 'expired'::text, null::uuid;
+    return;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('nett.news:' || v_pending.email_hash, 0));
+  select u.id into v_owner from auth.users u
+  where u.email = v_pending.email and u.email_confirmed_at is not null
+  order by u.created_at limit 1;
+  if v_owner is not null then
+    perform pg_advisory_xact_lock(hashtextextended('nett.news.owner:' || v_owner::text, 0));
+    perform nett.news_adopt_footer(v_owner);
+    select s.id into v_sub from nett.news_subscribers s where s.owner_id = v_owner;
+    if v_sub is null then
+      v_sub := nett.news_new_subscriber(v_owner, null, null, p_now);
+    end if;
+  else
+    select s.id into v_sub from nett.news_subscribers s where s.email_hash = v_pending.email_hash;
+    if v_sub is null then
+      v_sub := nett.news_new_subscriber(null, v_pending.email_hash, v_pending.email, p_now);
+    else
+      update nett.news_subscribers s set email = v_pending.email
+      where s.id = v_sub and s.resend_contact_id is null;
+    end if;
+  end if;
+  perform nett.news_record(v_sub, 'subscribed', 'footer', v_pending.consent_version, null, p_now, true);
+  update nett.news_pending set confirmed_at = p_now, email = null, subscriber_id = v_sub
+  where id = v_pending.id;
+  return query select 'confirmed'::text, v_sub;
+end $$;
+
+-- A withdrawal by the subscriber's own link (the one-click unsubscribe). Returns whether the state
+-- changed; false for an unknown subscriber too (nothing to stop).
+create function nett.news_withdraw(p_subscriber uuid, p_at timestamptz) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from nett.news_subscribers where id = p_subscriber) then
+    return false;
+  end if;
+  return nett.news_record(p_subscriber, 'withdrawn', 'unsubscribe_link', null, null, p_at, false);
+end $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- Resend's webhook.
+
+-- Applies one verified Resend event once per delivery id (D-190):
+--   'unsubscribed' withdraws the subscribers holding the contact;
+--   'bounced'      (permanent) counts a bounce and withdraws the address's subscribers;
+--   'soft_bounced' counts a bounce only;
+--   'complained'   counts a complaint and withdraws the address's subscribers.
+-- An event older than the subscriber's latest choice changes nothing (nett.news_change_applies).
+-- The addresses are only compared, never stored. Returns 'applied' or 'duplicate'.
+create function nett.news_apply_event(
+  p_event_id text, p_kind text, p_contact_id text, p_emails text[], p_at timestamptz, p_now timestamptz
+) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_reason text;
+  v_sub uuid;
+  v_emails text[] := coalesce(
+    (select array_agg(distinct lower(e)) from unnest(p_emails) as e where e is not null), '{}');
+begin
+  if p_kind not in ('unsubscribed', 'bounced', 'soft_bounced', 'complained') then
+    raise exception 'nett.news_apply_event: unknown kind' using errcode = '22023';
+  end if;
+  if cardinality(v_emails) > 50 then
+    raise exception 'nett.news_apply_event: at most 50 addresses' using errcode = '22023';
+  end if;
+  insert into nett.news_resend_events (id, received_at) values (p_event_id, p_now)
+  on conflict (id) do nothing;
+  if not found then
+    return 'duplicate';
+  end if;
+  if p_kind in ('bounced', 'soft_bounced') then
+    perform nett.news_count_event('bounces', p_at);
+  elsif p_kind = 'complained' then
+    perform nett.news_count_event('complaints', p_at);
+  end if;
+  if p_kind = 'soft_bounced' then
+    return 'applied';
+  end if;
+  v_reason := case p_kind when 'bounced' then 'bounced' when 'complained' then 'complained' else 'unsubscribed' end;
+  for v_sub in
+    select s.id from nett.news_subscribers s
+    where (p_contact_id is not null and s.resend_contact_id = p_contact_id)
+       or s.email_hash = any (select nett.news_email_hash(e) from unnest(v_emails) as e)
+       or s.owner_id in (select u.id from auth.users u where u.email = any (v_emails))
+    order by s.id
+  loop
+    perform nett.news_record(v_sub, 'withdrawn', 'resend', null, v_reason, p_at, false);
+  end loop;
+  return 'applied';
+end $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- The hourly jobs (D-180) and the immediate sync after a confirmation or an unsubscribe.
+
+-- What a subscriber's contact needs, for the sync: claims up to p_limit subscribers whose state
+-- Resend has not heard yet (or just p_only), due first, each leased for 15 minutes. For an account:
+-- its address, the bank codes of its places, and its setup progress (codes only, never amounts or
+-- ledger data: docs/email.md). For a footer subscriber: its address while Resend has none.
+create function nett.news_claim_sync(p_now timestamptz, p_limit integer, p_only uuid)
+returns table (
+  id uuid, owner_id uuid, state text, revision bigint, resend_contact_id text,
+  contact_email_hash text, email text, attempts integer, banks text[], setup text[]
+)
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_limit is null or p_limit < 1 or p_limit > 500 then
+    raise exception 'nett.news_claim_sync: limit must be 1 to 500' using errcode = '22023';
+  end if;
+  return query
+    with due as (
+      select s.id from nett.news_subscribers s
+      where s.synced_revision < s.revision and s.next_sync_at <= p_now
+        and (p_only is null or s.id = p_only)
+      order by s.next_sync_at, s.id
+      limit p_limit
+      for update skip locked
+    ), leased as (
+      update nett.news_subscribers s set next_sync_at = p_now + interval '15 minutes'
+      from due where s.id = due.id
+      returning s.*
+    )
+    select l.id, l.owner_id, l.state, l.revision, l.resend_contact_id, l.contact_email_hash,
+      coalesce(l.email, (select lower(u.email) from auth.users u where u.id = l.owner_id)),
+      l.sync_attempts,
+      case when l.owner_id is null then '{}'::text[] else array(
+        select distinct a.bank_code from nett.accounts a
+        where a.owner_id = l.owner_id and a.bank_code is not null and a.archived_at is null
+          and a.kind in ('bank', 'credit_card', 'wallet')
+        order by 1) end,
+      case when l.owner_id is null then '{}'::text[] else array_remove(array[
+        case when exists (select 1 from nett.profiles p
+                          where p.owner_id = l.owner_id and p.onboarding ? 'picture_saved_at')
+             then 'picture' end,
+        case when exists (select 1 from nett.originals o where o.owner_id = l.owner_id and o.kind = 'sms')
+             then 'sms' end,
+        case when exists (select 1 from nett.statement_imports i
+                          where i.owner_id = l.owner_id and i.status = 'reconciled')
+             then 'statement' end,
+        case when exists (select 1 from nett.push_subscriptions w where w.owner_id = l.owner_id)
+               or exists (select 1 from nett.apns_tokens t where t.owner_id = l.owner_id)
+             then 'notifications' end
+      ], null) end
+    from leased l
+    order by l.next_sync_at, l.id;
+end $$;
+
+-- The sync told Resend about revision p_revision: the contact it now has (null: none), the hash of
+-- the address it was made with; a footer address goes once Resend holds it. A change made meanwhile
+-- stays due. When the subscriber is gone (the account was deleted while the sync ran), the contact
+-- the sync made is queued for deletion like the trigger's (D-191): 'gone_queued'.
+-- Returns 'synced', 'gone_queued' or 'gone'.
+create function nett.news_finish_sync(
+  p_id uuid, p_revision bigint, p_contact_id text, p_contact_email_hash text, p_owner uuid, p_now timestamptz
+) returns text
+language plpgsql security definer set search_path = '' as $$
+begin
+  update nett.news_subscribers set
+    synced_revision = greatest(synced_revision, least(p_revision, revision)),
+    resend_contact_id = p_contact_id,
+    contact_email_hash = case when p_contact_id is null then null else p_contact_email_hash end,
+    email = case when p_contact_id is null then email else null end,
+    sync_attempts = 0,
+    sync_error = null,
+    next_sync_at = case when revision > p_revision then p_now else next_sync_at end
+  where id = p_id;
+  if found then
+    return 'synced';
+  end if;
+  if p_owner is not null and p_contact_id is not null then
+    perform nett.queue_deletion_followup('resend_contact', p_owner::text || ':' || p_contact_id, p_now);
+    return 'gone_queued';
+  end if;
+  return 'gone';
+end $$;
+
+-- The sync failed: due again at p_next_at, with the failure's code.
+create function nett.news_fail_sync(p_id uuid, p_next_at timestamptz, p_error text) returns void
+language sql security definer set search_path = '' as $$
+  update nett.news_subscribers
+  set sync_attempts = sync_attempts + 1, sync_error = p_error, next_sync_at = p_next_at
+  where id = p_id and synced_revision < revision
+$$;
+
+-- Claims up to p_limit welcome emails due (subscribed accounts, never sent), each leased for 15
+-- minutes: the subscriber, its address, and the failed tries so far.
+create function nett.news_claim_welcome(p_now timestamptz, p_limit integer)
+returns table (id uuid, email text, attempts integer, due_since timestamptz)
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_limit is null or p_limit < 1 or p_limit > 500 then
+    raise exception 'nett.news_claim_welcome: limit must be 1 to 500' using errcode = '22023';
+  end if;
+  return query
+    with due as (
+      select s.id, s.welcome_due_at from nett.news_subscribers s
+      where s.welcome_due_at <= p_now and s.welcome_sent_at is null and s.state = 'subscribed'
+        and s.owner_id is not null
+      order by s.welcome_due_at, s.id
+      limit p_limit
+      for update skip locked
+    ), leased as (
+      update nett.news_subscribers s set welcome_due_at = p_now + interval '15 minutes'
+      from due where s.id = due.id
+      returning s.id, s.owner_id, s.welcome_attempts, due.welcome_due_at as was_due
+    )
+    select l.id, (select lower(u.email) from auth.users u where u.id = l.owner_id), l.welcome_attempts, l.was_due
+    from leased l
+    order by l.was_due, l.id;
+end $$;
+
+-- The welcome email went (or, `p_sent` false, is given up): it is never due again.
+create function nett.news_finish_welcome(p_id uuid, p_sent boolean, p_at timestamptz) returns void
+language sql security definer set search_path = '' as $$
+  update nett.news_subscribers
+  set welcome_sent_at = case when p_sent then p_at else welcome_sent_at end, welcome_due_at = null
+  where id = p_id
+$$;
+
+-- The welcome email waits: due again at p_next_at; with p_failed, a failed try is counted.
+create function nett.news_defer_welcome(p_id uuid, p_next_at timestamptz, p_failed boolean) returns void
+language sql security definer set search_path = '' as $$
+  update nett.news_subscribers
+  set welcome_due_at = p_next_at, welcome_attempts = welcome_attempts + case when p_failed then 1 else 0 end
+  where id = p_id and welcome_sent_at is null and welcome_due_at is not null
+$$;
+
+-- Deletes expired pending signups, applied webhook ids older than 3 days and counters older than
+-- 90 days. Returns how many pending signups went.
+create function nett.news_prune(p_now timestamptz) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_pending integer;
+begin
+  delete from nett.news_pending where expires_at <= p_now;
+  get diagnostics v_pending = row_count;
+  delete from nett.news_resend_events where received_at < p_now - interval '3 days';
+  delete from nett.news_daily where day < nett.news_day(p_now - interval '90 days');
+  return v_pending;
+end $$;
+
+revoke all on function nett.news_email_hash(text), nett.news_change_applies(text, timestamptz, text, timestamptz),
+  nett.news_day(timestamptz), nett.news_reserve_send(text, timestamptz, integer),
+  nett.news_release_send(text, timestamptz), nett.news_sent_on(timestamptz),
+  nett.news_count_event(text, timestamptz), nett.news_new_subscriber(uuid, text, text, timestamptz),
+  nett.news_record(uuid, text, text, text, text, timestamptz, boolean), nett.news_adopt_footer(uuid),
+  nett.news_on_auth_user(), nett.news_on_subscriber_deleted(),
+  nett.news_record_my_consent(boolean, text, text, timestamptz),
+  nett.news_begin_signup(text, text, text, text, text, timestamptz, timestamptz, integer, integer, integer),
+  nett.news_abandon_signup(uuid, boolean, timestamptz), nett.news_confirm(text, timestamptz),
+  nett.news_withdraw(uuid, timestamptz),
+  nett.news_apply_event(text, text, text, text[], timestamptz, timestamptz),
+  nett.news_claim_sync(timestamptz, integer, uuid),
+  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz),
+  nett.news_fail_sync(uuid, timestamptz, text), nett.news_claim_welcome(timestamptz, integer),
+  nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
+  nett.news_prune(timestamptz)
+  from public, anon, authenticated;
+
+-- The system path (the `news` and `jobs` functions, as nett_app).
+grant execute on function nett.news_reserve_send(text, timestamptz, integer),
+  nett.news_release_send(text, timestamptz), nett.news_sent_on(timestamptz),
+  nett.news_begin_signup(text, text, text, text, text, timestamptz, timestamptz, integer, integer, integer),
+  nett.news_abandon_signup(uuid, boolean, timestamptz), nett.news_confirm(text, timestamptz),
+  nett.news_withdraw(uuid, timestamptz),
+  nett.news_apply_event(text, text, text, text[], timestamptz, timestamptz),
+  nett.news_claim_sync(timestamptz, integer, uuid),
+  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz),
+  nett.news_fail_sync(uuid, timestamptz, text), nett.news_claim_welcome(timestamptz, integer),
+  nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
+  nett.news_prune(timestamptz)
+  to nett_app, service_role;
+
+-- The person's own choice, inside their own transaction (withUser): owner = auth.uid(), never input.
+grant execute on function nett.news_record_my_consent(boolean, text, text, timestamptz) to authenticated;
+
+-- Start over keeps the news record (20261210121000_billing.sql's list, plus the two news tables).
+create or replace function nett.workspace_kept_tables() returns text[]
+language sql immutable set search_path = '' as $$
+  select array['profiles', 'devices', 'agent_tokens', 'oauth_grants', 'push_subscriptions',
+               'audit_log', 'ingest_rate', 'apns_tokens', 'app_rate', 'entitlements',
+               'news_subscribers', 'news_consents']::text[]
+$$;

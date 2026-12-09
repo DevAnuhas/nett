@@ -1,0 +1,462 @@
+/**
+ * The news record's database side (migration 20261210130000, D-188..D-191): who reads what, the
+ * person's own consent function, one record per person when an account confirms an address that
+ * subscribed in the footer, the follow-up an account's contact leaves when the account goes, and
+ * the daily budget's reservation.
+ *
+ * Isolation: every test makes its own users and addresses and removes them; the daily counter is
+ * per UTC day, so the budget's tests each own a day centuries away (kit.ts ownDay).
+ */
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+import { one } from '../../../src/db.ts';
+import type { Sql, TxSql } from '../../../src/db.ts';
+import { asUser, createTestUser, deleteTestUsers, supabaseAdminSql, testSql } from '../helpers.ts';
+import type { TestUser } from '../helpers.ts';
+import { codeOf, outcomes } from '../platform/outcomes.ts';
+import {
+  address,
+  confirmedUser,
+  consentsOf,
+  emailHash,
+  footerSubscriber,
+  forgetAddress,
+  hex64,
+  ownDay,
+  subscriberOf,
+  userWithAddress,
+} from './kit.ts';
+
+const NOW = new Date('2026-12-10T08:00:00.000Z');
+const LATER = new Date('2026-12-10T09:00:00.000Z');
+
+interface RecordAnswer {
+  outcome: string;
+  state: string | null;
+}
+
+async function recordMine(
+  user: TestUser,
+  input: { optIn: boolean; source: string; version: string | null; at?: Date },
+): Promise<RecordAnswer> {
+  return asUser(user, async (ctx) => {
+    const [row] = await ctx.tx<RecordAnswer[]>`
+      select outcome, state from nett.news_record_my_consent(${input.optIn}, ${input.source},
+        ${input.version}, ${input.at ?? NOW})`;
+    if (row === undefined) throw new Error('no answer');
+    return row;
+  });
+}
+
+/** How many news subscriber and consent rows the person sees, through RLS. */
+async function newsRowsSeenBy(user: TestUser): Promise<{ subscribers: number; consents: number }> {
+  return asUser(user, async (ctx) =>
+    one(
+      await ctx.tx<{ subscribers: number; consents: number }[]>`
+        select (select count(*) from nett.news_subscribers)::int as subscribers,
+               (select count(*) from nett.news_consents)::int as consents`,
+    ),
+  );
+}
+
+async function outcomeOf(work: Promise<unknown>): Promise<string> {
+  try {
+    await work;
+    return 'ok';
+  } catch (error) {
+    return codeOf(error);
+  }
+}
+
+/** A footer signup, confirmed: the subscriber it made. */
+async function footerConfirmed(email: string, at: Date): Promise<string> {
+  const token = hex64();
+  await testSql()`
+    select * from nett.news_begin_signup(${email}, ${await emailHash(email)}, ${hex64()}, ${token},
+      'footer-2026-12', ${at}, ${new Date(at.getTime() + 7 * 86_400_000)}, 1000, 10, 10)`;
+  const [row] = await testSql()<{ outcome: string; subscriber_id: string }[]>`
+    select outcome, subscriber_id from nett.news_confirm(${token}, ${at})`;
+  if (row?.outcome !== 'confirmed') throw new Error(`not confirmed: ${row?.outcome ?? 'none'}`);
+  return row.subscriber_id;
+}
+
+describe('news: reading and writing the record', () => {
+  const users: TestUser[] = [];
+
+  afterAll(async () => {
+    await deleteTestUsers(...users);
+  });
+
+  async function person(label: string): Promise<TestUser> {
+    const user = await confirmedUser(label);
+    users.push(user);
+    return user;
+  }
+
+  it('lets a person read their own subscriber row and consent rows, and nobody else’s', async () => {
+    const [alice, bob] = await Promise.all([person('news-rls-a'), person('news-rls-b')]);
+    await recordMine(alice, { optIn: true, source: 'settings', version: 'settings-2026-12' });
+    await expect(Promise.all([newsRowsSeenBy(alice), newsRowsSeenBy(bob)])).resolves.toStrictEqual([
+      { subscribers: 1, consents: 1 },
+      { subscribers: 0, consents: 0 },
+    ]);
+  });
+
+  it('refuses the person every direct write and every system function', async () => {
+    const user = await person('news-writes');
+    await recordMine(user, { optIn: true, source: 'settings', version: 'settings-2026-12' });
+    const asOwner = async (fn: (tx: TxSql) => Promise<unknown>): Promise<string> =>
+      outcomeOf(asUser(user, async (ctx) => fn(ctx.tx)));
+    await expect(
+      Promise.all([
+        asOwner(async (tx) => tx`update nett.news_subscribers set state = 'subscribed'`),
+        asOwner(async (tx) => tx`delete from nett.news_consents`),
+        asOwner(
+          async (tx) => tx`
+          insert into nett.news_subscribers (owner_id, state, state_at, next_sync_at, created_at)
+          values (${user.userId}, 'subscribed', now(), now(), now())`,
+        ),
+        asOwner(async (tx) => tx`select count(*) from nett.news_pending`),
+        asOwner(async (tx) => tx`select count(*) from nett.news_daily`),
+        asOwner(async (tx) => tx`select nett.news_withdraw(gen_random_uuid(), now())`),
+        asOwner(async (tx) => tx`select nett.news_reserve_send('tips', now(), 40)`),
+        asOwner(async (tx) => tx`select * from nett.news_claim_sync(now(), 1, null)`),
+        asOwner(async (tx) => tx`select nett.news_adopt_footer(${user.userId})`),
+      ]),
+    ).resolves.toStrictEqual(Array.from({ length: 9 }, () => '42501'));
+  });
+
+  it('grants the runtime role the system functions and no table', async () => {
+    const [row] = await testSql()<{ fns: boolean; tables: boolean; internal: boolean }[]>`
+      select
+        (select bool_and(has_function_privilege('nett_app', f, 'execute')) from unnest(array[
+          'nett.news_reserve_send(text, timestamptz, integer)',
+          'nett.news_release_send(text, timestamptz)',
+          'nett.news_sent_on(timestamptz)',
+          'nett.news_begin_signup(text, text, text, text, text, timestamptz, timestamptz, integer, integer, integer)',
+          'nett.news_abandon_signup(uuid, boolean, timestamptz)',
+          'nett.news_confirm(text, timestamptz)',
+          'nett.news_withdraw(uuid, timestamptz)',
+          'nett.news_apply_event(text, text, text, text[], timestamptz, timestamptz)',
+          'nett.news_claim_sync(timestamptz, integer, uuid)',
+          'nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz)',
+          'nett.news_fail_sync(uuid, timestamptz, text)',
+          'nett.news_claim_welcome(timestamptz, integer)',
+          'nett.news_finish_welcome(uuid, boolean, timestamptz)',
+          'nett.news_defer_welcome(uuid, timestamptz, boolean)',
+          'nett.news_prune(timestamptz)'
+        ]) f) as fns,
+        (select bool_or(has_table_privilege('nett_app', t, 'select, insert, update, delete')) from unnest(array[
+          'nett.news_subscribers', 'nett.news_consents', 'nett.news_pending', 'nett.news_daily',
+          'nett.news_resend_events'
+        ]) t) as tables,
+        (select bool_or(has_function_privilege('nett_app', f, 'execute')) from unnest(array[
+          'nett.news_record(uuid, text, text, text, text, timestamptz, boolean)',
+          'nett.news_adopt_footer(uuid)',
+          'nett.news_new_subscriber(uuid, text, text, timestamptz)',
+          'nett.news_record_my_consent(boolean, text, text, timestamptz)'
+        ]) f) as internal`;
+    expect(row).toStrictEqual({ fns: true, tables: false, internal: false });
+  });
+
+  it('records an onboarding opt-in once, makes the welcome due, and a Settings withdrawal stops it', async () => {
+    const user = await person('news-mine');
+    const first = await recordMine(user, { optIn: true, source: 'onboarding', version: 'onboarding-v1' });
+    const again = await recordMine(user, { optIn: true, source: 'onboarding', version: 'onboarding-v1' });
+    const subscribed = await subscriberOf(user.userId);
+    const off = await recordMine(user, {
+      optIn: false,
+      source: 'settings',
+      version: null,
+      at: LATER,
+    });
+    const withdrawn = await subscriberOf(user.userId);
+    expect({
+      first,
+      again,
+      subscribed: {
+        state: subscribed?.state,
+        welcomeDue: subscribed?.welcome_due_at,
+        revision: subscribed?.revision,
+        synced: subscribed?.synced_revision,
+      },
+      off,
+      withdrawn: {
+        state: withdrawn?.state,
+        welcomeDue: withdrawn?.welcome_due_at,
+        revision: withdrawn?.revision,
+      },
+      consents: await consentsOf(withdrawn?.id),
+    }).toStrictEqual({
+      first: { outcome: 'recorded', state: 'subscribed' },
+      again: { outcome: 'unchanged', state: 'subscribed' },
+      subscribed: { state: 'subscribed', welcomeDue: NOW, revision: '2', synced: '0' },
+      off: { outcome: 'recorded', state: 'withdrawn' },
+      withdrawn: { state: 'withdrawn', welcomeDue: null, revision: '3' },
+      consents: [
+        {
+          state: 'subscribed',
+          source: 'onboarding',
+          consent_version: 'onboarding-v1',
+          reason: null,
+          owner_id: user.userId,
+        },
+        {
+          state: 'withdrawn',
+          source: 'settings',
+          consent_version: null,
+          reason: null,
+          owner_id: user.userId,
+        },
+      ],
+    });
+  });
+
+  it('records nothing for an unconfirmed address or the demo, and a withdrawal with nothing to withdraw', async () => {
+    const unconfirmed = await createTestUser('news-unconfirmed');
+    users.push(unconfirmed);
+    const demo = await person('news-demo');
+    await testSql()`update nett.profiles set is_demo = true where owner_id = ${demo.userId}`;
+    const never = await person('news-never');
+    await expect(
+      Promise.all([
+        recordMine(unconfirmed, { optIn: true, source: 'onboarding', version: 'onboarding-v1' }),
+        recordMine(demo, { optIn: true, source: 'settings', version: 'settings-v1' }),
+        recordMine(never, { optIn: false, source: 'onboarding', version: 'onboarding-v1' }),
+        recordMine(unconfirmed, { optIn: false, source: 'settings', version: null }),
+      ]),
+    ).resolves.toStrictEqual([
+      { outcome: 'email_unconfirmed', state: null },
+      { outcome: 'demo', state: null },
+      { outcome: 'unchanged', state: null },
+      { outcome: 'unchanged', state: null },
+    ]);
+    await expect(
+      Promise.all([subscriberOf(unconfirmed.userId), subscriberOf(demo.userId), subscriberOf(never.userId)]),
+    ).resolves.toStrictEqual([null, null, null]);
+  });
+
+  it('refuses a source or version the record cannot hold', async () => {
+    const user = await person('news-invalid');
+    await expect(
+      outcomes([
+        recordMine(user, { optIn: true, source: 'footer', version: 'footer-v1' }),
+        recordMine(user, { optIn: true, source: 'settings', version: null }),
+        recordMine(user, { optIn: true, source: 'settings', version: 'Has Spaces' }),
+        recordMine(user, { optIn: false, source: 'resend', version: null }),
+      ]),
+    ).resolves.toStrictEqual(['22023', '22023', '22023', '22023']);
+  });
+
+  it('never lets an older change undo a newer one, and a withdrawal wins a tie', async () => {
+    const user = await person('news-order');
+    await recordMine(user, { optIn: true, source: 'settings', version: 'settings-v1', at: LATER });
+    const older = await recordMine(user, { optIn: false, source: 'settings', version: null, at: NOW });
+    const tie = await recordMine(user, { optIn: false, source: 'settings', version: null, at: LATER });
+    expect([older, tie]).toStrictEqual([
+      { outcome: 'unchanged', state: 'subscribed' },
+      { outcome: 'recorded', state: 'withdrawn' },
+    ]);
+  });
+});
+
+describe('news: one record per person', () => {
+  const users: TestUser[] = [];
+  const addresses: string[] = [];
+  let admin: Sql;
+
+  beforeAll(() => {
+    admin = supabaseAdminSql();
+  });
+
+  afterAll(async () => {
+    await deleteTestUsers(...users);
+    await Promise.all(addresses.map(async (email) => forgetAddress(admin, email)));
+    await admin.end({ timeout: 5 });
+  });
+
+  it('keeps a footer address until Resend holds it, then only its hash', async () => {
+    const email = address('news-footer');
+    addresses.push(email);
+    const id = await footerConfirmed(email, NOW);
+    const row = await footerSubscriber(email);
+    expect({
+      id: row?.id,
+      owner: row?.owner_id,
+      hash: row?.email_hash,
+      email: row?.email,
+      state: row?.state,
+      consents: await consentsOf(id),
+    }).toStrictEqual({
+      id,
+      owner: null,
+      hash: await emailHash(email),
+      email,
+      state: 'subscribed',
+      consents: [
+        {
+          state: 'subscribed',
+          source: 'footer',
+          consent_version: 'footer-2026-12',
+          reason: null,
+          owner_id: null,
+        },
+      ],
+    });
+  });
+
+  it('makes a footer subscription the account’s once an account confirms that address', async () => {
+    const email = address('news-adopt');
+    addresses.push(email);
+    const id = await footerConfirmed(email, NOW);
+    const user = await userWithAddress(email, false);
+    users.push(user);
+    const beforeConfirm = await subscriberOf(user.userId);
+    await testSql()`update auth.users set email_confirmed_at = now() where id = ${user.userId}`;
+    const adopted = await subscriberOf(user.userId);
+    const consents = await consentsOf(id);
+    expect({
+      beforeConfirm,
+      adopted: {
+        id: adopted?.id,
+        hash: adopted?.email_hash,
+        email: adopted?.email,
+        state: adopted?.state,
+        revision: adopted?.revision,
+      },
+      footer: await footerSubscriber(email),
+      consentOwners: consents.map((c) => c.owner_id),
+    }).toStrictEqual({
+      beforeConfirm: null,
+      adopted: { id, hash: null, email: null, state: 'subscribed', revision: '3' },
+      footer: null,
+      consentOwners: [user.userId],
+    });
+  });
+
+  it('merges a footer subscription into an account that already has a record: the later choice wins', async () => {
+    const email = address('news-merge');
+    addresses.push(email);
+    const user = await confirmedUser('news-merge-owner');
+    users.push(user);
+    await recordMine(user, { optIn: false, source: 'settings', version: null });
+    await recordMine(user, { optIn: true, source: 'settings', version: 'settings-v1', at: NOW });
+    await recordMine(user, { optIn: false, source: 'settings', version: null, at: NOW });
+    const footerId = await footerConfirmed(email, LATER);
+    await testSql()`update auth.users set email = ${email} where id = ${user.userId}`;
+    const merged = await subscriberOf(user.userId);
+    const consents = await consentsOf(merged?.id);
+    expect({
+      state: merged?.state,
+      stateAt: merged?.state_at,
+      footer: await footerSubscriber(email),
+      consents: consents.map((c) => [c.state, c.source, c.owner_id]),
+      footerConsents: await consentsOf(footerId),
+    }).toStrictEqual({
+      state: 'subscribed',
+      stateAt: LATER,
+      footer: null,
+      consents: [
+        ['subscribed', 'settings', user.userId],
+        ['withdrawn', 'settings', user.userId],
+        ['subscribed', 'footer', user.userId],
+      ],
+      footerConsents: [],
+    });
+  });
+
+  it('records a footer confirmation on the account that has that confirmed address', async () => {
+    const email = address('news-attach');
+    addresses.push(email);
+    const user = await userWithAddress(email, true);
+    users.push(user);
+    const id = await footerConfirmed(email, NOW);
+    const row = await subscriberOf(user.userId);
+    expect({ id: row?.id, state: row?.state, footer: await footerSubscriber(email) }).toStrictEqual({
+      id,
+      state: 'subscribed',
+      footer: null,
+    });
+  });
+});
+
+describe('news: what an account deletion leaves', () => {
+  let admin: Sql;
+
+  beforeAll(() => {
+    admin = supabaseAdminSql();
+  });
+
+  afterAll(async () => {
+    await admin.end({ timeout: 5 });
+  });
+
+  it('queues the account’s Resend contact for deletion as the account goes, and nothing without one', async () => {
+    const [withContact, without] = await Promise.all([
+      confirmedUser('news-del-contact'),
+      confirmedUser('news-del-none'),
+    ]);
+    onTestFinished(async () => {
+      await deleteTestUsers(withContact, without);
+      await admin`delete from nett.deletion_followups where kind = 'resend_contact'
+        and (subject like ${`${withContact.userId}:%`} or subject like ${`${without.userId}:%`})`;
+    });
+    await Promise.all([
+      recordMine(withContact, { optIn: true, source: 'settings', version: 'settings-v1' }),
+      recordMine(without, { optIn: true, source: 'settings', version: 'settings-v1' }),
+    ]);
+    const contact = crypto.randomUUID();
+    await admin`update nett.news_subscribers set resend_contact_id = ${contact} where owner_id = ${withContact.userId}`;
+    await deleteTestUsers(withContact, without);
+    const rows = await testSql()<{ subject: string; attempts: number }[]>`
+      select subject, attempts from nett.deletion_followups where kind = 'resend_contact'
+        and (subject like ${`${withContact.userId}:%`} or subject like ${`${without.userId}:%`})`;
+    expect({
+      followups: [...rows],
+      left: await Promise.all([subscriberOf(withContact.userId), subscriberOf(without.userId)]),
+    }).toStrictEqual({
+      followups: [{ subject: `${withContact.userId}:${contact}`, attempts: 0 }],
+      left: [null, null],
+    });
+  });
+});
+
+describe('news: the daily budget', () => {
+  it('reserves exactly the cap across kinds, even all at once, and gives a refused send back', async () => {
+    const at = ownDay();
+    const reserve = async (kind: string): Promise<boolean> => {
+      const [row] = await testSql()<
+        { ok: boolean }[]
+      >`select nett.news_reserve_send(${kind}, ${at}, 5) as ok`;
+      return row?.ok === true;
+    };
+    const kinds = ['confirmations', 'welcomes', 'tips', 'confirmations', 'welcomes', 'tips', 'confirmations'];
+    const first = await Promise.all(kinds.map(async (kind) => reserve(kind)));
+    await testSql()`select nett.news_release_send('tips', ${at})`;
+    const afterRelease = await reserve('confirmations');
+    const [sentRow] = await testSql()<{ n: number }[]>`select nett.news_sent_on(${at}) as n`;
+    const sent = sentRow?.n;
+    expect({ granted: first.filter(Boolean).length, afterRelease, sent }).toStrictEqual({
+      granted: 5,
+      afterRelease: true,
+      sent: 5,
+    });
+  });
+
+  it('refuses an unknown kind and a negative cap', async () => {
+    const at = ownDay();
+    await expect(
+      outcomes([
+        testSql()`select nett.news_reserve_send('bounces', ${at}, 5)`,
+        testSql()`select nett.news_reserve_send('confirmations', ${at}, -1)`,
+        testSql()`select nett.news_release_send('complaints', ${at})`,
+      ]),
+    ).resolves.toStrictEqual(['22023', '22023', '22023']);
+  });
+});
+
+describe('news: Start over', () => {
+  it('keeps the news record', async () => {
+    const [row] = await testSql()<{ kept: string[] }[]>`select nett.workspace_kept_tables() as kept`;
+    expect(row?.kept).toStrictEqual(expect.arrayContaining(['news_subscribers', 'news_consents']));
+  });
+});
