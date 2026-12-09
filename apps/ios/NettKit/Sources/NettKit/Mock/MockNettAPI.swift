@@ -240,6 +240,18 @@ public actor MockNettAPI: NettAPI {
     try await call("revokeDevice") { try $0.revokeDevice(id: id) }
   }
 
+  public func smsSenders() async throws -> [SmsSender] {
+    try await call("smsSenders") { $0.smsSenders }
+  }
+
+  public func bindSmsSender(_ input: SmsSenderInput) async throws -> SmsSender {
+    try await call("bindSmsSender") { try $0.bindSmsSender(input) }
+  }
+
+  public func unbindSmsSender(_ sender: String) async throws {
+    try await call("unbindSmsSender") { try $0.unbindSmsSender(sender) }
+  }
+
   public func registerPushToken(_ input: PushTokenInput) async throws {
     try await call("registerPushToken") { try $0.registerPushToken(input) }
   }

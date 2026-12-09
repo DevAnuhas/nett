@@ -38,6 +38,12 @@ public protocol NettAPI: Sendable {
   func bankSMSCapture() async throws -> BankSMSCapture
   func createDevice(name: String) async throws -> CreatedDevice
   func revokeDevice(id: String) async throws
+  /// The bank SMS senders bound to the person's accounts.
+  func smsSenders() async throws -> [SmsSender]
+  /// Binds a sender to an account; the answer is the sender as the server normalised it.
+  func bindSmsSender(_ input: SmsSenderInput) async throws -> SmsSender
+  /// Unbinds a sender (in its normalised form, as `smsSenders` lists it).
+  func unbindSmsSender(_ sender: String) async throws
   func registerPushToken(_ input: PushTokenInput) async throws
   /// A recovered removal uses `prior` to leave this sign-in's own binding intact.
   func unregisterPushToken(_ token: String, prior: Bool) async throws
