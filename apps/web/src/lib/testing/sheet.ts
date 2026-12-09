@@ -9,10 +9,11 @@ type ChangeListener = (event: { matches: boolean; media: string }) => void;
  * sheet query matches: centred dialogs), false the phone (bottom sheets). Undo with
  * vi.unstubAllGlobals().
  *
- * Returns `{ resize }`: it changes the answer and gives each listener a change event (the new
+ * Returns `{ resize }`: when the answer changes, it gives each listener a change event (the new
  * answer and the listener's own query), as a window crossing the breakpoint does, for a sheet that
- * switches layout while open. An object, not the function itself, so `beforeEach(() =>
- * stubViewport(true))` keeps the stub: Vitest runs a function a hook returns as its teardown.
+ * switches layout while open; resizing to the same answer tells no one. An object, not the
+ * function itself, so `beforeEach(() => stubViewport(true))` keeps the stub: Vitest runs a
+ * function a hook returns as its teardown.
  */
 export function stubViewport(wide: boolean): { resize: (next: boolean) => void } {
   let current = wide;
@@ -33,6 +34,8 @@ export function stubViewport(wide: boolean): { resize: (next: boolean) => void }
   }));
   return {
     resize: (next: boolean) => {
+      // A browser fires change only when the answer flips.
+      if (next === current) return;
       current = next;
       for (const { listener, media } of listeners) listener({ matches: next, media });
     },

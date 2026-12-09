@@ -57,6 +57,26 @@ describe('stubViewport', () => {
     expect(heard).toStrictEqual([]);
   });
 
+  it('removes a listener from the one query it is removed from: on another query it still hears', () => {
+    const { resize } = stubViewport(true);
+    const heard: Heard[] = [];
+    const listener = listen(SHEET_QUERY, heard);
+    globalThis.matchMedia(DARK_QUERY).addEventListener('change', listener);
+    globalThis.matchMedia(SHEET_QUERY).removeEventListener('change', listener);
+    resize(false);
+    expect(heard).toStrictEqual([{ matches: false, media: DARK_QUERY }]);
+  });
+
+  it('tells listeners only when the answer changes, as a browser does', () => {
+    const { resize } = stubViewport(true);
+    const heard: Heard[] = [];
+    listen(SHEET_QUERY, heard);
+    resize(true);
+    resize(false);
+    resize(false);
+    expect(heard).toStrictEqual([{ matches: false, media: SHEET_QUERY }]);
+  });
+
   it('returns an object, not a function, which beforeEach(() => stubViewport(true)) would run as a teardown', () => {
     expect(stubViewport(true)).toBeTypeOf('object');
   });
