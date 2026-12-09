@@ -4,10 +4,10 @@ import type { Money } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { writeAuditRow } from '../db.ts';
 import type { HeldBankMessage } from '../contracts.ts';
-import { loadProfile } from './places.ts';
+import { loadProfile, lockPlace } from './places.ts';
 import { HELD_REASON, heldMark, joinFits, readFeed, tooManyCandidates } from './feed-duplicates.ts';
 import type { AccountMovement, FeedLine } from './feed-duplicates.ts';
-import { jsonValue, toInstant } from './rows.ts';
+import { isUuid, jsonValue, toInstant } from './rows.ts';
 import { insertEvidence } from './write.ts';
 
 /** How long a held message stays in the queue: the longest feed capture window. */
@@ -118,6 +118,50 @@ export function settlesInto(args: {
 }
 
 /**
+ * The payments among `transactionIds` that have a line on the account, as the held-message checks
+ * read them. SMS evidence from any account counts here, stricter than the join's same-account
+ * rule: a payment that already carries an SMS of its own is never given a second one.
+ */
+async function readRecorded(
+  ctx: Ctx,
+  accountId: string,
+  transactionIds: readonly string[],
+): Promise<FeedLine[]> {
+  return ctx.tx<FeedLine[]>`
+    select t.id as transaction_id, l.amount_minor, l.currency,
+           case when e.feed_created and t.merchant is null then null else t.description end as description,
+           t.merchant, t.purchase_date, l.cleared_on,
+           exists (select 1 from nett.evidence ev where ev.transaction_id = t.id and ev.role = 'sms') as sms_seen
+    from nett.transactions t join nett.ledger_lines l on l.transaction_id = t.id and l.account_id = ${accountId}
+    left join nett.bank_feed_events e on e.transaction_id = t.id
+    where t.id = any(${[...transactionIds]}::uuid[]) and t.state <> 'void'
+    order by t.id, l.id`;
+}
+
+/** The payment among `recorded` a message settles into (`settlesInto`, the join's own candidates read now), or null. */
+async function paymentFor(
+  ctx: Ctx,
+  message: Held,
+  recorded: readonly FeedLine[],
+  claimed: ReadonlySet<string>,
+): Promise<string | null> {
+  const facts = heldFacts(message.parse);
+  const accountId: unknown = message.parse.accountId;
+  if (facts === null || typeof accountId !== 'string') return null;
+  const movement = { accountId, date: facts.date, amount: facts.amount, description: facts.merchant };
+  const posted = await readFeed(ctx, movement);
+  return settlesInto({ posted, recorded, movement, claimed });
+}
+
+/** The message becomes the payment's SMS evidence and leaves held, naming the payment it settled into. */
+async function settleMessage(ctx: Ctx, message: Held, payment: string): Promise<void> {
+  await insertEvidence(ctx, [{ transactionId: payment, role: 'sms', originalId: message.id }]);
+  const { error: _error, heldAt: _heldAt, ...parse } = message.parse;
+  await ctx.tx`update nett.originals set status = 'parsed',
+    parse = ${ctx.tx.json(jsonValue({ ...parse, settledBy: payment }))} where id = ${message.id}`;
+}
+
+/**
  * Once a feed posting or link, or a manual add, records payments on the account, a held message
  * that `settlesInto` one of them joins it as its SMS evidence and leaves the review queue. Messages
  * are taken oldest first; a payment one message took is no longer a candidate for the next.
@@ -132,62 +176,96 @@ export async function settleHeldMessages(
   if (transactionIds.length === 0) return [];
   const held = await ctx.tx<Held[]>`
     select id, parse from nett.originals
-    where kind = 'sms' and status = 'unrouted' and parse->>'error' = 'bank_feed_overlap'
+    where kind = 'sms' and status = 'unrouted' and parse->>'error' = ${HELD_REASON}
       and parse->>'accountId' = ${accountId} and parse->'held' is not null
     order by received_at, id`;
   if (held.length === 0) return [];
-  // SMS evidence from any account counts here, stricter than the join's same-account rule: a new
-  // payment that already carries an SMS of its own is never given a second one.
-  const recorded = await ctx.tx<FeedLine[]>`
-    select t.id as transaction_id, l.amount_minor, l.currency,
-           case when e.feed_created and t.merchant is null then null else t.description end as description,
-           t.merchant, t.purchase_date, l.cleared_on,
-           exists (select 1 from nett.evidence ev where ev.transaction_id = t.id and ev.role = 'sms') as sms_seen
-    from nett.transactions t join nett.ledger_lines l on l.transaction_id = t.id and l.account_id = ${accountId}
-    left join nett.bank_feed_events e on e.transaction_id = t.id
-    where t.id = any(${[...transactionIds]}::uuid[]) and t.state <> 'void'
-    order by t.id, l.id`;
+  const recorded = await readRecorded(ctx, accountId, transactionIds);
   const claimed = new Set(recorded.filter((row) => row.sms_seen).map((row) => row.transaction_id));
   const settled: string[] = [];
   for (const message of held) {
-    const facts = heldFacts(message.parse);
-    if (facts === null) continue;
-    const movement = { accountId, date: facts.date, amount: facts.amount, description: facts.merchant };
     // oxlint-disable-next-line no-await-in-loop -- the join's own candidates, read for each message in turn
-    const posted = await readFeed(ctx, movement);
-    const payment = settlesInto({ posted, recorded, movement, claimed });
+    const payment = await paymentFor(ctx, message, recorded, claimed);
     if (payment === null) continue;
     claimed.add(payment);
     // oxlint-disable-next-line no-await-in-loop -- each message claims its payment before the next looks
-    await insertEvidence(ctx, [{ transactionId: payment, role: 'sms', originalId: message.id }]);
-    const { error: _error, heldAt: _heldAt, ...parse } = message.parse;
-    // oxlint-disable-next-line no-await-in-loop -- see above
-    await ctx.tx`update nett.originals set status = 'parsed',
-      parse = ${ctx.tx.json(jsonValue({ ...parse, settledBy: payment }))} where id = ${message.id}`;
+    await settleMessage(ctx, message, payment);
     settled.push(message.id);
   }
   return settled;
 }
 
 /**
- * A voided or undone payment gives back the held messages that settled into it: each returns to
- * held (`unrouted`, `bank_feed_overlap` as of now, its facts and merchant kept, `settledBy` cleared), its
- * SMS evidence on the payment is removed so the voided entry no longer lists it, and it is audited
- * (`message.held_again`). It shows in the review queue again instead of vanishing with the void.
- * Runs under the void's lock on the transaction row; repeating it finds nothing left to restore. A
- * message the SMS join matched is not one of these: it was never held.
+ * The messages that move to the payment kept in place of the voided one (D-134): those that settle
+ * into it by `settlesInto`, the test a new payment must pass, oldest first. A kept payment that
+ * already has an SMS (one moved here a moment ago included), or another payment that fits as
+ * exactly, keeps the message from moving. Each move is audited (`message.moved`).
  */
-export async function restoreHeldMessages(ctx: Ctx, transactionId: string): Promise<string[]> {
-  const rows = await ctx.tx<{ id: string }[]>`
-    update nett.originals
-    set status = 'unrouted', parse = (parse - 'settledBy') || ${ctx.tx.json(heldMark(ctx))}
+async function moveToKept(
+  ctx: Ctx,
+  messages: readonly Held[],
+  from: { voidedId: string; keptId: string },
+): Promise<Set<string>> {
+  const moved = new Set<string>();
+  if (!isUuid(from.keptId)) return moved;
+  for (const message of messages) {
+    const accountId: unknown = message.parse.accountId;
+    if (typeof accountId !== 'string') continue;
+    // Read for each message: one moved before it has made the kept payment's SMS seen.
+    // oxlint-disable-next-line no-await-in-loop -- each message sees the moves before it
+    const kept = await readRecorded(ctx, accountId, [from.keptId]);
+    // oxlint-disable-next-line no-await-in-loop -- see above
+    const payment = await paymentFor(ctx, message, kept, new Set());
+    if (payment !== from.keptId) continue;
+    // oxlint-disable-next-line no-await-in-loop -- see above
+    await settleMessage(ctx, message, from.keptId);
+    moved.add(message.id);
+    // oxlint-disable-next-line no-await-in-loop -- one audit row per message, in the void's transaction
+    await writeAuditRow(ctx.tx, ctx.actor, {
+      action: 'message.moved',
+      outcome: 'ok',
+      targetType: 'original',
+      targetId: message.id,
+      detail: { fromTransactionId: from.voidedId, transactionId: from.keptId },
+    });
+  }
+  return moved;
+}
+
+/**
+ * A voided or undone payment gives back the held messages that settled into it. Its SMS evidence
+ * on the payment is removed, so the voided entry no longer lists it. When the payment was voided
+ * as a duplicate of `keptId`, a message that is exactly the kept payment moves there (`moveToKept`,
+ * D-134). Every other one returns to held (`unrouted`, `bank_feed_overlap` as of now, its facts
+ * and merchant kept, `settledBy` cleared), audited (`message.held_again`), and shows in the review
+ * queue again instead of vanishing with the void. Runs under the void's lock on the transaction
+ * row, and for a duplicate's answer under the messages' posting locks (`lockSettledAccounts`);
+ * repeating it finds nothing left. A message the SMS join matched is not one of these: it was
+ * never held. Returns the messages held again.
+ */
+export async function restoreHeldMessages(
+  ctx: Ctx,
+  transactionId: string,
+  opts: { keptId?: string | null } = {},
+): Promise<string[]> {
+  const settled = await ctx.tx<Held[]>`
+    select id, parse from nett.originals
     where kind = 'sms' and status = 'parsed' and parse->>'settledBy' = ${transactionId}
-    returning id`;
-  if (rows.length === 0) return [];
-  const ids = rows.map((row) => row.id);
+    order by received_at, id`;
+  if (settled.length === 0) return [];
   await ctx.tx`
     delete from nett.evidence
-    where transaction_id = ${transactionId} and role = 'sms' and original_id = any(${ids}::uuid[])`;
+    where transaction_id = ${transactionId} and role = 'sms'
+      and original_id = any(${settled.map((message) => message.id)}::uuid[])`;
+  const keptId = opts.keptId ?? null;
+  const moved =
+    keptId === null ? new Set<string>() : await moveToKept(ctx, settled, { voidedId: transactionId, keptId });
+  const ids = settled.filter((message) => !moved.has(message.id)).map((message) => message.id);
+  if (ids.length === 0) return [];
+  await ctx.tx`
+    update nett.originals
+    set status = 'unrouted', parse = (parse - 'settledBy') || ${ctx.tx.json(heldMark(ctx))}
+    where id = any(${ids}::uuid[])`;
   for (const id of ids) {
     // oxlint-disable-next-line no-await-in-loop -- one audit row per message, in the void's transaction
     await writeAuditRow(ctx.tx, ctx.actor, {
@@ -199,4 +277,20 @@ export async function restoreHeldMessages(ctx: Ctx, transactionId: string): Prom
     });
   }
   return ids;
+}
+
+/**
+ * The posting locks of the accounts whose messages settled into this payment, in id order. An
+ * answer that may move them to the payment kept instead (a duplicate's) takes these before the
+ * payment's own lock, as SMS ingest takes its account's before its candidates (D-070, D-134).
+ */
+export async function lockSettledAccounts(ctx: Ctx, transactionId: string): Promise<void> {
+  const rows = await ctx.tx<{ account_id: string }[]>`
+    select distinct parse->>'accountId' as account_id from nett.originals
+    where kind = 'sms' and status = 'parsed' and parse->>'settledBy' = ${transactionId}
+      and parse->>'accountId' is not null`;
+  for (const accountId of rows.map((row) => row.account_id).toSorted((a, b) => a.localeCompare(b))) {
+    // oxlint-disable-next-line no-await-in-loop -- shared posting locks are acquired in stable order
+    await lockPlace(ctx, 'import', accountId);
+  }
 }

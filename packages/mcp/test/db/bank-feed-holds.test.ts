@@ -3,12 +3,17 @@
  * description, held messages leaving and coming back to the queue, and a savings move the feed
  * already has. Each test makes its own owner. Synthetic data only.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { accounts, entries, planning, review } from '@nett/server';
+import { neverPostedQuestion } from '@nett/core/questions/drafts.ts';
 import type { QuestionOption } from '@nett/core/types.ts';
+import type { Ctx } from '@nett/server/db.ts';
+import { placeLockKey } from '@nett/server/engine/places.ts';
+import { persistQuestion } from '@nett/server/questions-store.ts';
 import { asUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import {
+  ACCOUNT,
   booked,
   feedKit,
   nextCapture,
@@ -70,6 +75,141 @@ async function smsOriginals(world: FeedWorld, transactionId: string): Promise<st
       select original_id from nett.evidence where transaction_id = ${transactionId} and role = 'sms'`,
   );
   return rows.map((row) => row.original_id);
+}
+
+async function until(check: () => Promise<boolean> | boolean, what: string): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      if (!(await check())) throw new Error(`waiting for ${what}`);
+    },
+    { timeout: 10_000, interval: 20 },
+  );
+}
+
+/** Another request holding an account's posting lock (D-070) until `release()`. */
+function holdPostingLock(accountId: string) {
+  let held = false;
+  let released = false;
+  const done = testSql().begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtextextended(${placeLockKey('import', accountId)}, 0))`;
+    held = true;
+    await until(() => released, 'the test to let the posting lock go');
+  });
+  return {
+    done,
+    held: () => held,
+    release: () => {
+      released = true;
+    },
+  };
+}
+
+/** Runs `fn` as the owner, saying which backend runs it and whether it has ended. */
+function tracked<T>(world: FeedWorld, fn: (ctx: Ctx) => Promise<T>) {
+  let pid = 0;
+  let ended = false;
+  const done = asUser(
+    world.user,
+    async (ctx) => {
+      const [self] = await ctx.tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+      pid = self?.pid ?? -1;
+      try {
+        return await fn(ctx);
+      } finally {
+        ended = true;
+      }
+    },
+    { now: NOW },
+  );
+  return { done, pid: () => pid, ended: () => ended };
+}
+
+/** Until the request waits on an advisory lock, or ends without waiting; whether it waited. */
+async function parkedOnAdvisoryLock(request: { pid: () => number; ended: () => boolean }): Promise<boolean> {
+  let parked = false;
+  await until(async () => {
+    if (request.ended()) return true;
+    const [row] = await testSql()<{ n: number }[]>`
+      select count(*)::int as n from pg_locks
+      where pid = ${request.pid()}::int and locktype = 'advisory' and not granted`;
+    parked = (row?.n ?? 0) > 0;
+    return parked;
+  }, 'the answer to wait on the posting lock');
+  return parked;
+}
+
+/** The open never-posted question about a payment, and its "It's the … row" option. */
+async function duplicateQuestion(world: FeedWorld, transactionId: string) {
+  const [question] = await asUser(
+    world.user,
+    async (ctx) => ctx.tx<{ id: string; options: QuestionOption[]; context: Record<string, unknown> }[]>`
+      select id, options, context from nett.questions
+      where kind = 'never_posted' and status = 'open' and transaction_id = ${transactionId}`,
+  );
+  const duplicate = question?.options.find(
+    (option) => option.action.type === 'void' && option.action.reason === 'duplicate',
+  );
+  if (question === undefined || duplicate === undefined) {
+    throw new Error('no never-posted duplicate question');
+  }
+  return { id: question.id, optionId: duplicate.id, keptId: question.context.duplicateOfTransactionId };
+}
+
+async function answerDuplicate(world: FeedWorld, asked: { id: string; optionId: string }, now = NOW) {
+  return asUser(
+    world.user,
+    async (ctx) => review.answerQuestion(ctx, { questionId: asked.id, answer: { optionId: asked.optionId } }),
+    {
+      now,
+    },
+  );
+}
+
+/** Where a message stands: its status, the payment it settled into, and whether the queue holds it. */
+async function messageState(world: FeedWorld, originalId: unknown) {
+  const [row] = await asUser(
+    world.user,
+    async (ctx) => ctx.tx<{ status: string; settled_by: string | null; error: string | null }[]>`
+      select status::text, parse->>'settledBy' as settled_by, parse->>'error' as error
+      from nett.originals where id = ${String(originalId)}`,
+  );
+  return row;
+}
+
+/** The audit rows about a message, oldest first: action and detail. */
+async function messageAudits(world: FeedWorld, originalId: unknown) {
+  const rows = await asUser(
+    world.user,
+    async (ctx) => ctx.tx<{ action: string; target_type: string; detail: unknown }[]>`
+      select action, target_type, detail from nett.audit_log
+      where action like 'message.%' and target_id = ${String(originalId)} order by id`,
+  );
+  return [...rows];
+}
+
+async function duplicateLinks(world: FeedWorld, from: string): Promise<string[]> {
+  const rows = await asUser(
+    world.user,
+    async (ctx) => ctx.tx<{ to_id: string }[]>`
+      select to_transaction_id as to_id from nett.transaction_links
+      where kind = 'duplicate_of' and from_transaction_id = ${from}`,
+  );
+  return rows.map((row) => row.to_id);
+}
+
+/**
+ * After a payment was voided as a duplicate of `keptId`: its state and link, which of the two lists
+ * the message as its SMS, where the message stands and what was audited about it.
+ */
+async function afterDuplicate(world: FeedWorld, voided: string, keptId: string, originalId: unknown) {
+  return {
+    voided: await transactionState(world, voided),
+    duplicateOf: await duplicateLinks(world, voided),
+    smsOnVoided: await smsOriginals(world, voided),
+    smsOnKept: await smsOriginals(world, keptId),
+    message: await messageState(world, originalId),
+    audits: await messageAudits(world, originalId),
+  };
 }
 
 async function transactionState(world: FeedWorld, transactionId: string): Promise<string | undefined> {
@@ -222,6 +362,44 @@ describe('bank feed holds a person can see and get past', () => {
       rows: [{ date: '2026-11-18', desc: 'PURCHASE SAMPLE MART', amount: -1500 }],
     });
     return { world, opened, originalId: credit.detail?.originalId, firstStatement };
+  }
+
+  /**
+   * A cafe message settled into the person's add, the same payment added again (the one kept), and
+   * the never-posted question asking whether the first is a duplicate of it. No import asks this
+   * today: a kept row that is exactly the message would have matched the voided entry. The answer
+   * must still move it, so the question is written as an import writes it.
+   */
+  async function duplicateOfExactPayment() {
+    const { world, originalId, ticket } = await settledByAdd();
+    // The same cafe payment, added again: the one the person keeps.
+    const kept = await add(world, {
+      description: 'Sample cafe',
+      amount: LKR(1000),
+      confirmNotDuplicate: true,
+    });
+    await asUser(
+      world.user,
+      async (ctx) =>
+        persistQuestion(
+          ctx,
+          neverPostedQuestion({
+            env: { thresholdMajor: 1_000_000 },
+            transactionId: ticket.id,
+            placeName: 'Sample bank',
+            facts: {
+              amount: LKR(1000),
+              direction: 'out',
+              date: '2026-12-03',
+              counterparty: 'Sample cafe',
+              preposition: 'at',
+            },
+            probableRow: { transactionId: kept.id, amount: LKR(1000), date: '2026-12-03' },
+          }),
+        ),
+      { now: NOW },
+    );
+    return { world, originalId, ticket, kept, asked: await duplicateQuestion(world, ticket.id) };
   }
 
   it('treats a feed posting without a description as no name, for a later SMS and a manual add', async () => {
@@ -591,6 +769,79 @@ describe('bank feed holds a person can see and get past', () => {
       // And it leaves the queue 31 days after it was held again, like any held message.
       const gone = new Date(later.getTime() + 32 * 86_400_000);
       await expect(heldOn(world, gone).then(originalIdsOf)).resolves.toStrictEqual([]);
+    });
+
+    it('moves the message to the kept payment when the voided one was its duplicate and the kept one is exactly it', async () => {
+      const { world, originalId, ticket, kept, asked } = await duplicateOfExactPayment();
+      expect(asked.keptId).toBe(kept.id);
+      await answerDuplicate(world, asked);
+      await expect(afterDuplicate(world, ticket.id, kept.id, originalId)).resolves.toStrictEqual({
+        voided: 'void',
+        duplicateOf: [kept.id],
+        smsOnVoided: [],
+        smsOnKept: [originalId],
+        message: { status: 'parsed', settled_by: kept.id, error: null },
+        audits: [
+          {
+            action: 'message.moved',
+            target_type: 'original',
+            detail: { fromTransactionId: ticket.id, transactionId: kept.id },
+          },
+        ],
+      });
+      await expect(heldMessages(world)).resolves.toStrictEqual([]);
+    });
+
+    it('takes the account posting lock before voiding a duplicate whose message may move (D-070)', async () => {
+      const { world, originalId, ticket, kept, asked } = await duplicateOfExactPayment();
+      const posting = holdPostingLock(world.bankId);
+      await until(posting.held, 'the posting lock to be held');
+      const answering = tracked(world, async (ctx) =>
+        review.answerQuestion(ctx, { questionId: asked.id, answer: { optionId: asked.optionId } }),
+      );
+      let parked = false;
+      try {
+        parked = await parkedOnAdvisoryLock(answering);
+      } finally {
+        posting.release();
+      }
+      await Promise.all([posting.done, answering.done]);
+      expect(parked).toBe(true);
+      await expect(smsOriginals(world, kept.id)).resolves.toStrictEqual([originalId]);
+      await expect(transactionState(world, ticket.id)).resolves.toBe('void');
+    });
+
+    it('holds the message again when the kept payment of a duplicate is not exactly it', async () => {
+      const { world, originalId, ticket } = await settledByAdd();
+      // The statement books the feed's tipped 10.80 and a 12.00 at the cafe: the person says the
+      // 10.00 they added is the 12.00 row. A 10.00 message is not a 12.00 payment.
+      const statement = statementFile({
+        account: ACCOUNT,
+        opening: 100_000,
+        period: ['2026-12-01', '2026-12-15'],
+        rows: [
+          { date: '2026-12-04', desc: 'PURCHASE SAMPLE CAFE', amount: -1080 },
+          { date: '2026-12-04', desc: 'PURCHASE SAMPLE CAFE', amount: -1200 },
+        ],
+      });
+      const later = new Date('2026-12-20T09:00:00Z');
+      await expect(importFile(world, 'cafe.txt', statement, { now: later })).resolves.toMatchObject({
+        status: 'reconciled',
+      });
+      const asked = await duplicateQuestion(world, ticket.id);
+      await answerDuplicate(world, asked, later);
+      const keptId = String(asked.keptId);
+      await expect(afterDuplicate(world, ticket.id, keptId, originalId)).resolves.toStrictEqual({
+        voided: 'void',
+        duplicateOf: [keptId],
+        smsOnVoided: [],
+        smsOnKept: [],
+        message: { status: 'unrouted', settled_by: null, error: 'bank_feed_overlap' },
+        audits: [
+          { action: 'message.held_again', target_type: 'original', detail: { transactionId: ticket.id } },
+        ],
+      });
+      await expect(heldOn(world, later).then(originalIdsOf)).resolves.toStrictEqual([originalId]);
     });
 
     it('still refuses to undo an entry an SMS joined on its own', async () => {
