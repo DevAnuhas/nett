@@ -22,6 +22,15 @@ export interface FunctionEnv {
   storageKey: string | null;
   /** The default service credential injected by the project, for the model metadata probe. */
   modelCheckKey: string | null;
+  /**
+   * Every secret key of the project this function holds, each trimmed, never blank, never a
+   * publishable or anon key: every entry of the injected SUPABASE_SECRET_KEYS, the legacy
+   * SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_SECRET_KEY where a local setup has one (hosted
+   * functions can't: Supabase refuses secrets named SUPABASE_*). The PDF function accepts a key
+   * derived from any of them (statement-files-key.ts), so the web's secret key, whichever of the
+   * project's it is, and the app's and MCP's storage key all match.
+   */
+  projectSecretKeys: string[];
   /** Public URL of the web app (links in tool results). */
   NETT_APP_URL: string | null;
   /** Public URL of this MCP function; default `<public Supabase URL>/functions/v1/mcp`. */
@@ -48,6 +57,20 @@ export interface ParsedFunctionEnv {
 
 /** What env.ts logs when DEMO_USER_EMAIL is set but is not an address. */
 export const DEMO_EMAIL_INVALID_WARNING = 'DEMO_USER_EMAIL is not a valid address; the demo is off';
+
+/** Every key in a JSON object of named keys (SUPABASE_SECRET_KEYS), trimmed and never blank. */
+function everyProjectKey(source: string | null): string[] {
+  if (source === null) return [];
+  try {
+    const keys: unknown = JSON.parse(source);
+    if (typeof keys !== 'object' || keys === null || Array.isArray(keys)) return [];
+    return Object.values(keys).flatMap((key: unknown) =>
+      typeof key === 'string' && key.trim() !== '' ? [key.trim()] : [],
+    );
+  } catch {
+    return [];
+  }
+}
 
 function defaultProjectKey(source: string | null): string | null {
   if (source === null) return null;
@@ -123,6 +146,12 @@ export function parseFunctionEnv(get: (name: string) => string | undefined): Par
     SUPABASE_URL: requireVar('SUPABASE_URL', isUrl),
     storageKey,
     modelCheckKey: defaultProjectKey(read('SUPABASE_SECRET_KEYS')) ?? storageKey,
+    projectSecretKeys: [
+      ...new Set([
+        ...everyProjectKey(read('SUPABASE_SECRET_KEYS')),
+        ...[read('SUPABASE_SERVICE_ROLE_KEY'), read('SUPABASE_SECRET_KEY')].filter((k) => k !== null),
+      ]),
+    ],
     NETT_APP_URL: optionalUrl('NETT_APP_URL'),
     NETT_MCP_URL: optionalUrl('NETT_MCP_URL'),
     NETT_PUBLIC_SUPABASE_URL: optionalUrl('NETT_PUBLIC_SUPABASE_URL'),

@@ -10,9 +10,12 @@ import {
   parseFunctionEnv,
 } from '../../../../supabase/functions/_shared/env-parse.ts';
 
+const DB_URL = 'postgresql://nett_app.sampleref:sample-password@pooler.example.test:6543/postgres';
+const PROJECT_URL = 'https://sampleref.supabase.test';
+
 const REQUIRED: Readonly<Record<string, string>> = {
-  NETT_DB_URL: 'postgresql://nett_app.sampleref:sample-password@pooler.example.test:6543/postgres',
-  SUPABASE_URL: 'https://sampleref.supabase.test',
+  NETT_DB_URL: DB_URL,
+  SUPABASE_URL: PROJECT_URL,
   SUPABASE_SECRET_KEY: 'sample-secret-key',
   NETT_APP_URL: 'https://app.example.test',
 };
@@ -30,6 +33,47 @@ describe('the Edge Functions environment', () => {
       }),
     );
     expect([env.modelCheckKey, env.storageKey]).toStrictEqual(['synthetic-project-key', 'sample-secret-key']);
+  });
+
+  it('holds every project secret key a caller may derive the PDF function’s key from, and nothing else', () => {
+    // Supabase refuses function secrets named SUPABASE_*: a function holds the injected secret keys
+    // (every entry of SUPABASE_SECRET_KEYS) and the legacy service-role key, never a publishable,
+    // anon or blank one.
+    const { env } = parseFunctionEnv(
+      reading({
+        NETT_DB_URL: DB_URL,
+        SUPABASE_URL: PROJECT_URL,
+        SUPABASE_SECRET_KEYS: JSON.stringify({
+          default: ' sb_secret_default ',
+          web: 'sb_secret_web',
+          blank: '  ',
+          number: 7,
+        }),
+        SUPABASE_SERVICE_ROLE_KEY: 'legacy-service-role\n',
+        SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: 'sb_publishable_default' }),
+        SUPABASE_ANON_KEY: 'legacy-anon',
+      }),
+    );
+    expect(env.projectSecretKeys.toSorted()).toStrictEqual(
+      ['legacy-service-role', 'sb_secret_default', 'sb_secret_web'].toSorted(),
+    );
+  });
+
+  it('holds each key once, and none when the project gives none', () => {
+    const same = parseFunctionEnv(
+      reading({ ...REQUIRED, SUPABASE_SECRET_KEYS: JSON.stringify({ default: 'sample-secret-key' }) }),
+    );
+    const none = parseFunctionEnv(
+      reading({
+        NETT_DB_URL: DB_URL,
+        SUPABASE_URL: PROJECT_URL,
+        SUPABASE_SECRET_KEYS: 'not json',
+      }),
+    );
+    expect([same.env.projectSecretKeys, none.env.projectSecretKeys]).toStrictEqual([
+      ['sample-secret-key'],
+      [],
+    ]);
   });
 
   it('reads a valid demo email', () => {
