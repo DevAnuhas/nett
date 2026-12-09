@@ -195,7 +195,24 @@ export interface StatementSample {
  * word whose number fell past the cut.
  */
 function maskedCell(cell: Cell | undefined): string {
-  return maskValues(cellText(cell)).slice(0, SAMPLE_CELL_CHARS);
+  return cutAtWord(maskValues(cellText(cell)), SAMPLE_CELL_CHARS);
+}
+
+/** A character of a word, masked or not: letters, marks, numbers, joiners and the masks. */
+const WORD_CHAR = /[\p{L}\p{M}\p{N}\p{Cf}#@]/u;
+
+/**
+ * At most `max` characters, never ending in part of a word: a word crossing the cut is left out
+ * whole, so a profile-name word there is not sent as its first letters (which name removal would
+ * not recognise). Only a single word longer than the cell is cut inside itself.
+ */
+function cutAtWord(text: string, max: number): string {
+  if (text.length <= max) return text;
+  if (!WORD_CHAR.test(text.charAt(max))) return text.slice(0, max);
+  let end = max;
+  while (end > 0 && WORD_CHAR.test(text.charAt(end - 1))) end -= 1;
+  // One word longer than the whole cell has no edge to cut back to: it is cut where it is.
+  return text.slice(0, end === 0 ? max : end);
 }
 
 /** A row that reads like column labels: three or more cells with letters, none with a digit. */

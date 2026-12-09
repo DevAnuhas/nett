@@ -650,7 +650,7 @@ export function completeAndApply(
       fail(failure('card_direction', cardDirectionQuestion(decided.asked, currency)));
     }
     const owed = decided.kind === 'decided' ? decided.owed : false;
-    if (decided.kind === 'decided' && owed !== draft.balanceIsOwed) {
+    if (decided.kind === 'decided' && decided.by === 'code' && owed !== draft.balanceIsOwed) {
       fail(
         failure(
           'orientation',

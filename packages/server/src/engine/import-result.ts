@@ -91,8 +91,11 @@ const TAKEN_OVER_BY = `from nett.statement_imports later
   where i.status = 'held' and later.original_id = i.original_id
     and later.status = 'reconciled' and later.created_at > i.created_at`;
 
-/** Imports people see: not a held one a later reconcile took over. */
+/** Imports people see: not a held one a later reconcile took over. A condition on alias `i`. */
 const SHOWN = `not exists (select 1 ${TAKEN_OVER_BY})`;
+
+/** SHOWN, for a count of the imports people see (Start over's), over `nett.statement_imports i`. */
+export const SHOWN_IMPORTS_CONDITION = SHOWN;
 
 /** The import people see for `i`: the first reconcile that took it over, else `i` itself. */
 const SHOWN_ID = `coalesce((select later.id ${TAKEN_OVER_BY} order by later.created_at, later.id limit 1), i.id)`;

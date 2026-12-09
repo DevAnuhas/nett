@@ -1,5 +1,5 @@
 'use client';
-import { useActionState, useCallback, useState, useTransition } from 'react';
+import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { LEARNING_SENT } from '@nett/core/ai-disclosure.ts';
 import { Button } from '@/components/ui/button';
 import { learnStatementAction } from '@/lib/actions/imports';
@@ -55,6 +55,11 @@ export function LearnFormat({ file, offer, onCancel, learnAction = learnStatemen
     [learnAction],
   );
   const [state, send, learning] = useActionState(learn, START);
+  // A question replaces the progress view: focus goes to it, so a screen reader reads it next.
+  const question = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (state.ask !== null) question.current?.focus();
+  }, [state.ask]);
   const [, startTransition] = useTransition();
   const [answered, setAnswered] = useState<Answers>({});
   const start = useCallback(
@@ -98,7 +103,7 @@ export function LearnFormat({ file, offer, onCancel, learnAction = learnStatemen
         aria-labelledby="owed-heading"
         className="flex flex-col gap-4 rounded-xl border bg-card p-6 md:p-8"
       >
-        <h2 id="owed-heading" className="text-lg font-semibold">
+        <h2 id="owed-heading" ref={question} tabIndex={-1} className="text-lg font-semibold">
           {state.ask.chooseOwed.question}
         </h2>
         <p className="max-w-prose text-muted-foreground">
@@ -127,7 +132,7 @@ export function LearnFormat({ file, offer, onCancel, learnAction = learnStatemen
         aria-labelledby="dates-heading"
         className="flex flex-col gap-4 rounded-xl border bg-card p-6 md:p-8"
       >
-        <h2 id="dates-heading" className="text-lg font-semibold">
+        <h2 id="dates-heading" ref={question} tabIndex={-1} className="text-lg font-semibold">
           How does {file.name} write its dates?
         </h2>
         <p className="max-w-prose text-muted-foreground">

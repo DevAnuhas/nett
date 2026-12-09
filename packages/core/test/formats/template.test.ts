@@ -206,6 +206,30 @@ describe('resolveStatementTemplate', () => {
     );
   });
 
+  it('learns labels printed with their value in the same cell', () => {
+    const sameCell = SAMPLE_BANK_CSV.replace('Account Number:,1000222333', '"Account Number: 1000222333"')
+      .replace('Currency:,LKR', '"Currency: LKR"')
+      .replace(
+        'Statement Period:,01/11/2026 to 30/11/2026',
+        '"Statement Period: 01/11/2026 until 30/11/2026"',
+      )
+      .replace('Opening Balance:,"25,000.00"', '"Opening Balance: 25,000.00"');
+    expect(resolve(SAMPLE_BANK_LAYOUT, sameCell).ok).toBe(true);
+  });
+
+  it('learns labels whose values are printed in the row below them', () => {
+    const block = SAMPLE_BANK_CSV.replace(
+      'Account Number:,1000222333\nCurrency:,LKR\nStatement Period:,01/11/2026 to 30/11/2026\nOpening Balance:,"25,000.00"',
+      'Account Number,Currency,Statement Period,Opening Balance\n1000222333,LKR,01/11/2026 – 30/11/2026,"25,000.00"',
+    );
+    expect(resolve({ ...SAMPLE_BANK_LAYOUT, header_row: 4 }, block).ok).toBe(true);
+  });
+
+  it('takes no label from a row whose only “value” is a word that is not a currency (POS, REF)', () => {
+    const named = SAMPLE_BANK_CSV.replace('Account Statement', 'Mr A Sample,POS');
+    expect(refused(withOpening('Mr A Sample'), named)).toBe('opening label is not a heading or summary cell');
+  });
+
   it('refuses a label that holds a masked month', () => {
     expect(refused(withOpening('Balance as at @@@'))).toBe('opening label');
   });

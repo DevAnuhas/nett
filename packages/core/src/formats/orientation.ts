@@ -33,8 +33,12 @@ export interface PrintedBalances {
 }
 
 export type Orientation =
-  /** Code or the person decided: unmarked balances are what is owed (true), or held (false). */
-  | { kind: 'decided'; owed: boolean }
+  /**
+   * Unmarked balances are what is owed (true), or held (false): proven by code, or answered by the
+   * person. A model guess that disagrees with code is refused; the person's answer is simply used,
+   * and the running balance then judges the columns.
+   */
+  | { kind: 'decided'; owed: boolean; by: 'code' | 'person' }
   /** Every balance is marked, or none is printed: nothing unmarked to point either way. */
   | { kind: 'moot' }
   /** A card's unmarked balances cannot say: ask whether this one (as printed) is what is owed. */
@@ -46,7 +50,7 @@ export function decideOrientation(
   balances: PrintedBalances,
   cardOwed?: boolean,
 ): Orientation {
-  if (kind === 'bank') return { kind: 'decided', owed: false };
+  if (kind === 'bank') return { kind: 'decided', owed: false, by: 'code' };
   const unmarked = balances.all.filter((b) => !b.marked && b.value !== 0);
   if (unmarked.length === 0) return { kind: 'moot' };
   const { latest } = balances;
@@ -55,7 +59,7 @@ export function decideOrientation(
   if (cardOwed === undefined) return { kind: 'ask', asked: asked.value };
   // "Yes, it is what I owe": a positive printed balance means positive is owed; a negative one
   // means the file is signed as held. "No" is the reverse.
-  return { kind: 'decided', owed: asked.value > 0 === cardOwed };
+  return { kind: 'decided', owed: asked.value > 0 === cardOwed, by: 'person' };
 }
 
 /** The question for `ask`, about the balance as the file printed it, without its sign. */

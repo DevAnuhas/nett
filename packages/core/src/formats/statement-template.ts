@@ -239,32 +239,56 @@ function sampleCells(sample: StatementSample): string[] {
   return sample.rows.flatMap((row) => row.map((c) => normLabel(c)).filter((c) => c !== ''));
 }
 
-/** Words a value cell may hold beside its masked digits: a range, a marker, a currency. */
-const VALUE_WORD = /^(?:to|dr|cr|rs)$/iu;
-const CURRENCY_CODE = /^[A-Z]{3}$/u;
+/** Words a value cell may hold beside its masked digits: a range (as apply.ts PERIOD_SPLIT), a marker. */
+const VALUE_WORD = /^(?:to|until|dr|cr|rs)$/iu;
+/** Every ISO 4217 code this runtime knows: 'REF', 'POS' or 'ATM' is a word, never a currency. */
+const CURRENCIES: ReadonlySet<string> = new Set(Intl.supportedValuesOf('currency'));
+/** What separates the parts of a value: spaces, punctuation, and the dashes of a range. */
+const VALUE_SEPARATORS = /[#@\s.,:;/\-–—+()'’]+/gu;
+/** Where a label ends in a cell that also prints its value ('Opening Balance: …'). */
+const LABEL_END = /[:：]|[#@]/u;
 
-/** A masked value ('#,###.## Dr', 'LKR #,###.##', '##/##/#### to ##/##/####') or a bare currency code. */
+function isCurrencyCode(word: string): boolean {
+  return CURRENCIES.has(word);
+}
+
+/** A masked value ('#,###.## Dr', 'LKR #,###.##', '##/##/#### – ##/##/####') or a bare currency code. */
 function isValueCell(cell: string): boolean {
   const text = cell.trim();
-  if (CURRENCY_CODE.test(text)) return true;
+  if (isCurrencyCode(text)) return true;
   if (!text.includes('#')) return false;
-  const words = text.replaceAll(/[#@\s.,:;/\-+()'’]+/gu, ' ').trim();
-  return words === '' || words.split(' ').every((w) => VALUE_WORD.test(w) || CURRENCY_CODE.test(w));
+  const words = text.replaceAll(VALUE_SEPARATORS, ' ').trim();
+  return words === '' || words.split(' ').every((w) => VALUE_WORD.test(w) || isCurrencyCode(w));
+}
+
+/** A label and its value in one cell: 'Opening Balance: #,###.##', 'Currency: LKR'. */
+function isLabelledValue(cell: string): boolean {
+  const at = cell.search(LABEL_END);
+  if (at <= 0) return false;
+  const name = cell.slice(0, at);
+  const value = cell.slice(at).replace(/^[\s:：]+/u, '');
+  return /\p{L}/u.test(name) && value !== '' && isValueCell(value);
 }
 
 function labelCells(cells: readonly string[]): string[] {
   return cells.map((c) => normLabel(c)).filter((c) => c !== '');
 }
 
+/** The next row after `i` with any filled cell. */
+function nextFilled(rows: readonly (readonly string[])[], i: number): readonly string[] {
+  return rows.slice(i + 1).find((row) => row.some((c) => c.trim() !== '')) ?? [];
+}
+
 /**
  * The cells a label or end marker may come from (a template stores layout, never data): every
- * header cell, and the other cells of a summary row, one that is not a payment and holds a value
- * ('Opening Balance' beside its amount, 'Total' beside its sums). A row with no value (the bank's
- * name, the person's name and address, a description carried onto the next line) gives none.
+ * header cell, and a cell of a summary row, one that is not a payment, when it labels a value: the
+ * value beside it in the row, after it in the same cell, or under it in the next filled row. A row
+ * with no value (the bank's name, the person's name and address) gives none, and below the header a
+ * description cell counts only beside a value in its row (never a description carried over).
  */
 function layoutCells(
   sample: StatementSample,
-  at: { header: number; date: number; money: readonly number[] },
+  at: { header: number; date: number; money: readonly number[]; description: readonly number[] },
 ): string[] {
   return sample.rows.flatMap((row, i) => {
     if (i === at.header) return labelCells(row);
@@ -272,8 +296,19 @@ function layoutCells(
       i > at.header &&
       row[at.date]?.includes('#') === true &&
       at.money.some((c) => row[c]?.includes('#') === true);
-    if (payment || !row.some((c) => isValueCell(c))) return [];
-    return labelCells(row.filter((c) => !isValueCell(c)));
+    if (payment) return [];
+    const valueInRow = row.some((c) => isValueCell(c));
+    const below = nextFilled(sample.rows, i);
+    return row.flatMap((cell, c) => {
+      if (cell.trim() === '' || isValueCell(cell)) return [];
+      // Below the header a description cell labels only a value beside it ('BALANCE B/F' and its
+      // balance), never one in its own text or under it: that is a description carried over.
+      const description = i > at.header && at.description.includes(c);
+      const labels = description
+        ? valueInRow
+        : valueInRow || isLabelledValue(cell) || isValueCell(below[c] ?? '');
+      return labels ? labelCells([cell]) : [];
+    });
   });
 }
 
@@ -388,7 +423,7 @@ function build(
   if (valueDate !== null && used.includes(valueDate)) refuse('value date column has another meaning');
   const cells = {
     all: sampleCells(sample),
-    layout: layoutCells(sample, { header: out.header_row, date, money }),
+    layout: layoutCells(sample, { header: out.header_row, date, money, description }),
   };
   const labels: TemplateLabels = {
     opening: label(out.labels.opening, cells, 'opening'),

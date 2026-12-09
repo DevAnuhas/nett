@@ -136,6 +136,22 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
     expect([sent?.get('dateOrder'), sent?.get('cardOwed')]).toStrictEqual(['day_first', 'yes']);
   });
 
+  it('moves focus to the question when it replaces the progress view', async () => {
+    const learnAction = vi.fn<LearnAction>(async () => ({ ok: true, data: { chooseDates: true } }));
+    render(
+      <LearnFormat
+        file={statementFile()}
+        offer={ONE}
+        onCancel={vi.fn<() => void>()}
+        learnAction={learnAction}
+      />,
+    );
+    await click('Learn this layout');
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { name: 'How does sample-bank-nov.csv write its dates?' }),
+    );
+  });
+
   it('waits for the account when there are several, and asks for one when there is none', () => {
     render(<LearnFormat file={statementFile()} offer={TWO} onCancel={vi.fn<() => void>()} />);
     expect(screen.getByRole('button', { name: 'Learn this layout' }).hasAttribute('disabled')).toBe(true);
