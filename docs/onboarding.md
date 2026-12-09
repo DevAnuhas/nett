@@ -4,19 +4,22 @@ The seven steps people take before and just after they have an account, on the i
 
 ## 1. The steps
 
-| #   | Step                     | Asks                                                                          | Leaves the device?          |
-| --- | ------------------------ | ----------------------------------------------------------------------------- | --------------------------- |
-| 1   | Welcome                  | Nothing. "See what I can spend", "I have an account", "Explore the demo"      | No                          |
-| 2   | Tap your banks           | Banks and wallets from the one catalog (`@nett/core` institutions)            | No                          |
-| 3   | Payday and salary        | The payday rule and the take-home salary                                      | No                          |
-| 4   | What you pay every month | Rent, bills, loans, savings (an amount or a percent of salary), anything else | No                          |
-| 5   | The reveal               | Nothing: shows the daily figure                                               | No                          |
-| 6   | Save it                  | Apple, Google or email; the news box (ticked by default, D-176)               | Yes: sign-in, then the save |
-| 7   | Checklist                | Nothing: what to set up next, filled from step 2                              | Reads only                  |
+| #   | Step                     | Asks                                                                                   | Leaves the device?          |
+| --- | ------------------------ | -------------------------------------------------------------------------------------- | --------------------------- |
+| 1   | Welcome                  | Nothing. "See what I can spend", "I have an account", "Explore the demo"               | No                          |
+| 2   | Tap your banks           | Banks and wallets from the one catalog (`@nett/core` institutions)                     | No                          |
+| 3   | Payday and salary        | The day of the month the salary arrives, and the take-home amount                      | No                          |
+| 4   | What you pay every month | Rent, bills, loans, anything else, and at most one savings amount (fixed or a percent) | No                          |
+| 5   | The reveal               | Nothing: shows the daily figure                                                        | No                          |
+| 6   | Save it                  | Apple, Google or email; the news box (ticked by default, D-176)                        | Yes: sign-in, then the save |
+| 7   | Checklist                | Nothing: what to set up next, filled from step 2                                       | Reads only                  |
 
-- **Nothing typed leaves the device before step 6.** The catalog and its logos ship with each app. The web keeps the picture in the browser's storage for this origin only; the iPhone keeps it in the app's own container. Both are cleared once the save succeeds, and on "Start again".
-- "I have an account" goes to sign-in and skips the steps. "Explore the demo" opens the demo and keeps the picture for later.
+- **Nothing typed leaves the device before step 6.** The catalog and its logos ship with each app.
+  - **Web:** the picture lives in this origin's `localStorage`, never in a URL, and expires after 30 days. It is cleared once the save succeeds, on "Start again", on sign-out, and when the save answers `conflict`.
+  - **iPhone:** the picture lives in the app's own container, cleared at the same moments.
+- "I have an account" goes to sign-in and skips the steps. "Explore the demo" opens the demo and keeps the picture for later; the save refuses the demo workspace (`profiles.is_demo`).
 - Every step can go back without losing what was typed. Leaving and coming back resumes at the step left.
+- **The installed web app** (Home Screen, standalone) shows only "Continue with email" at step 6: an OAuth redirect leaves a Home Screen web app and strands the session in Safari, which is why the email code exists (D-046). The browser and the iPhone app show all three.
 
 ## 2. The picture
 
@@ -26,9 +29,9 @@ One versioned shape, `OnboardingPicture` in `@nett/core` (`onboarding.ts`), vali
 interface OnboardingPicture {
   version: 1;
   institutions: string[]; // catalog codes; banks and wallets only; 0..20, no repeats
-  payday: { kind: 'day'; day: number } | { kind: 'last_working_day' }; // day 1..31
-  salary: Money | null; // take-home, LKR, > 0
-  monthly: MonthlyItem[]; // 0..20
+  payday: number; // day of the month 1..31; a day the month lacks means its last day
+  salary: Money | null; // take-home, LKR, > 0, at most 100,000,000.00
+  monthly: MonthlyItem[]; // 0..20, at most one savings item
 }
 type MonthlyItem =
   | { kind: 'rent' | 'bills' | 'loan' | 'other'; label: string; amount: Money } // label 1..40
@@ -36,60 +39,81 @@ type MonthlyItem =
   | { kind: 'savings'; label: string; percentBp: number }; // 1..10000
 ```
 
-Amounts are integer minor units through `money.ts` (typed with the shared parser, D-058). A picture that fails validation is refused whole, never trimmed.
+Amounts are integer minor units through `money.ts` (typed with the shared parser, D-058), each at most 100,000,000.00. A picture that fails validation is refused whole, never trimmed. "Last working day" paydays are not in version 1: Sri Lanka's bank and Poya holidays would need a calendar Nett does not keep.
 
 ## 3. The reveal: one pure estimate
 
-`estimateSafeToSpend(picture, { today, timeZone })` in `@nett/core` planning, with no IO:
+`estimateSafeToSpend(picture, { today, timeZone })` in `@nett/core` planning, with no IO and built from the planning helpers that already exist (the payday clamping of `cycle.ts`, `proposeSavings`, `truncateToWholeMajor`):
 
 ```
-lastPayday   = the payday rule's most recent date on or before today
-nextPayday   = the rule's next date after today
-cycleDays    = nextPayday − lastPayday
-savings      = Σ savings items (a percent is of the salary, rounded down to the rupee)
-leftover     = salary − Σ rent, bills, loans, other − savings
-daily        = leftover ≤ 0 ? 0 : whole(leftover / cycleDays)
+lastPayday  = the most recent payday on or before today (a day the month lacks is its last day)
+nextPayday  = the first payday after today
+cycleDays   = nextPayday − lastPayday
+savings     = the savings item: fixed, or a percent of the salary rounded down to the rupee
+leftover    = salary − Σ rent, bills, loans, other − savings
+daily       = leftover ≤ 0 ? 0 : whole(leftover / cycleDays)
+daysLeft    = nextPayday − today
+assumedSpent = leftover ≤ 0 ? 0 : leftover − daily × daysLeft   (the even share of the days already gone, plus the rounding)
 ```
 
-It assumes the person has spent evenly since payday, so it spreads the month's leftover over the whole cycle, not over the days left; it says so ("an estimate from what you typed"). It returns `{ daily, leftover, cycleDays, nextPayday }`. A negative leftover shows 0 and says the month's payments are more than the salary. With no salary it shows nothing and asks for it.
+It assumes the person has spent evenly since payday, so it spreads the month's leftover over the whole cycle, not over the days left (proposed, owner to confirm: D-182). It returns `{ daily, leftover, cycleDays, nextPayday, assumedSpent }`. A negative leftover shows 0 and says the month's payments are more than the salary; a savings amount above the salary is refused at step 4. With no salary it shows nothing and asks for it.
 
-**The same numbers on both apps:** the iPhone app ports the function to Swift and both are run against one file of shared vectors (`packages/core/test/fixtures/onboarding-estimate.json`), the way the sender vectors are shared today. A vector change fails whichever side was not updated.
+**The same numbers on both apps:** the iPhone app ports the function to Swift, and both run one shared vectors file, `packages/core/fixtures/onboarding-estimate.json`, with an export script like the sender vectors'. A vector change fails whichever side was not updated. The vectors include payday 29, 30 and 31 in February of a leap and a common year (Swift's `DateComponents` rolls 31 February into March unless clamped), today being payday, the day before payday, a negative leftover, savings at 100 %, and the largest amounts. The time zone is the device's before sign-up; the save stores it on the profile when the profile has none, so the server computes the same dates.
 
 ## 4. Saving the picture (step 6)
 
-1. The person signs in with Apple, Google or an email code. A new account and an existing empty one are treated alike.
-2. The app calls **`onboarding.savePicture(ctx, { picture, newsOptIn, consentVersion, clientId })`**: web Server Action, app API `POST /v1/onboarding/picture`. It is open without a subscription (D-172, billing.md §4).
-3. In one transaction:
-   - a place for each picked institution (bank account or wallet by the catalog's kind), named after the institution, balance unknown, spending money on (D-129's default);
-   - the salary as an income source (`is_salary`), with the payday rule and the typed amount as its expected amount;
-   - the savings item as the plan's savings target (fixed or percent);
-   - each other monthly item as a labelled reserved amount: a new `nett.plan_reserved_items` (label, amount, owner) whose sum is what `plans.reserved_minor` holds, kept equal by the use-cases that write either, so D-129's formula subtracts it unchanged until the person links an item to a recurring charge Nett finds;
-   - **a typed pay cycle**: `pay_cycles` from `lastPayday` to `nextPayday − 1` with the typed salary as its income and a new column `basis` = `typed` (existing and observed cycles are `observed`), so Safe to spend runs through D-129's formula unchanged from the first minute;
-   - the first day Nett counts (`profiles.track_from`, D-057) set to `lastPayday`, so the typed cycle and the spending it counts start on the same day;
-   - the news consent record (D-176) when `newsOptIn` is true;
-   - onboarding marked saved.
-4. **Once only.** `clientId` (a UUID the device made at step 1) makes a repeat return the first result. A workspace that already has places of its own or a saved onboarding answers `conflict`, and the app offers to sign in to that account as it is.
-5. The device clears its copy of the picture only after the server's answer arrives.
+1. The person signs in with Apple, Google or an email code. A new account and an existing one that has not been set up are treated alike.
+2. The app calls **`onboarding.savePicture(ctx, { picture, newsOptIn, consentVersion, clientId })`**: a web Server Action, and app API `POST /v1/onboarding/picture`. It is open without a subscription (D-172, billing.md §4) and refused for the demo workspace.
+3. **Already set up?** Under a lock on the person's profile row (`FOR UPDATE`, so two devices saving at once queue), the save answers `conflict` when any of these is true:
+   - the profile's `onboarding` already records a saved picture;
+   - any place of kind bank, credit card, wallet, investment or person exists;
+   - any income place exists that `bootstrap_owner` did not make;
+   - any non-void transaction exists.
 
-## 5. "Estimate" until something confirms it
+   The system places and default categories every account starts with never count. On `conflict` the app clears its copy and offers to open the account as it is.
 
-- A cycle with `basis = 'typed'` makes Safe to spend's view say `basis: 'typed'`, and both apps label the figure "estimate" with one line why ("from what you typed").
-- The first salary the ledger sees (an SMS or a statement row from the salary source, D-129's income landing) replaces the typed cycle with an observed one; the label goes.
-- A place's balance stays "not known yet" until a statement, an opening balance or a count anchors it (ARCHITECTURE §3.4). Typed numbers never set a balance.
+4. **Once only per device:** a repeat with the same `clientId` (a UUID the device made at step 1) returns the first result.
+5. In one transaction:
+   - a place for each picked institution (bank account or wallet by the catalog's kind), named after it, balance unknown, spending money on (D-129's default);
+   - the salary as an income source (`is_salary`), with the payday day and the typed amount as its expected amount;
+   - each rent, bill, loan or other item as a **reserved item** (`nett.plan_reserved_items`: label, amount);
+   - the savings item as a reserved item labelled as savings (held back, no transfer yet): a percent becomes its amount in rupees on the typed salary. When the person picks where savings go in Plan, the item becomes the plan's savings target, with D-129's proposal and transfer;
+   - **a typed pay cycle:** `pay_cycles` from `lastPayday` to `nextPayday − 1`, with the typed salary as its income, `basis = 'typed'` (a new column; every other cycle is `observed`), `savings_status = 'none'`, and `assumed_spent_minor` set to the estimate's `assumedSpent` (a new column, 0 on observed cycles);
+   - the first day Nett counts (`profiles.track_from`, D-057) set to **today**, unless the person chose one in Start over, which wins;
+   - the profile's time zone from the device when it has none;
+   - the news consent record (D-176), when `newsOptIn` is true and the account's email is confirmed (Apple, Google and the email code all confirm it);
+   - `profiles.onboarding.picture_saved_at`.
+6. The device clears its copy of the picture only after the server's answer arrives.
+
+## 5. Safe to spend after the save
+
+- **Reserved items are the one source.** The plan's reserved amount is the sum of `nett.plan_reserved_items`; `plan_settings.reserved_minor` is no longer written directly. The migration moves an existing amount into one item named "Reserved". Linking an item to a recurring charge Nett found (from the item's menu) removes the item, so the charge is never counted twice.
+- **D-129 gains one term:** `spent` adds the cycle's `assumed_spent_minor`. On the save day the figure on Home is exactly the reveal's: with nothing else held back yet, D-129's `incomeLeft` is `leftover − assumedSpent = daily × daysLeft`, so its daily budget is `daily`. From then on real spending counts as it arrives. Spending before the save cannot be counted twice: Track from is the save day, so earlier SMS and statement rows are cut (D-057).
+- **The view says why.** `SafeToSpend` gains `basis: 'typed' | 'observed'`. With `typed`, both apps label the figure "estimate" with one line ("from what you typed").
+- **When it stops being an estimate.** The typed cycle covers only the current cycle. At the next payday the real salary lands and income landing (D-129) opens an observed cycle as it does for everyone; the label goes. If that salary is more than 15 % from the typed amount and no payer is known yet, it is not recognised as salary: the typed cycle ends on its last day and Safe to spend shows the provisional state until the person marks the salary, as it does today for anyone whose salary Nett has not seen.
+- **Wallets need a balance.** A wallet's balance counts as known only once something anchors it (a count, an opening balance), as for banks (ARCHITECTURE §3.4). Until then it is left out of spending money instead of counting as zero, which would make the figure read 0 for anyone who picked a wallet.
 
 ## 6. The checklist (step 7)
 
-Built from the state the server already has, so it is the same on both apps and nothing new is stored but dismissals:
+Built from the state the server already has, so it is the same on both apps; nothing new is stored but dismissals:
 
-| Item                           | Shown for                  | Done when                             |
-| ------------------------------ | -------------------------- | ------------------------------------- |
-| Import a statement from <bank> | each picked bank or wallet | a statement for that place reconciled |
-| Send <bank>'s texts to Nett    | each picked bank           | a bank SMS for that place arrived     |
-| Turn on notifications          | everyone                   | a push target is registered           |
-| Add Face ID or a passkey       | everyone                   | one exists                            |
+| Item                         | Shown for          | Done when                             |
+| ---------------------------- | ------------------ | ------------------------------------- |
+| Import a statement from Bank | each picked bank   | a statement for that place reconciled |
+| Send Bank's texts to Nett    | each picked bank   | a bank SMS for that place arrived     |
+| Enter Wallet's balance       | each picked wallet | the wallet's balance is anchored      |
+| Turn on notifications        | everyone           | a push target is registered           |
+| Add Face ID or a passkey     | everyone           | one exists                            |
 
 Dismissing an item hides it for that person; it never marks it done.
 
-## 7. Look and motion
+## 7. What already exists, and what replaces it
+
+- The web's four-step onboarding (`/onboarding`) and its Home card are replaced by this flow. The profile's `onboarding` jsonb keeps its keys; `picture_saved_at` is added.
+- Installed iPhone builds still send `PATCH /v1/me` for their own onboarding; it keeps working until those builds are gone.
+- **Start over** (D-114) wipes the picture's results with the rest of the workspace and clears `picture_saved_at`, so the flow runs again afterwards; the first day the person picked in Start over wins over the save day. `plan_reserved_items` and the per-device save records are wiped; they are not in `workspace_kept_tables()`.
+- **Contract additions:** `@nett/core` `onboarding.ts` and `estimateSafeToSpend`; `SafeToSpend.basis`; `POST /v1/onboarding/picture` with its fixture and NettKit contract case in the same pull request; `pay_cycles.basis` and `assumed_spent_minor`; `nett.plan_reserved_items`.
+
+## 8. Look and motion
 
 On the design system (docs/design/): the lit slab with the live figure on every step, the equals-sign progress bars, real bank logos on the tiles. Every animation (the bars filling, the figure rolling, the sign-in buttons arriving) has a Reduce Motion path that changes the value with no movement. Screenshots of every step at 390 pt and 1440 px, light and dark, with a written self-critique, before any step counts as done.
