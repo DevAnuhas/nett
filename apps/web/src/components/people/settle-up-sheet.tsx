@@ -80,7 +80,7 @@ export function SettleUpSheet({ personId, name, standing, accounts, today: pageT
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={handleOpen} disabled={!ready} aria-busy={!ready}>
+      <Button variant="outline" size="sm" wrap onClick={handleOpen} disabled={!ready} aria-busy={!ready}>
         Settle up with {name}
       </Button>
       <ResponsiveSheet
@@ -103,7 +103,7 @@ export function SettleUpSheet({ personId, name, standing, accounts, today: pageT
             today={today}
             onDate={setDate}
           />
-          <Button type="submit" size="lg" disabled={pending || !canRecord} aria-busy={pending}>
+          <Button type="submit" size="lg" wrap disabled={pending || !canRecord} aria-busy={pending}>
             {recordLabel(direction, minor === null || minor <= 0 ? null : { minor, currency }, name)}
           </Button>
         </form>

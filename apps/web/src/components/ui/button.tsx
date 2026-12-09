@@ -32,10 +32,25 @@ const buttonVariants = cva(
         icon: "size-11 rounded-full [&_svg:not([class*='size-'])]:size-5",
         'icon-sm': cn('size-9 rounded-full', HIT_AREA),
       },
+      /*
+       * Nett: a label that carries a name or an amount ("Record Rs 2,000.00 from Ama", "Revoke
+       * <device>") wraps inside the button instead of running out of it on a narrow phone. The
+       * button keeps its size's height as a minimum and may shrink to its container.
+       */
+      wrap: {
+        true: 'h-auto max-w-full min-w-0 shrink py-2 text-balance whitespace-normal',
+        false: '',
+      },
     },
+    compoundVariants: [
+      { wrap: true, size: 'default', className: 'min-h-11' },
+      { wrap: true, size: 'sm', className: 'min-h-9 py-1.5' },
+      { wrap: true, size: 'lg', className: 'min-h-13 py-2.5' },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',
+      wrap: false,
     },
   },
 );
@@ -44,6 +59,7 @@ function Button({
   className,
   variant = 'default',
   size = 'default',
+  wrap = false,
   asChild = false,
   ...props
 }: React.ComponentProps<'button'> &
@@ -57,7 +73,7 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, wrap, className }))}
       {...props}
     />
   );
