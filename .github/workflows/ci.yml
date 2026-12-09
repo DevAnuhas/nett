@@ -148,13 +148,18 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: actions/cache@v4
         with:
-          path: apps/web/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ hashFiles('apps/web/src/**', 'packages/*/src/**') }}
+          path: |
+            apps/web/.next/cache
+            apps/site/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ hashFiles('apps/web/src/**', 'apps/site/src/**', 'apps/site/content/**', 'packages/*/src/**') }}
           restore-keys: next-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
       - name: Build web
         run: bun run build
-      - name: Budget (180 s)
-        run: e=$(( $(date +%s) - JOB_START )); echo "job took ${e}s"; test "$e" -le 180
+      - name: Build site
+        run: bun run build:site
+      # Two Next builds: the web app's 180 s, plus one minute for the website.
+      - name: Budget (240 s)
+        run: e=$(( $(date +%s) - JOB_START )); echo "job took ${e}s"; test "$e" -le 240
 
   synthetic-journeys:
     runs-on: ubuntu-24.04

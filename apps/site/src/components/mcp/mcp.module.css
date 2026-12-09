@@ -1,0 +1,195 @@
+/* The MCP guide and the tool reference. */
+
+/* The one address, with its copy button. */
+.address {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 12px 20px;
+  border: 1px solid var(--nett-line);
+  border-radius: var(--nett-radius-card);
+  background: var(--nett-card);
+}
+
+.addressValue {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.toolTable {
+  display: flex;
+  flex-direction: column;
+}
+
+.toolRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 16px;
+  padding: 12px 16px;
+}
+
+.toolRow + .toolRow {
+  border-block-start: 1px solid var(--nett-line);
+}
+
+.toolTable .toolRowName {
+  color: inherit;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.toolRowAccess {
+  color: var(--nett-muted);
+  font-size: var(--nett-type-supporting-size);
+}
+
+@media (width >= 40rem) {
+  .toolRow {
+    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) auto;
+    align-items: baseline;
+  }
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-block-end: 40px;
+}
+
+/* The reference is read line by line: it keeps a readable measure on wide windows. */
+.summary,
+.reference {
+  max-inline-size: 920px;
+}
+
+.index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.indexLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 36px;
+  padding-inline: 12px;
+  border: 1px solid var(--nett-line);
+  border-radius: var(--nett-radius-pill);
+  background: var(--nett-card);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+}
+
+@media (hover: hover) {
+  .indexLink:hover {
+    border-color: var(--nett-muted);
+  }
+}
+
+.groupTitle {
+  margin-block: 40px 12px;
+  font-family: var(--site-font-outfit);
+  font-size: var(--site-heading-size);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.instructions {
+  padding: 20px;
+  overflow-x: auto;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tool {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  scroll-margin-top: 24px;
+}
+
+.toolName {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.toolTitle {
+  color: var(--nett-muted);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.description {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* A disclosure the browser already knows how to open with a key or a press. */
+.schema summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: var(--nett-space-min-tap-target);
+  color: var(--nett-accent-text);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.schema summary::-webkit-details-marker {
+  display: none;
+}
+
+.schema summary svg {
+  inline-size: 18px;
+  block-size: 18px;
+  transition: rotate var(--nett-motion-tap) ease-out;
+}
+
+.schema[open] summary svg {
+  rotate: 90deg;
+}
+
+.schemaCode {
+  max-block-size: 480px;
+  margin-block-start: 4px;
+  padding: 16px;
+  overflow: auto;
+  border-radius: 16px;
+  background: var(--nett-raised);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+@media (width >= 56rem) {
+  .tool {
+    padding: 28px;
+  }
+}

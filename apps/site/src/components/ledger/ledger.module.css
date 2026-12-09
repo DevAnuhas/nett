@@ -1,0 +1,198 @@
+/*
+ * A row is a mark, a name with one supporting line, and an amount with one supporting line. The
+ * amount takes its one-line width first; the name wraps in what is left and is never cut with an
+ * ellipsis. Sizes are variables so the phone on Home can show the same rows smaller.
+ */
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--row-gap, var(--nett-space-mark-gap));
+  padding: var(--row-pad, 14px 16px);
+}
+
+.row + .row {
+  border-block-start: 1px solid var(--nett-line);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.title {
+  font-size: var(--row-title, var(--nett-type-row-title-size));
+  font-weight: var(--nett-type-row-title-weight);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.support {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--nett-muted);
+  font-size: var(--row-support, var(--nett-type-supporting-size));
+  line-height: 1.3;
+}
+
+/* The verified mark: the money-in green. */
+.verified {
+  flex: none;
+  inline-size: 1.1em;
+  block-size: 1.1em;
+  color: var(--nett-money-in);
+}
+
+/* The amount stays whole, on one line, 8 from the name. */
+.end {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  margin-inline-start: calc(var(--nett-space-name-amount-gap) - var(--row-gap, var(--nett-space-mark-gap)));
+  padding-inline-start: var(--nett-space-name-amount-gap);
+  font-size: var(--row-title, var(--nett-type-row-amount-size));
+}
+
+.endSupport {
+  color: var(--nett-muted);
+  font-size: var(--row-support, var(--nett-type-supporting-size));
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* A heading sits straight on the sheet, above its card: ink, semibold, sentence case. Never grey. */
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px 10px;
+}
+
+.groupTitle {
+  font-size: var(--group-title, var(--nett-type-section-heading-size));
+  font-weight: var(--nett-type-section-heading-weight);
+  line-height: 1.3;
+}
+
+.groupNote {
+  color: var(--nett-muted);
+  font-size: var(--row-support, var(--nett-type-supporting-size));
+  white-space: nowrap;
+}
+
+.groupLink {
+  display: inline-flex;
+  align-items: center;
+  color: var(--nett-accent-text);
+  font-size: var(--row-support, var(--nett-type-supporting-size));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.groupLink svg {
+  inline-size: 1.15em;
+  block-size: 1.15em;
+}
+
+/* The preview line: a quiet mint-washed line that says the consequence in full. */
+.preview {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--nett-action-fill) 24%, var(--nett-card));
+  font-size: var(--row-support, var(--nett-type-supporting-size));
+  line-height: 1.45;
+}
+
+.previewMark {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  margin-block-start: 1px;
+  color: var(--nett-accent-text);
+}
+
+.previewAmount {
+  font-family: var(--site-font-outfit);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The question card: the question in plain words, the guess first, then the other answers. */
+.question {
+  padding: var(--question-pad, 16px);
+  font-size: var(--row-title, var(--nett-type-body-size));
+  line-height: 1.4;
+}
+
+.questionAmount {
+  font-family: var(--site-font-outfit);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The guess is the primary button's look, with its reason under the label. */
+.guess {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-start: 12px;
+  padding: 7px 7px 7px 18px;
+  border-radius: var(--nett-radius-pill);
+  background: var(--nett-action-fill);
+  color: var(--nett-on-action);
+}
+
+.guessText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.guessLabel {
+  font-weight: 600;
+}
+
+.guessReason {
+  font-size: 0.8em;
+}
+
+.tick {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--tick-side, 34px);
+  block-size: var(--tick-side, 34px);
+  border-radius: 50%;
+  background: var(--nett-on-action);
+  color: var(--nett-action-fill);
+}
+
+.tick svg {
+  inline-size: 55%;
+  block-size: 55%;
+}
+
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 8px;
+}

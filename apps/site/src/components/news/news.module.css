@@ -1,0 +1,58 @@
+.signup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-inline-size: 460px;
+}
+
+.title {
+  font-size: var(--nett-type-section-heading-size);
+  font-weight: var(--nett-type-section-heading-weight);
+  line-height: 1.3;
+}
+
+.about {
+  color: var(--nett-muted);
+}
+
+.label {
+  font-size: var(--nett-type-supporting-size);
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* A plain text field Nett draws itself: a pill, with a border that holds 3:1 on the page. */
+.field {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: var(--nett-space-primary-button-height);
+  padding-inline: 20px;
+  border: 1px solid var(--nett-muted);
+  border-radius: var(--nett-radius-pill);
+  background: var(--nett-card);
+  color: var(--nett-text);
+  font: inherit;
+  appearance: none;
+}
+
+.field::placeholder {
+  color: var(--nett-muted);
+  opacity: 1;
+}
+
+.consent {
+  color: var(--nett-muted);
+  font-size: var(--nett-type-supporting-size);
+  line-height: 1.5;
+}
+
+@media (width >= 30rem) {
+  .row {
+    flex-direction: row;
+  }
+}

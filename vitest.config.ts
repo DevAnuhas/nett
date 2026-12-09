@@ -39,6 +39,27 @@ export default defineConfig({
         },
         test: { ...shared, name: 'web', include: ['apps/web/src/**/*.test.{ts,tsx}'] },
       },
+      {
+        // The website (apps/site), the scripts that generate its committed files (scripts/site) and
+        // Vercel's Ignored Build Step (scripts/vercel). '@/…' is apps/site/src here.
+        resolve: {
+          alias: {
+            '@/': decodeURIComponent(new URL('apps/site/src/', import.meta.url).pathname),
+            'server-only': decodeURIComponent(
+              new URL('apps/site/node_modules/server-only/empty.js', import.meta.url).pathname,
+            ),
+          },
+        },
+        test: {
+          ...shared,
+          name: 'site',
+          include: [
+            'apps/site/src/**/*.test.{ts,tsx}',
+            'scripts/site/**/*.test.ts',
+            'scripts/vercel/**/*.test.ts',
+          ],
+        },
+      },
     ],
   },
 });

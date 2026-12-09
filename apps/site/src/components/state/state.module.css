@@ -1,0 +1,92 @@
+/*
+ * Every state is designed (docs/design/components.md). Empty says what will appear and offers the
+ * way to fill it. An error says what you are looking at and what to do: amber, never red.
+ */
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+  max-inline-size: 560px;
+  padding: 28px;
+}
+
+.title {
+  font-family: var(--site-font-outfit);
+  font-size: var(--site-heading-size);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.text {
+  color: var(--nett-muted);
+  font-size: var(--site-lead-size);
+  text-wrap: pretty;
+}
+
+.statusText {
+  font-size: var(--site-lead-size);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-block-start: 8px;
+}
+
+/* The amber mark: the tile's shape in the attention colour. */
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--nett-space-mark);
+  block-size: var(--nett-space-mark);
+  border-radius: var(--nett-tile-radius);
+  background: var(--nett-attention);
+  color: var(--nett-card);
+}
+
+.mark svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+/* A plain note on the sheet: something to know, with nothing to press. */
+.note {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 16px 20px;
+  border: 1px solid var(--nett-attention);
+  border-radius: 20px;
+  background: var(--nett-card);
+}
+
+.noteMark {
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+  margin-block-start: 1px;
+  color: var(--nett-attention);
+}
+
+.noteTitle {
+  color: var(--nett-attention);
+  font-weight: 600;
+}
+
+.noteText {
+  color: var(--nett-text);
+  font-size: var(--nett-type-supporting-size);
+  line-height: 1.5;
+}
+
+@media (width >= 56rem) {
+  .state {
+    padding: 40px;
+  }
+}

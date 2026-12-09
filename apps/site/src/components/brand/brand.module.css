@@ -1,0 +1,54 @@
+/*
+ * The mark: two fanned bars, each 80% of the mark's width, the top one shifted right and mint, the
+ * bottom one in the text colour (docs/design/components.md). Each bar is 25.5% of the width high,
+ * its corners a third of that, with a gap of 15.5%: the proportions of the identity board, until
+ * brand/ carries the vector files.
+ */
+.mark {
+  --mark-width: 1.2em;
+
+  position: relative;
+  display: inline-block;
+  flex: none;
+  inline-size: var(--mark-width);
+  block-size: calc(var(--mark-width) * 0.665);
+}
+
+.bar {
+  position: absolute;
+  inline-size: 80%;
+  block-size: calc(var(--mark-width) * 0.255);
+  border-radius: calc(var(--mark-width) * 0.255 / 3);
+}
+
+.top {
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  background: var(--nett-action-fill);
+}
+
+.bottom {
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  background: var(--nett-text);
+}
+
+.mark[data-tone='slab'] .bottom {
+  background: var(--nett-slab-text);
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42em;
+  font-family: var(--site-font-outfit);
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: var(--nett-text);
+}
+
+.wordmark[data-tone='slab'] {
+  color: var(--nett-slab-text);
+}

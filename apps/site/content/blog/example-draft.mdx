@@ -1,0 +1,22 @@
+---
+title: An example post
+date: 2026-12-10
+summary: Shows how a post is written. It is a draft, so it never appears on the live website.
+draft: true
+---
+
+This post is an example. It is marked `draft: true`, so the website lists and renders it only while
+someone is working on it with `next dev`. The tests use it to check exactly that.
+
+## How a post is written
+
+A post is one `.mdx` file in `apps/site/content/blog`. Its file name is its address: this one would
+be `/blog/example-draft`.
+
+- The top of the file holds four fields: `title`, `date`, `summary` and `draft`.
+- The rest is Markdown, with [links](/support), lists, `code` and headings from `##` down.
+- Amounts are written as Nett writes them: Rs 1,250.00.
+
+> Every figure in a post is made up, like every figure in this repository.
+
+Take `draft: true` away only when the owner has approved the post.
