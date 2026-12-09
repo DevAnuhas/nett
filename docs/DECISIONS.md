@@ -1681,6 +1681,44 @@ The website deploys from `main` when its files or its packages change. The MCP p
 
 ## D-158 Three kinds of mail on three addresses
 
-**Owner decision (10 Dec 2026):** Resend on the owner's account; sign-in mail through Supabase Auth's custom SMTP from `mail.nettsavings.com`; news through Resend Broadcasts from `news.nettsavings.com`, opt-in only; `support@` and `hello@` forwarded by Cloudflare Email Routing.
+**Owner decision (10 Dec 2026):** Resend on the owner's account; sign-in mail through Supabase Auth's custom SMTP from `mail.nettsavings.com`; news through Resend Broadcasts from `news.nettsavings.com` (who gets it: D-176); `support@` and `hello@` forwarded by Cloudflare Email Routing.
 
-Engineering calls inside it: separate subdomains and keys, so news can never hurt sign-in delivery and the website's full-access key can never send sign-in mail; double opt-in built on a confirmation POST, because Resend has none and a scanner must not confirm anyone. Details: [email.md](email.md#senders-on-nettsavingscom-d-158).
+Engineering calls inside it: separate subdomains and keys, so news can never hurt sign-in delivery and the website's full-access key can never send sign-in mail; the footer's double opt-in is built on a confirmation POST, because Resend has none and a scanner must not confirm anyone. Details: [email.md](email.md#senders-on-nettsavingscom-d-158).
+
+## D-171 The App Store name is "Nett Savings"
+
+**Owner decision (10 Dec 2026).** The store listing is "Nett Savings", matching the domain and the mail senders people see. The name under the icon, and the product everywhere in its own copy, stays "Nett". Supersedes the earlier store name "Nett Ledger".
+
+## D-172 The paywall comes after the account is saved
+
+**Owner decision (10 Dec 2026).** Onboarding runs welcome, banks, payday and salary, monthly payments, the reveal, then saving the account (Apple, Google or email). The next screen offers the 14-day free trial. Nothing before it needs a subscription, and "Explore the demo" never does.
+
+## D-173 Without a subscription only Settings opens, and nothing that arrives is lost
+
+**Owner decision (10 Dec 2026).** A person in `lapsed` or `none` sees the paywall in place of every screen except Settings (subscription, Restore, Manage, export, sign out, delete). Bank SMS keep being stored, so the ledger is complete when they come back. The app API and MCP refuse the rest with `subscription_required`, checked once on the server, so an old build or an agent cannot get around it. Details: [billing.md](billing.md) §4.
+
+## D-174 App Review uses the demo and Sign in with Apple
+
+**Owner decision (10 Dec 2026).** The review notes point to "Explore the demo" for a populated synthetic workspace, and to Sign in with Apple for a fresh account that reaches the paywall and buys in the sandbox. No password sign-in is added for review.
+
+## D-175 Sri Lanka only at launch
+
+**Owner decision (10 Dec 2026).** Nett reads Sri Lankan banks only, so the App Store availability is Sri Lanka. It also keeps the listing out of the EU's trader-disclosure rules until there is a reason to sell there.
+
+## D-176 News: the footer confirms by email, onboarding's save step is ticked, and only bank codes reach Resend
+
+**Owner decision (10 Dec 2026)**, superseding the opt-in-only part of D-158. The website footer subscribes after a confirmation email. Onboarding's save step shows a box ticked by default ("Send me tips for my banks and Nett news"), with no confirmation email because sign-in just proved the address. Subscribers get a welcome email, then tips personalised by their onboarding picks, then product news.
+
+Engineering calls inside it:
+
+- **The default is one setting** (`NEWS_OPT_IN_DEFAULT`), so it can be turned off without a code change if legal review finds a ticked box is not consent under Sri Lanka's PDPA.
+- **Nett's database is the consent record** (when, where, which wording, every unsubscribe); Resend holds the list and the sending. Unsubscribes made in Resend come back by webhook.
+- **Minimal personalisation data:** bank codes and setup progress only. Amounts, salary, payday, balances and ledger data never reach Resend.
+
+## D-177 Paid tiers start on the day the subscription goes on sale
+
+**Owner decision (10 Dec 2026).** Everything stays on free plans until then. Vercel's Hobby plan is for non-commercial use only, so the account moves to Pro when the subscription goes on sale. Resend's free plan (100 emails a day, sign-in mail included) is the other likely step once welcome and tip emails grow.
+
+## D-178 Google's consent screen may show the Supabase address
+
+**Owner decision (10 Dec 2026).** Without Supabase's paid custom domain, Google shows the project's `supabase.co` host during Google sign-in. Accepted for launch; revisit after it.
