@@ -3,37 +3,20 @@
  * Toasts keep each amount whole on one line ("Ama paid you Rs 2,000.00", a bank feed refusal with
  * Add anyway or Move anyway): a toast is narrow on a phone. The words are unchanged.
  */
-import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { toast } from 'sonner';
+import { act, cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { Toaster } from '@/components/ui/sonner';
+import { wholeRuns } from '@/lib/testing/whole-runs';
+import { dismissToasts, toastSaying } from './testing';
 import { overrideToast, showToast } from './toasts';
 
 function noop(): void {
   // Not pressed here.
 }
 
-function wholeRuns(root: ParentNode): (string | null)[] {
-  return [...root.querySelectorAll('span.whitespace-nowrap')].map((el) => el.textContent);
-}
-
-/**
- * The toast (sonner's list item) whose words include `text`, once it is on the page. Waits for that
- * toast in particular: an earlier test's toast may still be leaving.
- */
-async function toastSaying(text: string): Promise<HTMLElement> {
-  return vi.waitFor(() => {
-    const item = screen.queryAllByRole('listitem').find((li) => li.textContent.includes(text));
-    if (item === undefined) throw new Error(`no toast saying ${text}`);
-    return item;
-  });
-}
-
 describe('toast words', () => {
   afterEach(async () => {
-    await act(async () => {
-      toast.dismiss();
-    });
+    await dismissToasts();
     cleanup();
   });
 

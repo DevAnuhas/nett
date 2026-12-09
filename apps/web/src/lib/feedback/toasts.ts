@@ -2,6 +2,9 @@
  * Nett's toasts in one place (UI run 6). Any toast that offers an action (Undo, View) stays up for
  * ACTION_TOAST_MS so there is time to read it and reach the button: the owner's rule is ≥ 8 s.
  * Sonner also pauses the timer while the toast is hovered or the page is hidden.
+ *
+ * Every toast goes through these helpers, so each amount in it stays whole: outside lib/feedback, only
+ * the Toaster itself and the design page may import sonner (lint: no-restricted-imports).
  */
 import { createElement } from 'react';
 import type { ReactNode } from 'react';

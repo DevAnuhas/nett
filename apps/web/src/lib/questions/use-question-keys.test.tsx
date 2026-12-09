@@ -7,6 +7,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VoidConfirm } from '@/components/questions/void-confirm';
+import { focusReturned } from '@/lib/testing/focus-return';
 import { stubViewport } from '@/lib/testing/sheet';
 import type { QuestionKeyCommand } from './keys';
 import { useQuestionKeys } from './use-question-keys';
@@ -27,8 +28,9 @@ async function press(key: string): Promise<void> {
 }
 
 describe('useQuestionKeys', () => {
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await focusReturned();
     document.body.innerHTML = '';
     vi.unstubAllGlobals();
   });

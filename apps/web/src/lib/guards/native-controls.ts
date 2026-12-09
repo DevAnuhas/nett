@@ -55,7 +55,7 @@ export function stripComments(source: string): string {
 }
 
 /** The 1-based line of a character offset. */
-function lineAt(source: string, offset: number): number {
+export function lineAt(source: string, offset: number): number {
   let line = 1;
   for (let i = 0; i < offset; i += 1) if (source[i] === '\n') line += 1;
   return line;

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { HeldBankMessage } from '@nett/server/contracts.ts';
+import { wholeRuns } from '@/lib/testing/whole-runs';
 import { HeldMessageList } from './held-message-list';
 
 const TODAY = '2026-12-04';
@@ -24,10 +25,6 @@ function messageOf(container: HTMLElement): HTMLElement {
   const found = container.querySelector<HTMLElement>('li p');
   if (found === null) throw new Error('no message');
   return found;
-}
-
-function wholeRuns(root: ParentNode): (string | null)[] {
-  return [...root.querySelectorAll('span.whitespace-nowrap')].map((el) => el.textContent);
 }
 
 describe('<HeldMessageList>', () => {

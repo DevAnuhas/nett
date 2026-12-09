@@ -1,35 +1,78 @@
 /**
  * The owner's look rule (9 Dec 2026): headings, and labels used as headings, are ink with real
- * weight, never small grey sub-headings (they read as the generic look he dislikes). This finds a
- * heading element (h1–h6, a table's th, a fieldset's legend, a menu's label) whose own classes make
- * it grey, in TSX/JSX source. Pure.
+ * weight in sentence case, never small grey text or letter-spaced capitals (they read as the generic
+ * look he dislikes). This finds a heading element whose own opening tag makes it grey, all capitals
+ * or widely tracked, in TSX/JSX source. Pure.
  *
- * Over the whole file, because the formatter wraps an element's attributes onto the next lines. A
- * heading that inherits grey from a wrapper, or takes its classes from a variable, needs review.
+ * Headings: h1–h6, a table's th, a fieldset's legend, a menu's label, and the card, sheet, dialog,
+ * drawer, confirmation and field titles and legends. It reads the whole opening tag, however the
+ * formatter wrapped it and wherever the class sits (`cn(…)`, a ternary, a template, after an arrow
+ * function). A heading that inherits grey from a wrapper, or takes its classes from a variable
+ * defined elsewhere, needs review.
  */
-import { stripComments } from './native-controls';
+import { lineAt, stripComments } from './native-controls';
 
 export interface GreyHeading {
   /** 1-based line in the file. */
   line: number;
   /** The element found. */
   element: string;
+  /** The class that breaks the rule. */
+  look: string;
 }
 
-const GREY_HEADING =
-  /<(?<element>h[1-6]|th|legend|DropdownMenuLabel)\b[^>]*?\bclassName=\{?["'`][^"'`]*\b(?:text-muted-foreground|text-subtle)\b/gu;
+const HEADING =
+  /<(?<element>h[1-6]|th|legend|DropdownMenuLabel|CardTitle|SheetTitle|DialogTitle|DrawerTitle|AlertDialogTitle|FieldLegend|FieldTitle)(?![\w.-])/gu;
 
-function lineAt(source: string, offset: number): number {
-  let line = 1;
-  for (let i = 0; i < offset; i += 1) if (source[i] === '\n') line += 1;
-  return line;
+/** Grey text, all capitals, or wide letter-spacing, as a whole class (`md:uppercase` counts). */
+const LOOK =
+  /(?<![\w-])(?<look>text-muted-foreground|text-subtle|uppercase|tracking-wide(?:r|st)?)(?![\w-])/u;
+
+/** The index of the quote that closes the string opening at `start`. */
+function stringEnd(code: string, start: number): number {
+  const quote = code[start];
+  let i = start + 1;
+  while (i < code.length && code[i] !== quote) {
+    if (code[i] === '\\') i += 1;
+    i += 1;
+  }
+  return i;
 }
 
-/** Every heading in one file's source whose own classes make it grey, in line order. */
+/**
+ * Where the opening tag that continues at `from` ends: just past the first `>` outside braces,
+ * strings and templates. So `=>`, `a > b` in an expression, `>` in a string and JSX passed as a prop
+ * all stay inside the tag. An apostrophe in JSX text passed as a prop reads as a string start and can
+ * carry the scan past the tag: that errs towards a finding, which then needs review.
+ */
+function tagEnd(code: string, from: number): number {
+  const stack: ('code' | 'template')[] = [];
+  for (let i = from; i < code.length; i += 1) {
+    const ch = code[i];
+    if (stack.at(-1) === 'template') {
+      if (ch === '\\') i += 1;
+      else if (ch === '`') stack.pop();
+      else if (ch === '$' && code[i + 1] === '{') {
+        stack.push('code');
+        i += 1;
+      }
+    } else if (ch === '"' || ch === "'") i = stringEnd(code, i);
+    else if (ch === '`') stack.push('template');
+    else if (ch === '{') stack.push('code');
+    else if (ch === '}') stack.pop();
+    else if (ch === '>' && stack.length === 0) return i + 1;
+  }
+  return code.length;
+}
+
+/** Every heading in one file's source whose own opening tag breaks the look rule, in line order. */
 export function findGreyHeadings(source: string): GreyHeading[] {
   const code = stripComments(source);
-  return [...code.matchAll(GREY_HEADING)].map((match) => ({
-    line: lineAt(code, match.index),
-    element: match.groups?.element ?? '',
-  }));
+  return [...code.matchAll(HEADING)].flatMap((match) => {
+    const tag = code.slice(match.index, tagEnd(code, match.index + match[0].length));
+    const look = LOOK.exec(tag)?.groups?.look;
+    return look === undefined
+      ? []
+      : [{ line: lineAt(code, match.index), element: match.groups?.element ?? '', look }];
+  });
 }

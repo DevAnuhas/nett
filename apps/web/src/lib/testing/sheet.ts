@@ -1,5 +1,6 @@
-import { act, fireEvent } from '@testing-library/react';
+import { fireEvent } from '@testing-library/react';
 import { expect, vi } from 'vitest';
+import { focusReturned } from './focus-return';
 
 /**
  * Stubs matchMedia so every media query answers `wide`: true is the desktop layout (the 768 px
@@ -36,10 +37,5 @@ export async function sheetsClosed(): Promise<void> {
     endCloseAnimations();
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
-  await act(async () => {
-    // oxlint-disable-next-line promise/avoid-new -- one task later, after Radix's own setTimeout(0)
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
-  });
+  await focusReturned();
 }

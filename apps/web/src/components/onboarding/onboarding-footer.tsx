@@ -2,9 +2,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useTransition } from 'react';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { updateProfileAction } from '@/lib/actions/settings';
+import { problemToast } from '@/lib/feedback/toasts';
 import { nextStep, ONBOARDING_STEPS, stepHref } from '@/lib/onboarding/steps';
 import type { OnboardingStep } from '@/lib/onboarding/steps';
 
@@ -27,7 +27,7 @@ export function OnboardingFooter({ step, trackFromDefault }: OnboardingFooterPro
         const start = trackFromDefault === null ? {} : { trackFrom: trackFromDefault };
         const result = await updateProfileAction({ onboarding, ...start });
         if (result.ok) router.push(to);
-        else toast(result.error.title, { description: result.error.message });
+        else problemToast(result.error);
       });
     },
     [router, trackFromDefault],

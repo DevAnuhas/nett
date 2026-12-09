@@ -2,11 +2,11 @@
 import { Check, Copy } from 'lucide-react';
 import { useCallback, useState, useTransition } from 'react';
 import type { FocusEvent } from 'react';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { showToast } from '@/lib/feedback/toasts';
 
 interface CopyFieldProps {
   id: string;
@@ -37,9 +37,9 @@ export function CopyField({
       try {
         await navigator.clipboard.writeText(value);
         setCopied(true);
-        toast('Copied');
+        showToast('Copied');
       } catch {
-        toast('Could not copy', { description: 'Select the text and copy it yourself.' });
+        showToast('Could not copy', 'Select the text and copy it yourself.');
       }
     });
   }, [value]);
