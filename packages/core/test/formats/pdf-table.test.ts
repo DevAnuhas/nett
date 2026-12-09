@@ -177,7 +177,7 @@ describe('one page', () => {
     (footer) => {
       const sheet = pdfSheet([page([...heading(100), text(280, 800, footer)])]);
       expect(sheet.rows).toStrictEqual([['Date', 'Description', 'Debit', 'Credit', 'Balance']]);
-      expect(sheet.dropped).toStrictEqual([{ page: 0, afterRow: 0 }]);
+      expect(sheet.dropped).toStrictEqual([{ page: 0, afterRow: 0, couldHidePayment: false }]);
     },
   );
 
@@ -253,7 +253,7 @@ describe('several pages', () => {
     expect(sheet.pageStarts).toStrictEqual([0, 5, 8]);
     // Page 1's footer lines go after its last payment, pages 2 and 3 lose their address too.
     expect(sheet.dropped.filter((d) => d.page === 0).every((d) => d.afterRow === 4)).toBe(true);
-    expect(sheet.dropped.at(-1)).toStrictEqual({ page: 2, afterRow: 10 });
+    expect(sheet.dropped.at(-1)).toStrictEqual({ page: 2, afterRow: 10, couldHidePayment: false });
   });
 
   it('drops the repeated top block and footers when the heading is printed only once', () => {
@@ -328,8 +328,8 @@ describe('several pages', () => {
     const sheet = pdfSheet(pages);
     expect(sheet.rows.filter((r) => r[1] === 'ATM')).toStrictEqual([]);
     expect(sheet.dropped).toStrictEqual([
-      { page: 0, afterRow: 0 },
-      { page: 1, afterRow: 1 },
+      { page: 0, afterRow: 0, couldHidePayment: true },
+      { page: 1, afterRow: 1, couldHidePayment: true },
     ]);
   });
 });

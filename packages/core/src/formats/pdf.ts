@@ -377,8 +377,12 @@ function withBlankPages(sheet: PdfSheet, kinds: readonly PageKind[]): PdfTableRe
   const lastText = kinds.findLastIndex((k) => k === 'text' || k === 'scan_like');
   for (const [p, kind] of kinds.entries()) {
     if (kind !== 'blank') continue;
-    if (p > lastText) sheet.dropped.push({ page: p, afterRow: sheet.rows.length - 1 });
-    else if (p >= headingPage) return failed('blank_page', `page ${p + 1}`);
+    // A blank page may be one whose only picture PDF.js dropped: it could have held payments.
+    if (p > lastText) {
+      sheet.dropped.push({ page: p, afterRow: sheet.rows.length - 1, couldHidePayment: true });
+    } else if (p >= headingPage) {
+      return failed('blank_page', `page ${p + 1}`);
+    }
   }
   return null;
 }

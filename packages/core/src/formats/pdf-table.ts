@@ -39,8 +39,11 @@ export interface PdfSheet {
   unclearRows: number[];
   /** Rows printed at the bottom of two or more pages with amounts and no date (§4's page totals). */
   pageTotalRows: number[];
-  /** Furniture and page numbers left out, each with the row it followed (-1: none yet). */
-  dropped: { page: number; afterRow: number }[];
+  /**
+   * Furniture and page numbers left out, each with the row it followed (-1: none yet), and whether
+   * it held a number other than a page number (so could have been a payment).
+   */
+  dropped: { page: number; afterRow: number; couldHidePayment: boolean }[];
 }
 
 const MIN_FONT_SIZE = 2;
@@ -491,7 +494,8 @@ export function pdfSheet(placed: readonly PlacedPage[]): PdfSheet {
       }
       if (inBlock.has(at)) continue;
       if (dropped.has(line)) {
-        sheet.dropped.push({ page: p, afterRow: sheet.rows.length - 1 });
+        const couldHidePayment = DIGIT.test(furnitureKey(line, p + 1, pages.length));
+        sheet.dropped.push({ page: p, afterRow: sheet.rows.length - 1, couldHidePayment });
         continue;
       }
       const row = sheet.rows.length;

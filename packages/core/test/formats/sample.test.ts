@@ -424,7 +424,14 @@ describe('statementSample', () => {
       ['#', '#'],
     ]);
     expect(
-      statementSample({ container: 'csv', delimiter: ',', date1904: false, sheets: [[['']]] }),
+      statementSample({
+        container: 'csv',
+        delimiter: ',',
+        date1904: false,
+        sheets: [[['']]],
+        reader: null,
+        pdf: null,
+      }),
     ).toBeNull();
   });
 

@@ -182,7 +182,7 @@ describe('scans, hidden text and blank pages', () => {
       'blank_page',
     );
     const trailing = await readPdfTable(writePdf({ pages: [statementPage(), blank] }));
-    expect(droppedOf(trailing)).toStrictEqual([{ page: 1, afterRow: 3 }]);
+    expect(droppedOf(trailing)).toStrictEqual([{ page: 1, afterRow: 3, couldHidePayment: true }]);
   });
 });
 
@@ -215,7 +215,7 @@ describe('pictures that could vanish, and limits', () => {
       'blank_page',
     );
     const atEnd = await readPdfTable(writePdf({ pages: [statementPage(), lost] }));
-    expect(droppedOf(atEnd).at(-1)).toStrictEqual({ page: 1, afterRow: 3 });
+    expect(droppedOf(atEnd).at(-1)).toStrictEqual({ page: 1, afterRow: 3, couldHidePayment: true });
   });
 
   it('refuses more pages than the limit before reading any', async () => {

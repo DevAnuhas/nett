@@ -8,7 +8,7 @@
  */
 import { cellText } from '../parsers/shared/sheet.ts';
 import type { Cell, StatementTable, TableContainer } from './table.ts';
-import { isBlankRow } from './table.ts';
+import { inHeaderWindow, isBlankRow, locateHeader, rowLabels } from './table.ts';
 
 /** At most this many non-empty rows above the header go in the sample. */
 export const SAMPLE_ROWS_ABOVE = 10;
@@ -188,6 +188,11 @@ export interface StatementSample {
   sheet: number;
   /** For each sample row, its row index in that sheet. */
   rowIndex: number[];
+  /**
+   * The row of the sheet the sample is anchored on: the heading apply will find again (§3.2), or
+   * null when no heading was found. Never sent.
+   */
+  headingRow: number | null;
 }
 
 /**
@@ -240,12 +245,19 @@ interface HeaderGuess {
   run: number;
 }
 
-/** The header-like row followed by the longest run of rows with digits (the transactions). */
-function guessHeader(rows: readonly Cell[][], filled: readonly number[]): HeaderGuess | null {
+/**
+ * The header-like row followed by the longest run of rows with digits (the transactions); only a
+ * row `canHead` allows (inside the heading window) may be the header, its run may go past it.
+ */
+function guessHeader(
+  rows: readonly Cell[][],
+  filled: readonly number[],
+  canHead: (row: number) => boolean,
+): HeaderGuess | null {
   let best: HeaderGuess | null = null;
   for (const [k, at] of filled.entries()) {
     const row = rows[at];
-    if (row === undefined || !looksLikeHeader(row)) continue;
+    if (row === undefined || !canHead(at) || !looksLikeHeader(row)) continue;
     let run = 0;
     for (const next of filled.slice(k + 1)) {
       const r = rows[next];
@@ -257,12 +269,18 @@ function guessHeader(rows: readonly Cell[][], filled: readonly number[]): Header
   return best;
 }
 
-function sampleOf(table: StatementTable, sheet: number, indexes: readonly number[]): StatementSample {
+function sampleOf(
+  table: StatementTable,
+  at: { sheet: number; headingRow: number | null },
+  indexes: readonly number[],
+): StatementSample {
+  const { sheet, headingRow } = at;
   const rows = table.sheets[sheet] ?? [];
   const width = Math.min(SAMPLE_COLUMNS, Math.max(0, ...indexes.map((i) => rows[i]?.length ?? 0)));
   return {
     container: table.container,
     sheet,
+    headingRow,
     rowIndex: [...indexes],
     rows: indexes.map((i) => Array.from({ length: width }, (_, c) => maskedCell(rows[i]?.[c]))),
   };
@@ -278,23 +296,37 @@ function sampleOf(table: StatementTable, sheet: number, indexes: readonly number
  * test reads these constants): change the two together.
  */
 export function statementSample(table: StatementTable): StatementSample | null {
-  let chosen: { sheet: number; guess: HeaderGuess; filled: number[] } | null = null;
+  const anchor = anchorOf(table);
+  if (anchor !== null) {
+    const filled = filledRows(table.sheets[anchor.sheet] ?? []);
+    const k = filled.indexOf(anchor.row);
+    const indexes = filled.slice(Math.max(0, k - SAMPLE_ROWS_ABOVE), k + 1 + SAMPLE_DATA_ROWS);
+    return sampleOf(table, { sheet: anchor.sheet, headingRow: anchor.row }, indexes);
+  }
   for (const [sheet, rows] of table.sheets.entries()) {
     const filled = filledRows(rows);
-    const guess = guessHeader(rows, filled);
-    if (guess !== null && (chosen === null || guess.run > chosen.guess.run)) {
-      chosen = { sheet, guess, filled };
+    if (filled.length > 0) {
+      return sampleOf(table, { sheet, headingRow: null }, filled.slice(0, SAMPLE_FALLBACK_ROWS));
     }
   }
-  if (chosen !== null) {
-    const { sheet, guess, filled } = chosen;
-    const k = filled.indexOf(guess.at);
-    const indexes = filled.slice(Math.max(0, k - SAMPLE_ROWS_ABOVE), k + 1 + SAMPLE_DATA_ROWS);
-    return sampleOf(table, sheet, indexes);
-  }
-  for (const [sheet, rows] of table.sheets.entries()) {
-    const filled = filledRows(rows);
-    if (filled.length > 0) return sampleOf(table, sheet, filled.slice(0, SAMPLE_FALLBACK_ROWS));
-  }
   return null;
+}
+
+/**
+ * Where the sample is anchored (§3.2): a PDF's table heading as its reader chose it; otherwise the
+ * heading guess with the longest run of data rows, found only inside the heading window and moved
+ * to the first row with the same labels, which is where apply finds it again (`locateHeader`).
+ */
+function anchorOf(table: StatementTable): { sheet: number; row: number } | null {
+  if (table.pdf !== null) {
+    return table.pdf.headingRow === null ? null : { sheet: 0, row: table.pdf.headingRow };
+  }
+  let chosen: { sheet: number; guess: HeaderGuess } | null = null;
+  for (const [sheet, rows] of table.sheets.entries()) {
+    const guess = guessHeader(rows, filledRows(rows), (row) => inHeaderWindow(table, row));
+    if (guess !== null && (chosen === null || guess.run > chosen.guess.run)) chosen = { sheet, guess };
+  }
+  if (chosen === null) return null;
+  const heading = table.sheets[chosen.sheet]?.[chosen.guess.at] ?? [];
+  return locateHeader(rowLabels(heading), table) ?? { sheet: chosen.sheet, row: chosen.guess.at };
 }
