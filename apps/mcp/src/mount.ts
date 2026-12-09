@@ -87,9 +87,12 @@ function bodiless(method: string | undefined): boolean {
 
 function bodyOf(req: ExpressRequest): Body {
   if (bodiless(req.method)) return { kind: 'none' };
-  // Express's JSON parser reads the whole stream and accepts only an object or an array.
+  // Express's JSON parser reads the whole stream and accepts only an object or an array, and reads
+  // an empty body as {}: a declared length of 0 was nothing, and goes on as nothing. (An empty body
+  // sent in chunks, with no length, cannot be told from {} once parsed: D-168.)
   if (req.readableEnded) {
-    return typeof req.body === 'object' && req.body !== null
+    const empty = req.headers['content-length'] === '0';
+    return typeof req.body === 'object' && req.body !== null && !empty
       ? { kind: 'text', text: JSON.stringify(req.body) }
       : { kind: 'text', text: '' };
   }

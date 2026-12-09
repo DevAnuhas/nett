@@ -110,11 +110,19 @@ async function post(origin: string, path: string, init: Sent): Promise<Response>
   return fetch(`${origin}${path}`, request);
 }
 
-/** A GET with a JSON body, which fetch cannot send and Express still parses: its status and text. */
-async function getWithBody(origin: string, body: string): Promise<{ status: number; text: string }> {
+/**
+ * A request fetch cannot send, written with Node's client: a GET with a JSON body, or a POST whose
+ * body is sent in chunks with none in them (fetch declares a length of 0 for an empty stream).
+ */
+async function rawSend(
+  origin: string,
+  method: 'GET' | 'POST',
+  headers: Record<string, string>,
+  body: string,
+): Promise<{ status: number; text: string }> {
   const sent = httpRequest(`${origin}/mcp`, {
-    method: 'GET',
-    headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) },
+    method,
+    headers: { 'content-type': 'application/json', ...headers },
   });
   sent.end(body);
   const emitted: unknown[] = await once(sent, 'response');
@@ -124,6 +132,10 @@ async function getWithBody(origin: string, body: string): Promise<{ status: numb
   let text = '';
   for await (const chunk of res) text += String(chunk);
   return { status: res.statusCode ?? 0, text };
+}
+
+async function getWithBody(origin: string, body: string): Promise<{ status: number; text: string }> {
+  return rawSend(origin, 'GET', { 'content-length': String(Buffer.byteLength(body)) }, body);
 }
 
 function toolCall(name: string, args: unknown): string {
@@ -259,6 +271,20 @@ describe('apps/mcp production build', () => {
         body: { error: 'not_found', error_description: 'Nett serves MCP at /mcp.' },
       })),
     );
+  });
+
+  it('reads an empty body sent in chunks as {}, the one empty body it cannot tell apart (D-168)', async () => {
+    const { token } = await readToken();
+    const mcp = { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream' };
+    const [declared, chunked] = await Promise.all([
+      rawSend(running.origin, 'POST', { ...mcp, 'content-length': '0' }, ''),
+      rawSend(running.origin, 'POST', { ...mcp, 'transfer-encoding': 'chunked' }, ''),
+    ]);
+    const codes = [declared, chunked].map(
+      ({ text }) => z.object({ error: z.object({ code: z.number() }) }).parse(JSON.parse(text)).error.code,
+    );
+    // Declared empty: today's parse error. Chunked empty: {} after Express, not a JSON-RPC message.
+    expect(codes).toStrictEqual([-32_700, -32_600]);
   });
 
   it('refuses an upload over the ceiling sent without a declared length, as one with a length', async () => {

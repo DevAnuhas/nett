@@ -45,6 +45,7 @@ const NOT_A_MESSAGE = {
  * framework's strict JSON parser refuses as not JSON).
  */
 const NOT_JSON_RPC: readonly (readonly [string, { error: typeof NOT_JSON; used: boolean }])[] = [
+  ['', { error: NOT_JSON, used: false }],
   ['{nope', { error: NOT_JSON, used: false }],
   ['[1,', { error: NOT_JSON, used: false }],
   ['{"jsonrpc":"2.0","id":1,"method":', { error: NOT_JSON, used: false }],
