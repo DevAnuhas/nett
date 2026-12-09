@@ -84,19 +84,26 @@ struct InstitutionListTests {
     #expect(list.state == .failed(APIError.offline.userMessage))
   }
 
+  /// The read is held at a gate, not slowed by a sleep: a test that waited for `isLoading` in a
+  /// loop could miss it and spin for good, and a sleep could end before the cancel on a busy runner
+  /// (10 Dec 2026: both hung hosted `swift test` past its time limit).
   @Test("a read while one is in flight starts no second one, and a cancelled first read needs a read again")
   func oneReadAtATime() async {
-    let api = MockNettAPI(latency: .seconds(30))
+    let api = GatedAPI()
+    await api.hold(.institutions)
     let list = InstitutionList(api: api)
     let first = Task { await list.load() }
-    while !list.isLoading { await Task.yield() }
-    #expect(!list.needsLoad, "a read is in flight")
+    await api.arrived(.institutions)
+    #expect(list.isLoading && !list.needsLoad, "a read is in flight")
     await list.load()
     #expect(list.isLoading, "the second call returned and left the first read running")
     first.cancel()
+    // A cancelled request throws, as URLSession's does; the cancelled read sets nothing.
+    await api.fail(.institutions, with: .offline)
+    await api.release(.institutions)
     await first.value
-    #expect(await api.calls.filter { $0 == "institutions" }.count == 1)
-    #expect(list.needsLoad && list.state == .loading)
+    #expect(await api.calls.filter { $0 == .institutions }.count == 1)
+    #expect(list.needsLoad && list.state == .loading && list.loadError == nil)
   }
 
   @Test("a row names the bank, or says loading or couldn't load: never the catalogue's code")

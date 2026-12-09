@@ -25,12 +25,23 @@ struct FlowLayoutTests {
     #expect(flowed.runs(of: Self.ink, atX: 10).count == alone.runs(of: Self.ink, atX: 10).count, "every line drawn")
   }
 
+  static func pair() -> some View {
+    FlowLayout(spacing: 6) {
+      chip("Verified")
+      chip("Estimated")
+    }
+  }
+
   @Test("short chips share a line, and wrap onto the next when the row is full")
   func shortChipsFlow() throws {
-    let oneLine = try Rendered(Self.chip("Verified"), width: nil)
-    let two = try Rendered(FlowLayout(spacing: 6) { Self.chip("Verified"); Self.chip("Estimated") }, width: 400)
-    #expect(two.size.height == oneLine.size.height, "side by side")
-    let stacked = try Rendered(FlowLayout(spacing: 6) { Self.chip("Verified"); Self.chip("Estimated") }, width: oneLine.size.width + 10)
-    #expect(stacked.size.height == oneLine.size.height * 2 + 6, "one per line")
+    let verified = try Rendered(Self.chip("Verified"), width: nil)
+    let estimated = try Rendered(Self.chip("Estimated"), width: nil)
+    let two = try Rendered(Self.pair(), width: 400)
+    #expect(two.size.height == max(verified.size.height, estimated.size.height), "side by side")
+    // Room for either chip on its own line, not for both on one. The row is wider than the wider
+    // chip: one only as wide as "Verified" would make the longer "Estimated" wrap inside itself.
+    let row = max(verified.size.width, estimated.size.width) + 10
+    let stacked = try Rendered(Self.pair(), width: row)
+    #expect(stacked.size.height == verified.size.height + 6 + estimated.size.height, "one per line")
   }
 }
