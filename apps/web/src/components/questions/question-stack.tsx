@@ -19,6 +19,8 @@ interface QuestionStackProps {
   variant: 'home' | 'page';
   /** `/questions?q=<id>`: bring this question to the front (page only). */
   focusId?: string | null;
+  /** Today in the owner's time zone, by the server's clock (the AI preview's dates). */
+  today: string;
 }
 
 const LINK_MISSED = (
@@ -33,6 +35,7 @@ export function QuestionStack({
   canExplain = false,
   variant,
   focusId = null,
+  today,
 }: QuestionStackProps) {
   const stack = useQuestionStack(questions, focusId);
   const missed = stack.missedLink ? LINK_MISSED : null;
@@ -130,6 +133,7 @@ export function QuestionStack({
           onOpenChange={handlePickerOpenChange}
           onAnswer={handleCustom}
           returnFocus={returnFocus}
+          today={today}
         />
       </div>
     </div>

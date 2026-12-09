@@ -101,6 +101,7 @@ function Stack({ initial }: { initial: typeof fixtureQuestions }) {
           onOpenChange={handlePickerOpenChange}
           onAnswer={handleAnswer}
           returnFocus={returnFocus}
+          today="2026-12-04"
         />
       </div>
     </section>

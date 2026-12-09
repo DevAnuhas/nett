@@ -85,7 +85,13 @@ describe('something else confirmation', () => {
     const sheet = () => (
       // oxlint-disable-next-line react/jsx-no-constructed-context-values -- one router value per scenario
       <AppRouterContext.Provider value={router}>
-        <SomethingElseSheet target={target} picker={null} onOpenChange={onOpenChange} onAnswer={onAnswer} />
+        <SomethingElseSheet
+          target={target}
+          picker={null}
+          onOpenChange={onOpenChange}
+          onAnswer={onAnswer}
+          today="2026-12-04"
+        />
       </AppRouterContext.Provider>
     );
     const shrink = testViewport();
