@@ -29,7 +29,8 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
     steps:
-      # The key must never reach a machine that outlives the job: refuse anything but GitHub's own runners.
+      # A runner that outlives the job must never get the key written to its disk: refuse anything but
+      # GitHub's own runners. (The environment's approval is what keeps the secrets from other jobs.)
       - name: Only on a GitHub-hosted runner
         run: test "$RUNNER_ENVIRONMENT" = github-hosted
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -65,7 +66,7 @@ jobs:
       - name: Next build number
         run: |
           n=$(bun scripts/appstore/build-number.ts)
-          printf '%s' "$n" | grep -qxE '[0-9]+' || { echo "::error::Not a build number: $n"; exit 1; }
+          case "$n" in ''|*[!0-9]*) echo "::error::Not a build number"; exit 1;; esac
           echo "Build $n"
           echo "BUILD_NUMBER=$n" >> "$GITHUB_ENV"
       - name: Archive (signed through App Store Connect)
@@ -95,7 +96,7 @@ jobs:
           PLIST
           # The team comes from the one place the app's identity lives.
           team=$(sed -n 's/^DEVELOPMENT_TEAM = //p' apps/ios/Config/Identity.xcconfig)
-          printf '%s' "$team" | grep -qxE '[A-Z0-9]{10}' || { echo "::error::No DEVELOPMENT_TEAM in Identity.xcconfig"; exit 1; }
+          case "$team" in [A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]) ;; *) echo "::error::No DEVELOPMENT_TEAM in Identity.xcconfig"; exit 1;; esac
           plutil -replace teamID -string "$team" "$RUNNER_TEMP/ExportOptions.plist"
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Nett.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \

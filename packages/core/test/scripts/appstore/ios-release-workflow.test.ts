@@ -10,15 +10,16 @@ import { repoText } from '../../../../../scripts/ci/e2e-settings.ts';
 const WORKFLOW = '.github/workflows/ios-release.yml';
 const REPO_GUARD = "if: github.ref == 'refs/heads/main' && github.repository == 'DevAnuhas/nett'";
 
-/** Each job under `jobs:`, as its own text (the lines indented under its two-space key). */
+/** Each job under `jobs:`, as its own text. Comments and blank lines never end the block; a quoted key or a trailing comment is still a key. */
 function jobs(yml: string): Map<string, string> {
   const lines = yml.slice(yml.indexOf('\njobs:\n') + '\njobs:\n'.length).split('\n');
   const found = new Map<string, string>();
   let name = '';
   for (const line of lines) {
-    const key = /^ {2}(?<job>[\w-]+):\s*$/u.exec(line)?.groups?.job;
+    const filler = line.trim() === '' || line.trimStart().startsWith('#');
+    const key = /^ {2}['"]?(?<job>[\w-]+)['"]?:\s*(?:#.*)?$/u.exec(line)?.groups?.job;
     if (key !== undefined) name = key;
-    else if (name !== '' && /^\S/u.test(line)) break;
+    else if (!filler && /^\S/u.test(line)) break;
     else if (name !== '') found.set(name, `${found.get(name) ?? ''}${line}\n`);
   }
   return found;
@@ -31,7 +32,7 @@ function runBodies(yml: string): string[] {
     const one = /^(?<indent> *)(?:- )?run: (?<value>.*)$/u.exec(line);
     if (one?.groups === undefined) return [];
     const value = one.groups.value ?? '';
-    if (value !== '|') return [value];
+    if (!/^[|>][-+]?$/u.test(value)) return [value];
     const indent = (one.groups.indent ?? '').length;
     const rest = lines.slice(i + 1);
     const end = rest.findIndex((l) => l.trim() !== '' && l.length - l.trimStart().length <= indent);
@@ -107,22 +108,24 @@ describe('the TestFlight release workflow', () => {
   it('never runs two uploads at once, and checks the build number is digits', async () => {
     const yml = await repoText(WORKFLOW);
     expect(yml).toMatch(/^concurrency:\n {2}group: ios-release\n {2}cancel-in-progress: false$/mu);
-    expect(yml).toContain(`grep -qxE '[0-9]+'`);
+    expect(yml).toContain(`case "$n" in ''|*[!0-9]*)`);
   });
 });
 
 describe('the workflow reading helpers', () => {
   it('see a second job and a one-line run', () => {
-    const yml = `on:
-  workflow_dispatch:
-jobs:
-  a:
-    steps:
-      - run: echo \${{ secrets.X }}
-  b:
-    environment: x
-`;
+    const yml = `on:\n  workflow_dispatch:\njobs:\n  a:\n    steps:\n      - run: echo \${{ secrets.X }}\n  b:\n    environment: x\n`;
     expect([...jobs(yml).keys()]).toStrictEqual(['a', 'b']);
     expect(runBodies(yml)).toStrictEqual([`echo \${{ secrets.X }}`]);
+  });
+
+  it('see a job after a column-0 comment, a quoted key and a key with a comment', () => {
+    const yml = `jobs:\n  a:\n    x: 1\n# a note\n  "b":\n    y: 2\n  c: # trailing\n    z: 3\n`;
+    expect([...jobs(yml).keys()]).toStrictEqual(['a', 'b', 'c']);
+  });
+
+  it('read every block style of run', () => {
+    const yml = `      - run: |-\n          echo one\n      - run: >\n          echo two\n      - run: |\n          echo three\n`;
+    expect(runBodies(yml).map((b) => b.trim())).toStrictEqual(['echo one', 'echo two', 'echo three']);
   });
 });

@@ -20,18 +20,18 @@ How the iPhone app reaches TestFlight and the App Store record, and who does wha
 
 **The guard is the `testflight` environment, not the file.** A run started on another branch uses that branch's copy of the workflow, so what keeps the key safe is the environment's own settings, set on GitHub and checked on 10 Dec 2026:
 
-| Setting               | Value                                                                                                   |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| Deployment branches   | Selected branches: `main` only (not "protected branches", which would take any branch a ruleset covers) |
-| Required reviewers    | The owner; every run waits for his approval before a job can read a secret                              |
-| Administrators bypass | Off                                                                                                     |
-| Secrets               | `ASC_KEY_P8`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, only here                                                  |
+| Setting               | Value                                                                                                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deployment branches   | Selected branches: `main` only (not "protected branches", which would take any branch a ruleset covers)                                                                                                          |
+| Required reviewers    | The owner; every run waits for his approval before a job can read a secret. Agents act through the same GitHub account, so the rule is that no agent ever approves: the owner does, in GitHub, each time (D-179) |
+| Administrators bypass | Off                                                                                                                                                                                                              |
+| Secrets               | `ASC_KEY_P8`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, only here                                                                                                                                                           |
 
 The workflow file on `main` adds what a test can hold it to (`ios-release-workflow.test.ts`), job by job:
 
 - Started by hand (Actions → iOS release → Run workflow); no pull request or other trigger.
 - One job, behind the environment and an `if` for `main` of this repository.
-- **GitHub-hosted runners only:** the first step refuses anything else, because the `xcode-27` label could one day match a self-hosted Mac that outlives the job. The checkout keeps no git credentials.
+- **GitHub-hosted runners only:** the first step refuses anything else, so the key is never written to the disk of a self-hosted Mac that outlives the job (an extra layer; the environment's approval is what keeps the secrets from other jobs). The checkout keeps no git credentials.
 - No `${{ }}` inside any script: inputs and secrets reach the shell only through `env`.
 - The `.p8` is written to the runner's temp folder with `umask 077` and removed at the end, even when a step fails.
 - **Build numbers** come from App Store Connect (one more than its highest, checked to be digits) and runs never overlap. A build appears in App Store Connect only after Apple has received it, so a run started right after another can pick the same number; Apple then refuses the upload, and a run a few minutes later succeeds.
