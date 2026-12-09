@@ -142,3 +142,15 @@ Nothing in the table, the rule or the webhook is Apple's: Play purchases arrive 
 | RevenueCat public key     | iPhone                                                     | Public by design, like the Supabase publishable key                                                                           |
 
 No secret is ever logged, put in a client or used in a test: tests pass a RevenueCat double. An invalid one reads as unset at cold start with one warning that names it, never its value, and a function that needs it refuses to start.
+
+## 9. Before enforcement: what only the sandbox can confirm
+
+The RevenueCat adapter follows RevenueCat's v2 reference and its samples (revenuecat.com/docs/api-v2, read 10 Dec 2026), but no real answer has been read yet: sandbox purchases need the App Store's Paid Apps agreement. Before `NETT_BILLING_ENFORCE` is set to `on` anywhere, read real sandbox answers (a trial, a renewal, a grace period, a refund or expiry, a TRANSFER, a promotional grant, a deleted customer) and confirm each line below, changing the adapter and this page where one is wrong:
+
+- [ ] **The grace period is in `active_entitlements[].expires_at`** (D-164's core claim): during a billing-grace period the customer's active entitlement stays, with an expiry at the grace period's end, so `grace` keeps access. If it is not, `grace` would read as `lapsed` and lock out a paying person.
+- [ ] **`environment` reads `production` and `sandbox`** (lowercase, as v2's samples show) on subscriptions; anything else is counted as `sandbox`.
+- [ ] **A missing customer answers `404` with `type: "resource_missing"`** and `param: "customer_id"` (or no param), on the customer read and on the delete. Any other 404 is retried and never lapses a row or finishes a deletion, so a different body would stall reads, not harm anyone.
+- [ ] **Entitlements granted outside a subscription** (a promotional grant in RevenueCat's dashboard) appear in `/subscriptions` with `store: "promotional"` and the `nett` entitlement. If they do not, such a grant reads as no entitlement.
+- [ ] **The store's product id** rides on the product inside the subscription's entitlements (`entitlements.items[].products.items[].store_identifier`); otherwise `product_id` stays null (support only).
+- [ ] **A trial reads `status: "trialing"`**, a failed renewal in grace `in_grace_period`, and in billing retry `in_billing_retry`.
+- [ ] **The webhook's `Authorization` header** arrives exactly as typed in RevenueCat's settings, and a `TRANSFER` names both sides in `transferred_from` and `transferred_to`.
