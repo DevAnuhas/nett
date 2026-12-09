@@ -136,8 +136,9 @@ function paidInWindow(c: BillCase, due: string, day: string): boolean {
 /**
  * The series is alive on `day`: a payment within the last period, whichever date it was for, or a
  * date on the schedule paid within its own window while `day` is still within detection's tolerance
- * after the date that follows it. The tolerance counts from the scheduled date, as detection's line
- * does (D-129, call 1: a lapsed series steps on from each estimate, never from its payment), so a
+ * after the date that follows it. Only the second reading carries a tolerance, and it counts from
+ * the scheduled date, as detection's line does (D-129, call 1: a lapsed series steps on from each
+ * estimate, never from its payment); the first reading's period runs from the payment. So a
  * current series whose latest date passed unpaid is still followed, and a late payment never keeps
  * a stopped series alive across a short month.
  */
