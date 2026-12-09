@@ -44,10 +44,26 @@ function tileOf(name: string): Element | null {
   return named?.parentElement?.previousElementSibling ?? null;
 }
 
-/** Settings' layout: something under each place (its spending-money switch there). */
+/**
+ * What each place's tile shows, by the place's name: "note" for the cash wallet's note (an icon),
+ * otherwise the tile's text (a monogram).
+ */
+function tiles(): Record<string, string> {
+  return Object.fromEntries(
+    PLACES.map((p) => {
+      const tile = tileOf(p.name);
+      return [p.name, tile?.querySelector('svg') === null ? (tile?.textContent ?? '') : 'note'];
+    }),
+  );
+}
+
+/**
+ * Settings' layout: the spending-money switch under each place that has one, as real Settings gives
+ * it (hasSpendingSwitch): bank accounts, cash and wallets, never a card.
+ */
 const BELOW: ReadonlyMap<string, ReactNode> = new Map([
+  ['cash', <span key="cash">Counts toward Safe to spend</span>],
   ['bank', <span key="bank">Counts toward Safe to spend</span>],
-  ['card', <span key="card">Counts toward Safe to spend</span>],
 ]);
 
 describe('<PlacesList> tiles', () => {
@@ -68,11 +84,13 @@ describe('<PlacesList> tiles', () => {
     expect(tileOf('Sample Travel Card')?.textContent).toBe('STC');
   });
 
-  it('shows the same monograms in Settings, where a switch sits under each place', () => {
+  it('shows the same tiles in Settings, where a switch sits under cash and the bank, not the card', () => {
     render(<PlacesList places={PLACES} withCash below={BELOW} />);
-    expect(tileOf('Sample Everyday Savings')?.querySelector('svg')).toBeNull();
-    expect(tileOf('Sample Everyday Savings')?.textContent).toBe('SES');
-    expect(tileOf('Sample Travel Card')?.querySelector('svg')).toBeNull();
-    expect(tileOf('Sample Travel Card')?.textContent).toBe('STC');
+    expect(screen.getAllByText('Counts toward Safe to spend')).toHaveLength(2);
+    expect(tiles()).toStrictEqual({
+      Cash: 'note',
+      'Sample Everyday Savings': 'SES',
+      'Sample Travel Card': 'STC',
+    });
   });
 });

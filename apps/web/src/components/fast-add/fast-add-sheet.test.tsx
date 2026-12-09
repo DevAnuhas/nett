@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * The Add sheet, in both its layouts (the side sheet, and the phone drawer where J19 runs):
+ * The Add sheet, in both its layouts (the side sheet, and the phone drawer where J19 failed):
  * - it reads the typed amount back under the field ("Rs 850.01, j19 market"), which J19 waits for;
  * - once it understands an amount, a spend split in half with a person says "Pick a category for
  *   your share." and holds Add until one is picked;
