@@ -1,18 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { sheetsClosed } from '@/lib/testing/sheet';
+import { finishClosing, sheetsClosed, stubViewport } from '@/lib/testing/sheet';
 import { StartOverConfirm } from './start-over-confirm';
-
-/** matchMedia answering the 768 px query: true is the desktop dialog, false the phone sheet. */
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 async function started(_typed: string, _day: string): Promise<void> {
   // The server answers at once.
@@ -46,10 +36,8 @@ async function pickDay(name: string, monthsBack = 0): Promise<void> {
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name }));
   });
-  await vi.waitFor(() => {
-    for (const sheet of document.querySelectorAll<HTMLElement>('[role="dialog"][data-state="closed"]')) {
-      fireEvent.animationEnd(sheet, { animationName: getComputedStyle(sheet).animationName });
-    }
+  await vi.waitFor(async () => {
+    await finishClosing();
     expect(screen.queryByRole('grid')).toBeNull();
   });
 }
@@ -82,7 +70,7 @@ describe('start over (the shared ConfirmSheet)', () => {
   });
 
   it('says what goes, and the destructive button works only once "start over" is typed', async () => {
-    viewport(true);
+    stubViewport(true);
     const { onStartOver, sheet, field, confirm } = await openSheet();
     expect([
       sheet.textContent?.includes('Everything listed under Deletes goes, for good.'),
@@ -102,7 +90,7 @@ describe('start over (the shared ConfirmSheet)', () => {
   });
 
   it('closes on Cancel without starting over', async () => {
-    viewport(true);
+    stubViewport(true);
     const { onStartOver } = await openSheet();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -111,7 +99,7 @@ describe('start over (the shared ConfirmSheet)', () => {
   });
 
   it('on a phone, is the bottom sheet with the same names', async () => {
-    viewport(false);
+    stubViewport(false);
     const { onStartOver, field, confirm } = await openSheet();
     fireEvent.change(field, { target: { value: 'start over' } });
     await act(async () => {
@@ -121,7 +109,7 @@ describe('start over (the shared ConfirmSheet)', () => {
   });
 
   it('cannot be opened in the demo, which offers no day either', async () => {
-    viewport(true);
+    stubViewport(true);
     render(<StartOverConfirm disabled today={TODAY} defaultDay={FIRST_OF_MONTH} onStartOver={started} />);
     const button = screen.getByRole('button', { name: 'Start over' });
     await act(async () => {
@@ -144,7 +132,7 @@ describe('start over: the first day Nett counts afterwards (the app’s picker)'
   });
 
   it('starts on the first of this month, says what the day does, and offers no day after today', async () => {
-    viewport(true);
+    stubViewport(true);
     renderStartOver();
     const picker = screen.getByRole('combobox', { name: 'After starting over, count from' });
     expect([
@@ -163,7 +151,7 @@ describe('start over: the first day Nett counts afterwards (the app’s picker)'
   });
 
   it('says the day picked in the sheet, and starts over from it', async () => {
-    viewport(true);
+    stubViewport(true);
     const onStartOver = renderStartOver();
     await pickDay('Friday 20 November 2026', 1);
     const { sheet, field, confirm } = await openRendered(onStartOver);
@@ -178,7 +166,7 @@ describe('start over: the first day Nett counts afterwards (the app’s picker)'
   });
 
   it('on a phone, picks the day in the bottom sheet with the same names', async () => {
-    viewport(false);
+    stubViewport(false);
     const onStartOver = renderStartOver();
     await pickDay('Monday 30 November 2026');
     const { field, confirm } = await openRendered(onStartOver);
@@ -190,7 +178,7 @@ describe('start over: the first day Nett counts afterwards (the app’s picker)'
   });
 
   it('has no native date input', () => {
-    viewport(true);
+    stubViewport(true);
     renderStartOver();
     expect(document.querySelectorAll('input[type="date"], input[type="datetime-local"]')).toHaveLength(0);
   });
