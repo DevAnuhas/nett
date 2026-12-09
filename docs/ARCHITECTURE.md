@@ -262,14 +262,16 @@ Covered in §5.1 and §5.2. A refund is always its own transaction linked `refun
 - **Confirm** (answer or `set_plan savings_decision`): create an _estimated_ transfer from → to for the amount (both lines pending; the statements clear them later), status `confirmed`. Skip → `skipped`.
 - **Safe to spend today** for the current cycle (the owner's rule, D-129: last payday's income, less upcoming bills and the savings target, spread over the days to the next payday; only spending money counts):
   ```
-  upcomingBills = Σ confirmed recurring charges with an estimate in [today, nextPayday), plus the
-                  latest passed estimate of a series while its next has not come (≥ cycle start),
-                  less those paid before today (a purchase with the same merchant and amount, from
-                  the cadence's tolerance before the estimate; each purchase pays one bill)
-  paidToday     = today's purchases that pay one of those bills (the bill still counts today)
+  upcomingBills = Σ confirmed recurring charges: a current series' estimates in [today, nextPayday),
+                  plus its latest passed one (within detection's tolerance, ≥ cycle start); a
+                  lapsed series' one missed estimate (≥ cycle start) until the following estimate
+                  has passed; less those paid before today (a purchase with the same merchant and
+                  amount, from the cadence's tolerance before the estimate; each pays one bill)
+  paidToday     = today's transactions that pay one of those bills, a statement's included (the
+                  bill still counts today)
   spent         = Σ personal spending lines (expense places, excluding project-tagged, excluding
                   transfers/asset moves) with purchase date in [cycle.starts_on, yesterday]
-  spentToday    = today's personal spending − paidToday (a bill counts once)
+  spentToday    = today's personal spending, the paidToday transactions left out (a bill counts once)
   incomeLeft    = cycle.income − savings(confirmed or proposed) − plan.reserved − upcomingBills − spent
   balanceLeft   = spending money at the start of today − upcomingBills
   available     = min(incomeLeft, balanceLeft)   (incomeLeft alone while no spending balance is known)
@@ -280,7 +282,7 @@ Covered in §5.1 and §5.2. A refund is always its own transaction linked `refun
   overBy        = spentToday − dailyBudget when available > 0 and that is positive
   remaining     = available − spentToday
   ```
-  _Spending money_ = Σ current balances of places marked `is_spendable` (bank/cash/wallet, balance known) minus amounts owed on credit cards; "at the start of today" puts back each place's lines from today's personal spending, each capped at what its transaction spent (a transfer's folded fee, not the money moved), so today's spending comes off today's share once. It is unknown (not zero) until a spending bank account or wallet has a known balance. `spendableBalance` in the contract is the same sum now. `state` names the case: `no_payday`, `normal`, `limited_by_balance`, `over_today`, `used_up`, `payday_late`, each with its one-line `explanation`. `whole()` cuts down toward zero to whole currency units by the currency's exponent (`truncateToWholeMajor` in core money): the figure is a share of an estimate, so cents would be false precision, and the contract carries the cut value so every client shows the same number. No cycle yet (or the last one is stale) → `no_payday`: no number at all (`today` 0, `cycle` null, `provisional` true for installed apps), and an explanation that says "no recent payday" when the last one is stale, and asks for an account only when the person has added none (bank, card or wallet). The contract's `cycle.spentToday` and `spentPersonal` are what was actually spent, a bill paid today included. All arithmetic in integer minor units, truncating toward zero.
+  _Spending money_ = Σ current balances of places marked `is_spendable` (bank/cash/wallet, balance known) minus amounts owed on credit cards; "at the start of today" puts back today's personal spending per transaction: its net over those places, cut to what it spent (a transfer's folded fee, not the money moved; an ATM withdrawal into cash nets to its fee), and a bill paid today whole, so today's spending comes off today's share once. It is unknown (not zero) until a spending bank account or wallet has a known balance. `spendableBalance` in the contract is the same sum now. `state` names the case: `no_payday`, `normal`, `limited_by_balance`, `over_today`, `used_up`, `payday_late`, each with its one-line `explanation`. `whole()` cuts down toward zero to whole currency units by the currency's exponent (`truncateToWholeMajor` in core money): the figure is a share of an estimate, so cents would be false precision, and the contract carries the cut value so every client shows the same number. No cycle yet (or the last one is stale) → `no_payday`: no number at all (`today` 0, `cycle` null, `provisional` true for installed apps), and an explanation that says "no recent payday" when the last one is stale, and asks for an account only when the person has added none (bank, card or wallet). The contract's `cycle.spentToday` and `spentPersonal` are what was actually spent, a bill paid today included. All arithmetic in integer minor units, truncating toward zero.
 - **Spending money** (`accounts.is_spendable`): on for a new bank account, cash or wallet; never on a card or any other kind. The web's Settings and the iPhone's account form show its switch on bank accounts, cash and wallets. The account the plan saves into (`savings_to_account_id`, savings on) is switched off when it becomes the destination, unless the person set its switch themselves (`spendable_chosen`). Nothing switches an account back on but the person. The migration that added this switched today's destinations off once, with a `system.spending_money_off` activity row each (D-129 has the reverse).
 - **Caps** only on categories the user chooses (`category_caps`), per cycle.
 - **Asset sales** (`kind asset_sale`, against `asset_sales`) are never income and never start a cycle.
