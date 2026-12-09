@@ -21,7 +21,7 @@ const REFUSED: ActionResult<null> = {
 };
 
 function control() {
-  return screen.getByRole('switch', { name: 'Counts toward Safe to spend: Sample savings' });
+  return screen.getByRole('switch', { name: 'Counts toward Safe to spend for Sample savings' });
 }
 
 describe('<SpendingMoneySwitch>', () => {

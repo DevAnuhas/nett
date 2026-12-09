@@ -70,6 +70,8 @@ const YOU: Record<string, string> = {
   add_transaction: 'You added a payment',
   attach_receipt: 'You attached a receipt',
   create_account: 'You added an account',
+  // The spending-money switch in Settings (D-129); the iPhone app's words for app.update_account.
+  update_account: 'You changed an account',
   create_agent_token: 'You created an agent token',
   create_device: 'You added a device',
   oauth_consent: 'You connected an app',

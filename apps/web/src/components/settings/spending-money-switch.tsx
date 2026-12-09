@@ -42,7 +42,7 @@ export function SpendingMoneySwitch({ accountId, accountName, checked, onChange 
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-4">
         <Label htmlFor={id} className="cursor-pointer text-sm font-normal text-muted-foreground">
-          Counts toward Safe to spend<span className="sr-only">: {accountName}</span>
+          Counts toward Safe to spend<span className="sr-only">{` for ${accountName}`}</span>
         </Label>
         <Switch
           id={id}
