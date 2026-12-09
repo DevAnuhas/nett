@@ -20,7 +20,7 @@
  * Both sides are taken at the start of today, so today's spending comes off today's share once.
  * No payday seen → no number at all (state 'no_payday').
  */
-import { formatMoney, formatMoneyWhole, truncateToWholeMajor } from '../money.ts';
+import { exponent, formatMoney, formatMoneyWhole, truncateToWholeMajor } from '../money.ts';
 import type { AccountKind, Currency, Minor } from '../types.ts';
 import { addDays, daysBetween, PlanningError } from './dates.ts';
 import { formatDayMonth } from './format.ts';
@@ -68,12 +68,16 @@ export interface SafeToSpendInput {
   currency: Currency;
   /** The person has added a bank account, card or wallet (every workspace starts with only cash). */
   hasAccounts: boolean;
+  /** No cycle because the last payday Nett saw is too old to run on, not because there was none. */
+  stalePayday: boolean;
 }
 
 export interface NoPayday {
   state: 'no_payday';
   /** Whether to ask for an account: never ask someone who has one (D-129). */
   hasAccounts: boolean;
+  /** A payday was seen, but its cycle ended more than a cycle ago: never say "no payday seen". */
+  stale: boolean;
 }
 
 export interface CycleSafeToSpend {
@@ -92,8 +96,6 @@ export interface CycleSafeToSpend {
   /** The hero number: never negative, in whole units. */
   todayMinor: Minor;
   overByMinor: Minor | null;
-  /** Spent this cycle, today included. */
-  spentMinor: Minor;
   /** available − spent today: what is left of this cycle now. */
   remainingMinor: Minor;
   upcomingBillsMinor: Minor;
@@ -122,7 +124,7 @@ function stateOf(
 
 export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
   const { cycle } = input;
-  if (cycle === null) return { state: 'no_payday', hasAccounts: input.hasAccounts };
+  if (cycle === null) return { state: 'no_payday', hasAccounts: input.hasAccounts, stale: input.stalePayday };
   const bills = input.upcomingBillsMinor;
   const incomeLeftMinor =
     cycle.incomeMinor - cycle.savingsMinor - cycle.reservedMinor - bills - input.spentBeforeTodayMinor;
@@ -144,7 +146,6 @@ export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
     dailyBudgetMinor,
     todayMinor: state === 'used_up' ? 0 : Math.max(0, whole(leftToday)),
     overByMinor: state === 'over_today' ? -leftToday : null,
-    spentMinor: input.spentBeforeTodayMinor + input.spentTodayMinor,
     remainingMinor: availableMinor - input.spentTodayMinor,
     upcomingBillsMinor: bills,
     limitedByBalance,
@@ -200,11 +201,20 @@ const NO_PAYDAY_EXPLANATION =
   'No payday seen yet: once your pay lands, Nett shares it, less bills and savings, over the days to the next payday.';
 const NO_ACCOUNTS_EXPLANATION =
   'Add the account your pay lands in: once Nett sees a payday, it shares that pay, less bills and savings, over the days to the next one.';
+const STALE_PAYDAY_EXPLANATION =
+  'No recent payday: once your next pay lands, Nett shares it, less bills and savings, over the days to the payday after.';
+
+function explainNoPayday(r: NoPayday): string {
+  if (r.stale) return STALE_PAYDAY_EXPLANATION;
+  return r.hasAccounts ? NO_PAYDAY_EXPLANATION : NO_ACCOUNTS_EXPLANATION;
+}
 
 /** Exact amounts (what was spent, held or is due) and whole ones (the shares Safe to spend gives). */
 interface Formats {
   exact: (minor: Minor) => string;
   whole: (minor: Minor) => string;
+  /** One whole unit: 'Rs 1'. */
+  unit: string;
 }
 
 function explainUsedUp(r: CycleSafeToSpend, fmt: Formats): string {
@@ -221,7 +231,9 @@ function explainUsedUp(r: CycleSafeToSpend, fmt: Formats): string {
 
 function explainShare(r: CycleSafeToSpend, fmt: Formats): string {
   const days = r.daysLeft === 1 ? '1 day' : `${r.daysLeft} days`;
-  const head = `${fmt.whole(r.dailyBudgetMinor)} a day until ${formatDayMonth(r.endsOn)}`;
+  // Something is left, but less than one whole unit a day: never "Rs 0 a day".
+  const share = r.dailyBudgetMinor === 0 ? `Less than ${fmt.unit}` : fmt.whole(r.dailyBudgetMinor);
+  const head = `${share} a day until ${formatDayMonth(r.endsOn)}`;
   if (r.state === 'limited_by_balance') {
     return `${head}: your spending accounts hold ${fmt.exact(r.availableMinor)} after bills, less than this pay leaves, over ${days}.`;
   }
@@ -234,15 +246,20 @@ function explainShare(r: CycleSafeToSpend, fmt: Formats): string {
 
 /** One plain sentence for the Safe to spend card, per state (draft words for the owner, D-129). */
 export function explainSafeToSpend(r: SafeToSpendResult, currency: Currency): string {
-  if (r.state === 'no_payday') return r.hasAccounts ? NO_PAYDAY_EXPLANATION : NO_ACCOUNTS_EXPLANATION;
+  if (r.state === 'no_payday') return explainNoPayday(r);
   const fmt: Formats = {
     exact: (minor) => formatMoney({ minor, currency }),
     // The shares are whole already (truncateToWholeMajor), so this only drops the ".00".
     whole: (minor) => formatMoneyWhole({ minor, currency }),
+    unit: formatMoneyWhole({ minor: 10 ** exponent(currency), currency }),
   };
   if (r.state === 'used_up') return explainUsedUp(r, fmt);
   if (r.state === 'over_today') {
-    return `You are ${fmt.exact(r.overByMinor ?? 0)} over today’s ${fmt.whole(r.dailyBudgetMinor)}; the rest of the cycle shrinks to cover it.`;
+    const over = `You are ${fmt.exact(r.overByMinor ?? 0)} over today’s ${fmt.whole(r.dailyBudgetMinor)}`;
+    // On the last day (or once payday is late) there is no rest of the cycle to shrink.
+    return r.daysLeft === 1
+      ? `${over}, and this cycle has no days left to make it up.`
+      : `${over}; the rest of the cycle shrinks to cover it.`;
   }
   if (r.state === 'payday_late') {
     return `Payday is late: ${fmt.whole(r.dailyBudgetMinor)} is left of the last cycle, so that is today’s limit until money comes in.`;

@@ -240,6 +240,10 @@ describe('planning', () => {
         null,
         { minor: 0, currency: 'LKR' },
       ]);
+      // Nett saw this person paid: never "no payday seen yet".
+      expect(sts.explanation).toBe(
+        'No recent payday: once your next pay lands, Nett shares it, less bills and savings, over the days to the payday after.',
+      );
     });
 
     it('keeps the last cycle while payday is late, with one day left', async () => {

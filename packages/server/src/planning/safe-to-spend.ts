@@ -76,13 +76,17 @@ async function purchasesBetween(
   }));
 }
 
-/** Σ confirmed recurring charges still to pay from today up to the day before the next payday. */
-export async function upcomingBillsMinor(
+/**
+ * The confirmed recurring charges still to pay before the next payday (late ones included) and
+ * today's purchases that paid one of them (core bills.ts): a bill paid today still counts as a bill
+ * today, so Safe to spend takes that payment out of today's spending instead of counting it twice.
+ */
+export async function billsForToday(
   ctx: Ctx,
   w: { cycle: Pick<Cycle, 'startsOn' | 'endsOn'>; today: string; currency: Currency },
-): Promise<Minor> {
+): Promise<{ billsMinor: Minor; paidTodayMinor: Minor }> {
   const charges = await confirmedRecurringCharges(ctx);
-  if (charges.length === 0) return 0;
+  if (charges.length === 0) return { billsMinor: 0, paidTodayMinor: 0 };
   const purchases = await purchasesBetween(ctx, {
     from: w.cycle.startsOn,
     to: w.today,
@@ -94,13 +98,16 @@ export async function upcomingBillsMinor(
     cycleStart: w.cycle.startsOn,
     currency: w.currency,
   });
-  return billsTotal(bills);
+  return { billsMinor: billsTotal(bills.due), paidTodayMinor: bills.paidTodayMinor };
 }
 
-/** What the contract needs besides the maths: the cycle row, the set-asides and today's spending. */
+/** What the contract needs besides the maths: the cycle row, the set-asides and what was spent. */
 export interface CycleFacts {
   cycle: Cycle;
   reservedMinor: Minor;
+  /** Personal spending this cycle, today included: what was actually spent. */
+  spentMinor: Minor;
+  /** Personal spending today, a bill paid today included. */
   spentTodayMinor: Minor;
 }
 
@@ -125,7 +132,7 @@ export function cycleView(
   facts: { currency: Currency; spendableMinor: Minor; cycle: CycleFacts },
 ): SafeToSpend {
   const { currency } = facts;
-  const { cycle, reservedMinor, spentTodayMinor } = facts.cycle;
+  const { cycle, reservedMinor, spentMinor, spentTodayMinor } = facts.cycle;
   return {
     today: money(r.todayMinor, currency),
     overBy: r.overByMinor === null ? null : money(r.overByMinor, currency),
@@ -137,7 +144,7 @@ export function cycleView(
       income: cycle.income,
       savings: { proposed: money(cycle.savingsMinor, currency), status: cycle.savingsStatus },
       reserved: money(reservedMinor, currency),
-      spentPersonal: money(r.spentMinor, currency),
+      spentPersonal: money(spentMinor, currency),
       spentToday: money(spentTodayMinor, currency),
       remaining: money(r.remainingMinor, currency),
     },

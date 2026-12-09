@@ -1,14 +1,18 @@
 /**
  * Upcoming bills for Safe to spend (ARCHITECTURE.md §5.8, D-129): the confirmed recurring charges
- * still to pay between today and the next payday. Pure; integer minor units.
+ * still to pay before the next payday. Pure; integer minor units.
  *
  * - Only confirmed series count, and only while detection still sees them (a next estimate).
  * - Each estimate from today up to the day before the next payday is a bill. A charge due on
- *   payday itself is left to the new pay; an estimate already past is either late or already in
- *   spending, so it is left out (nothing is counted twice).
- * - A purchase this cycle with the same merchant and amount, at most the cadence's tolerance
- *   before an estimate, is that bill paid early: it is in spending already, so the bill is not
- *   counted. Each purchase pays one bill.
+ *   payday itself is left to the new pay.
+ * - A late bill (its estimate has passed, no payment yet) still counts until it is paid or its next
+ *   estimate arrives, and never from before the cycle started: only the latest passed estimate of
+ *   a series, so it never counts twice with the next occurrence.
+ * - A purchase this cycle with the same merchant and amount, from the cadence's tolerance before an
+ *   estimate up to today, is that bill's payment; each purchase pays one bill. Paid before today, it
+ *   is in spending already, so the bill no longer counts. Paid today, the bill still counts today
+ *   and the payment is reported (paidTodayMinor) for Safe to spend to take out of today's spending:
+ *   either way the bill is counted once, and tomorrow it is simply spending.
  */
 import { add } from '../money.ts';
 import { normalizeMerchant } from '../parsers/merchant.ts';
@@ -53,15 +57,28 @@ export interface UpcomingBill {
   amountMinor: Minor;
 }
 
-/** The estimates of one series from today up to (not including) the next payday. */
+export interface UpcomingBills {
+  /** Bills still to pay before the next payday, those paid today included. */
+  due: UpcomingBill[];
+  /** Today's purchases that paid one of `due`: they are in today's spending too. */
+  paidTodayMinor: Minor;
+}
+
+/**
+ * The estimates of one series that count: the latest passed one while the next has not come and
+ * it is within the cycle, then each one from today up to (not including) the next payday.
+ */
 function dueDates(charge: ConfirmedCharge, w: BillWindow): string[] {
   const dates: string[] = [];
+  let late: string | null = null;
   let date = charge.nextExpected;
   for (let step = 0; date !== null && date < w.nextPayday && step < MAX_STEPS; step += 1) {
-    if (date >= w.today) dates.push(date);
+    if (date < w.today) late = date;
+    else dates.push(date);
     date = followingDate(date, charge.cadence);
   }
-  return dates;
+  const stillLate = late !== null && late >= w.cycleStart && followingDate(late, charge.cadence) > w.today;
+  return stillLate && late !== null ? [late, ...dates] : dates;
 }
 
 interface Payment {
@@ -82,10 +99,11 @@ export function upcomingBills(
   charges: readonly ConfirmedCharge[],
   purchases: readonly CyclePurchase[],
   w: BillWindow,
-): UpcomingBill[] {
+): UpcomingBills {
   const payments = paymentsThisCycle(purchases, w);
   const used = new Set<number>();
-  const bills: UpcomingBill[] = [];
+  const due: UpcomingBill[] = [];
+  let paidTodayMinor = 0;
   for (const charge of charges) {
     if (charge.amount.currency !== w.currency) continue;
     const key = normalizeMerchant(charge.merchant);
@@ -98,19 +116,28 @@ export function upcomingBills(
           p.minor === charge.amount.minor &&
           daysBetween(p.date, dueOn) <= tolerance,
       );
-      if (paid === -1) {
-        bills.push({
-          seriesId: charge.seriesId,
-          merchant: charge.merchant,
-          dueOn,
-          amountMinor: charge.amount.minor,
-        });
-      } else {
-        used.add(paid);
+      const payment = paid === -1 ? undefined : payments[paid];
+      const bill = {
+        seriesId: charge.seriesId,
+        merchant: charge.merchant,
+        dueOn,
+        amountMinor: charge.amount.minor,
+      };
+      if (payment === undefined) {
+        due.push(bill);
+        continue;
+      }
+      used.add(paid);
+      if (payment.date === w.today) {
+        due.push(bill);
+        paidTodayMinor = add(paidTodayMinor, payment.minor);
       }
     }
   }
-  return bills.toSorted((a, b) => a.dueOn.localeCompare(b.dueOn) || a.merchant.localeCompare(b.merchant));
+  return {
+    due: due.toSorted((a, b) => a.dueOn.localeCompare(b.dueOn) || a.merchant.localeCompare(b.merchant)),
+    paidTodayMinor,
+  };
 }
 
 export function billsTotal(bills: readonly UpcomingBill[]): Minor {

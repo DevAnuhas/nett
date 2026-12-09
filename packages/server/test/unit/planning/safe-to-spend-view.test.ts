@@ -19,6 +19,7 @@ function facts(): CycleFacts {
       savingsTransactionId: null,
     },
     reservedMinor: 4_000_000,
+    spentMinor: 2_100_000,
     spentTodayMinor: 100_000,
   };
 }
@@ -39,6 +40,7 @@ function compute(over: Partial<SafeToSpendInput> = {}): CycleSafeToSpend {
     upcomingBillsMinor: 1_200_000,
     currency: 'LKR',
     hasAccounts: true,
+    stalePayday: false,
     ...over,
   });
   if (r.state === 'no_payday') throw new Error('expected a cycle result');
@@ -46,12 +48,19 @@ function compute(over: Partial<SafeToSpendInput> = {}): CycleSafeToSpend {
 }
 
 const view = (r: CycleSafeToSpend, spentTodayMinor = 100_000, spendableMinor = 49_900_000) =>
-  cycleView(r, { currency: 'LKR', spendableMinor, cycle: { ...facts(), spentTodayMinor } });
+  cycleView(r, {
+    currency: 'LKR',
+    spendableMinor,
+    cycle: { ...facts(), spentMinor: 2_000_000 + spentTodayMinor, spentTodayMinor },
+  });
 
 describe('noPaydayView', () => {
   it('shows no number before a payday: zero today, no cycle, no bills, the honest line', () => {
     expect(
-      noPaydayView({ state: 'no_payday', hasAccounts: true }, { currency: 'LKR', spendableMinor: 7_500_000 }),
+      noPaydayView(
+        { state: 'no_payday', hasAccounts: true, stale: false },
+        { currency: 'LKR', spendableMinor: 7_500_000 },
+      ),
     ).toStrictEqual({
       today: LKR(0),
       overBy: null,
@@ -67,7 +76,7 @@ describe('noPaydayView', () => {
 
   it('asks for an account only when the person has none', () => {
     const none = noPaydayView(
-      { state: 'no_payday', hasAccounts: false },
+      { state: 'no_payday', hasAccounts: false, stale: false },
       { currency: 'LKR', spendableMinor: 0 },
     );
     expect(none.explanation).toBe(
@@ -76,7 +85,32 @@ describe('noPaydayView', () => {
   });
 });
 
+describe('noPaydayView, once the last payday is too old', () => {
+  it('says no recent payday, never "no payday seen"', () => {
+    const stale = noPaydayView(
+      { state: 'no_payday', hasAccounts: true, stale: true },
+      { currency: 'LKR', spendableMinor: 0 },
+    );
+    expect([stale.state, stale.today, stale.explanation]).toStrictEqual([
+      'no_payday',
+      LKR(0),
+      'No recent payday: once your next pay lands, Nett shares it, less bills and savings, over the days to the payday after.',
+    ]);
+  });
+});
+
 describe('cycleView', () => {
+  it('reports what was actually spent, a bill paid today included, whatever today’s share left out', () => {
+    // A 1,200.00 bill paid today stays among the bills today, so the share leaves it out of today's
+    // spending (spentTodayMinor 0 to the maths), but the cycle still shows it as spent.
+    const r = view(compute({ spentTodayMinor: 0 }), 120_000);
+    expect([r.cycle?.spentPersonal, r.cycle?.spentToday, r.today]).toStrictEqual([
+      LKR(2_120_000),
+      LKR(120_000),
+      LKR(556_500),
+    ]);
+  });
+
   it('maps a payday cycle onto the contract, the old fields kept for installed apps', () => {
     expect(view(compute())).toStrictEqual({
       today: LKR(456_500),

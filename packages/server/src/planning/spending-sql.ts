@@ -69,11 +69,12 @@ export async function spendingRows(ctx: Ctx, w: SpendingWindow): Promise<Spendin
 }
 
 /**
- * Per place: Σ its lines in the personal spending of one day (the transactions spendingRows counts
+ * Per place: what one day's personal spending moved on it (the transactions spendingRows counts
  * with includeProjects false: an expense line, not void, not an asset sale, investment or opening
  * balance, no project). Safe to spend puts this back to see the spending money at the start of the
- * day, so today's spending comes off today's share once (§5.8). A split payment puts back what left
- * the account, the friend's share included.
+ * day, so today's spending comes off today's share once (§5.8). Each line is capped at its
+ * transaction's spending: a transfer with a folded fee puts back the fee, not the money moved, and
+ * a payment split with a friend puts back only the person's own share.
  */
 export async function personalSpendingMoves(
   ctx: Ctx,
@@ -81,18 +82,24 @@ export async function personalSpendingMoves(
 ): Promise<Map<string, Minor>> {
   if (w.placeIds.length === 0) return new Map();
   const rows = await ctx.tx<{ account_id: string; moved: string }[]>`
-    select l.account_id, sum(l.amount_minor)::text as moved
+    with spending as (
+      select t.id, abs(sum(e.amount_minor))::bigint as spent
+      from nett.transactions t
+      join nett.ledger_lines e on e.transaction_id = t.id and e.currency = ${w.currency}
+      join nett.accounts ea on ea.id = e.account_id and ea.kind = 'expense'
+      where t.purchase_date = ${w.on}
+        and t.state <> 'void'
+        and t.kind not in ('asset_sale', 'investment', 'opening_balance')
+        and t.project_id is null
+      group by t.id
+      having sum(e.amount_minor) <> 0
+    )
+    select l.account_id,
+           sum(case when l.amount_minor < 0 then -least(-l.amount_minor, s.spent)
+                    else least(l.amount_minor, s.spent) end)::bigint::text as moved
     from nett.ledger_lines l
-    join nett.transactions t on t.id = l.transaction_id
-    where l.account_id = any(${[...w.placeIds]}::uuid[])
-      and l.currency = ${w.currency}
-      and t.purchase_date = ${w.on}
-      and t.state <> 'void'
-      and t.kind not in ('asset_sale', 'investment', 'opening_balance')
-      and t.project_id is null
-      and exists (select 1 from nett.ledger_lines e
-                  join nett.accounts ea on ea.id = e.account_id and ea.kind = 'expense'
-                  where e.transaction_id = t.id and e.currency = ${w.currency})
+    join spending s on s.id = l.transaction_id
+    where l.account_id = any(${[...w.placeIds]}::uuid[]) and l.currency = ${w.currency}
     group by l.account_id`;
   return new Map(rows.map((r) => [r.account_id, toMinor(r.moved)]));
 }

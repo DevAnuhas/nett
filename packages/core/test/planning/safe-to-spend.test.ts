@@ -34,6 +34,7 @@ function input(over: Partial<SafeToSpendInput> = {}): SafeToSpendInput {
     upcomingBillsMinor: 0,
     currency: 'LKR',
     hasAccounts: true,
+    stalePayday: false,
     ...over,
   };
 }
@@ -71,6 +72,7 @@ function invariantsHold(v: Sample): boolean {
       upcomingBillsMinor: v.bills,
       currency: 'LKR',
       hasAccounts: true,
+      stalePayday: false,
     }),
   );
   const incomeLeft = v.income - v.savings - v.reserved - v.bills - v.before;
@@ -121,16 +123,26 @@ describe('computeSafeToSpend without a payday', () => {
     expect(computeSafeToSpend(input({ cycle: null }))).toStrictEqual({
       state: 'no_payday',
       hasAccounts: true,
+      stale: false,
     });
     expect(computeSafeToSpend(input({ cycle: null, spendingMoneyMinor: 999_000_000 }))).toStrictEqual({
       state: 'no_payday',
       hasAccounts: true,
+      stale: false,
     });
   });
   it('says whether the person has added any account yet', () => {
     expect(computeSafeToSpend(input({ cycle: null, hasAccounts: false }))).toStrictEqual({
       state: 'no_payday',
       hasAccounts: false,
+      stale: false,
+    });
+  });
+  it('says when a payday was seen, but too long ago to run on', () => {
+    expect(computeSafeToSpend(input({ cycle: null, stalePayday: true }))).toStrictEqual({
+      state: 'no_payday',
+      hasAccounts: true,
+      stale: true,
     });
   });
 });
@@ -148,7 +160,6 @@ describe('computeSafeToSpend with a payday', () => {
       dailyBudgetMinor: 556_500,
       todayMinor: 456_500,
       overByMinor: null,
-      spentMinor: 2_100_000,
       remainingMinor: 12_700_000,
       upcomingBillsMinor: 1_200_000,
       limitedByBalance: false,
@@ -431,13 +442,18 @@ describe('spendingMoneyAtStartOfDay', () => {
 
 describe('explainSafeToSpend', () => {
   it('says why there is no number before the first payday, never asking for an account the person has', () => {
-    expect(explainSafeToSpend({ state: 'no_payday', hasAccounts: true }, 'LKR')).toBe(
+    expect(explainSafeToSpend({ state: 'no_payday', hasAccounts: true, stale: false }, 'LKR')).toBe(
       'No payday seen yet: once your pay lands, Nett shares it, less bills and savings, over the days to the next payday.',
     );
   });
   it('asks for an account only when there is none', () => {
-    expect(explainSafeToSpend({ state: 'no_payday', hasAccounts: false }, 'LKR')).toBe(
+    expect(explainSafeToSpend({ state: 'no_payday', hasAccounts: false, stale: false }, 'LKR')).toBe(
       'Add the account your pay lands in: once Nett sees a payday, it shares that pay, less bills and savings, over the days to the next one.',
+    );
+  });
+  it('never tells someone Nett saw paid that no payday was seen: the last one is just too old', () => {
+    expect(explainSafeToSpend({ state: 'no_payday', hasAccounts: true, stale: true }, 'LKR')).toBe(
+      'No recent payday: once your next pay lands, Nett shares it, less bills and savings, over the days to the payday after.',
     );
   });
   it('explains a normal day', () => {
@@ -463,6 +479,17 @@ describe('explainSafeToSpend', () => {
   it('explains an overspent day', () => {
     expect(explain({ spentTodayMinor: 700_000 })).toBe(
       'You are Rs 914.00 over today’s Rs 6,086; the rest of the cycle shrinks to cover it.',
+    );
+  });
+  it('never promises a rest of the cycle on its last day, or once payday is late', () => {
+    const lastDay = 'You are Rs 1.00 over today’s Rs 140,000, and this cycle has no days left to make it up.';
+    expect(explain({ today: '2026-12-24', spentTodayMinor: 14_000_100 })).toBe(lastDay);
+    expect(explain({ today: '2026-12-27', spentTodayMinor: 14_000_100 })).toBe(lastDay);
+  });
+  it('says less than a rupee a day, not Rs 0 a day, when a little is left', () => {
+    // 20.00 left over 23 days is 0.86 a day, cut down to Rs 0
+    expect(explain({ spentBeforeTodayMinor: 15_998_000 })).toBe(
+      'Less than Rs 1 a day until 24 Dec: Rs 20.00 left after savings and set-asides, over 23 days.',
     );
   });
   it('explains a used-up pay', () => {

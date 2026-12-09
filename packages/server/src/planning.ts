@@ -14,9 +14,15 @@ import type { Currency, Minor } from '@nett/core/types.ts';
 import type { Ctx } from './db.ts';
 import type { PlanView, SafeToSpend, SetPlanInput, SpendingQuery, SpendingReport } from './contracts.ts';
 import { NettError } from './errors.ts';
-import { currentCycle, decideSavings, detectPaydays, savingsHeldBack } from './planning/cycles.ts';
+import {
+  anyCycleStarted,
+  currentCycle,
+  decideSavings,
+  detectPaydays,
+  savingsHeldBack,
+} from './planning/cycles.ts';
 import { applyPlanChange } from './planning/set-plan.ts';
-import { cycleView, noPaydayView, spendingPlaces, upcomingBillsMinor } from './planning/safe-to-spend.ts';
+import { billsForToday, cycleView, noPaydayView, spendingPlaces } from './planning/safe-to-spend.ts';
 import { loadOwner, loadPlanSettings, toMinor, toMinorOrNull } from './planning/rows.ts';
 import type { Owner } from './planning/rows.ts';
 import { projectTotals, spendingRows, sumMinor } from './planning/spending-sql.ts';
@@ -30,7 +36,10 @@ export async function getSafeToSpend(ctx: Ctx): Promise<SafeToSpend> {
   const currency = found?.cycle.income.currency ?? owner.baseCurrency;
   const { places, hasAccounts } = await spendingPlaces(ctx, currency, owner.today);
   const spendableMinor = spendableBalance(places);
-  if (!found) return noPaydayView({ state: 'no_payday', hasAccounts }, { currency, spendableMinor });
+  if (!found) {
+    const stale = await anyCycleStarted(ctx, owner.today);
+    return noPaydayView({ state: 'no_payday', hasAccounts, stale }, { currency, spendableMinor });
+  }
   const { cycle } = found;
   const rows = await spendingRows(ctx, {
     from: cycle.startsOn,
@@ -38,7 +47,9 @@ export async function getSafeToSpend(ctx: Ctx): Promise<SafeToSpend> {
     currency,
     includeProjects: false,
   });
+  const spentMinor = sumMinor(rows);
   const spentTodayMinor = sumMinor(rows.filter((r) => r.date === owner.today));
+  const bills = await billsForToday(ctx, { cycle, today: owner.today, currency });
   const r = computeSafeToSpend({
     today: owner.today,
     cycle: {
@@ -48,19 +59,21 @@ export async function getSafeToSpend(ctx: Ctx): Promise<SafeToSpend> {
       savingsMinor: savingsHeldBack(cycle),
       reservedMinor: plan.reservedMinor,
     },
-    spentBeforeTodayMinor: sumMinor(rows) - spentTodayMinor,
-    spentTodayMinor,
+    spentBeforeTodayMinor: spentMinor - spentTodayMinor,
+    // A bill paid today is among today's bills already: count it once (D-129).
+    spentTodayMinor: spentTodayMinor - Math.min(bills.paidTodayMinor, Math.max(0, spentTodayMinor)),
     spendingMoneyMinor: spendingMoneyAtStartOfDay(places),
-    upcomingBillsMinor: await upcomingBillsMinor(ctx, { cycle, today: owner.today, currency }),
+    upcomingBillsMinor: bills.billsMinor,
     currency,
     hasAccounts,
+    stalePayday: false,
   });
   // With a cycle the maths always gives a figure; the check only narrows the type.
   if (r.state === 'no_payday') return noPaydayView(r, { currency, spendableMinor });
   return cycleView(r, {
     currency,
     spendableMinor,
-    cycle: { cycle, reservedMinor: plan.reservedMinor, spentTodayMinor },
+    cycle: { cycle, reservedMinor: plan.reservedMinor, spentMinor, spentTodayMinor },
   });
 }
 

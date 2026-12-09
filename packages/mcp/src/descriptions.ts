@@ -73,10 +73,10 @@ Record a repayment with settle_person.`,
   },
   get_safe_to_spend: {
     title: 'Safe to spend today',
-    description: `How much the user can spend today and still reach the next payday on plan: the last payday's income less savings, set-asides and upcoming bills (confirmed recurring charges not yet paid), never more than the accounts marked as spending money hold after those bills, spread over the days to the next payday. Before the first payday there is no figure.
+    description: `How much the user can spend today and still reach the next payday on plan: the last payday's income less savings, set-asides and upcoming bills (confirmed recurring charges not yet paid), never more than the accounts marked as spending money hold after those bills, spread over the days to the next payday. Before the first payday, or once the last one is more than a cycle old, there is no figure.
 
 Returns {today: Money (never negative; whole currency units, cut down: report it without cents), overBy: Money|null (how far today's spending already exceeds today's share), cycle:{id, startsOn, endsOn, daysLeft (including today), income: Money|null, savings:{proposed: Money, status none|proposed|confirmed|skipped}|null, reserved, spentPersonal, spentToday, remaining (what is left of this cycle now)}|null, provisional (true before the first payday), spendableBalance: Money (spending-money accounts minus what cards owe, now), explanation (one sentence; quote it), state: no_payday|normal|limited_by_balance|over_today|used_up|payday_late, upcomingBills: Money}.
-state no_payday: there is no figure; never report today as an amount, say Nett needs to see a payday first.`,
+state no_payday: there is no figure; never report today as an amount, quote the explanation (it says whether no payday was seen yet or none recently).`,
   },
   get_goals: {
     title: 'Saving goals',

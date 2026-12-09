@@ -15,7 +15,7 @@ import { decideRecurringCharge, listRecurringCharges } from '../../../src/recurr
 import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import type { SafeToSpend } from '../../../src/contracts.ts';
-import { placeByName, postTxn, recordingHooks, spend } from './fixtures.ts';
+import { placeByName, placeByRole, postTxn, recordingHooks, spend } from './fixtures.ts';
 
 /** 09:30 in Colombo on the given day. */
 const at = (day: string) => ({ now: new Date(`${day}T04:00:00Z`) });
@@ -71,7 +71,7 @@ async function payday(ctx: Ctx, ws: Ws, date = '2026-11-25', amount = 25_000_000
  * Four monthly SAMPLE HOSTING charges on the bank's statement, the last on `last`, so detection
  * expects the next one a month later; then the series is confirmed, as Plan's Confirm does.
  */
-async function confirmedMonthlyCharge(ctx: Ctx, ws: Ws, last: string): Promise<void> {
+async function confirmedMonthlyCharge(ctx: Ctx, ws: Ws, last: string, amount = HOSTING): Promise<void> {
   const original = one(
     await ctx.tx<{ id: string }[]>`
       insert into nett.originals (kind, fingerprint, storage_path, received_at, via)
@@ -88,7 +88,7 @@ async function confirmedMonthlyCharge(ctx: Ctx, ws: Ws, last: string): Promise<v
       // oxlint-disable-next-line no-await-in-loop -- each charge has its own statement row
       await ctx.tx<{ id: string }[]>`
         insert into nett.statement_rows (import_id, account_id, seq, txn_date, description, amount_minor, fingerprint, outcome)
-        values (${importId}, ${ws.bank}, ${seq}, ${date}, 'SAMPLE HOSTING', ${-HOSTING}, ${crypto.randomUUID()}, 'created')
+        values (${importId}, ${ws.bank}, ${seq}, ${date}, 'SAMPLE HOSTING', ${-amount}, ${crypto.randomUUID()}, 'created')
         returning id`,
     ).id;
     const txn = one(
@@ -101,8 +101,8 @@ async function confirmedMonthlyCharge(ctx: Ctx, ws: Ws, last: string): Promise<v
     // oxlint-disable-next-line no-await-in-loop -- both lines of the purchase above
     await ctx.tx`
       insert into nett.ledger_lines (transaction_id, account_id, amount_minor, currency, clear_state, cleared_on, statement_row_id)
-      values (${txn}, ${ws.bank}, ${-HOSTING}, 'LKR', 'cleared', ${date}, ${row}),
-             (${txn}, ${ws.subscriptions}, ${HOSTING}, 'LKR', null, null, null)`;
+      values (${txn}, ${ws.bank}, ${-amount}, 'LKR', 'cleared', ${date}, ${row}),
+             (${txn}, ${ws.subscriptions}, ${amount}, 'LKR', null, null, null)`;
   }
   const charges = await listRecurringCharges(ctx);
   const pattern = one(charges.suggestions, 'SAMPLE HOSTING suggestion');
@@ -111,6 +111,19 @@ async function confirmedMonthlyCharge(ctx: Ctx, ws: Ws, last: string): Promise<v
     evidenceVersion: pattern.evidenceVersion,
     decision: 'confirmed',
   });
+}
+
+/** The SAMPLE HOSTING charge arriving by SMS on `date`, before its statement. */
+function payHostingOn(date: string): (ctx: Ctx, ws: Ws) => Promise<void> {
+  return async (ctx, ws) => {
+    await spend(ctx, {
+      from: ws.bank,
+      category: ws.subscriptions,
+      amount: HOSTING,
+      date,
+      merchant: 'SAMPLE HOSTING',
+    });
+  };
 }
 
 /** A user whose SAMPLE HOSTING series last charged on `last`, paid on 25 Nov, read on 2 Dec. */
@@ -133,7 +146,12 @@ async function billsOn(
 }
 
 /** Pay lands; 200,000.00 of it moves to savings outside the plan, leaving 60,000.00 to spend. */
-async function short(users: TestUser[], label: string, spentToday: number): Promise<SafeToSpend> {
+async function short(
+  users: TestUser[],
+  label: string,
+  spentToday: number,
+  extra?: (ctx: Ctx, ws: Ws, savings: string) => Promise<void>,
+): Promise<SafeToSpend> {
   const ws = await workspace(users, label, 1_000_000);
   return asUser(
     ws.user,
@@ -161,6 +179,7 @@ async function short(users: TestUser[], label: string, spentToday: number): Prom
           date: '2026-12-02',
         });
       }
+      await extra?.(ctx, ws, savings.id);
       return getSafeToSpend(ctx);
     },
     at('2026-12-02'),
@@ -281,21 +300,64 @@ describe('safe to spend (D-129)', () => {
       expect(afterPayday.upcomingBills).toStrictEqual(LKR(0));
     });
 
-    it('does not count a bill already paid this cycle: it is in spending once', async () => {
-      // next estimate 3 Dec; the same charge arrived by SMS today, before its statement
+    it('counts a bill paid today once: today’s figure is what it was before the payment posted', async () => {
+      // A Rs 20,000 bill due today, more than the Rs 10,000 daily share; it posts by SMS today.
+      const big = 2_000_000;
+      const ws = await workspace(users, 'sts-bill-paid-today');
+      const [unpaid, paid] = await asUser(
+        ws.user,
+        async (ctx) => {
+          await confirmedMonthlyCharge(ctx, ws, '2026-11-02', big);
+          await payday(ctx, ws);
+          const before = await getSafeToSpend(ctx);
+          await spend(ctx, {
+            from: ws.bank,
+            category: ws.subscriptions,
+            amount: big,
+            date: '2026-12-02',
+            merchant: 'SAMPLE HOSTING',
+          });
+          return [before, await getSafeToSpend(ctx)] as const;
+        },
+        at('2026-12-02'),
+      );
+      expect([unpaid.state, unpaid.today, unpaid.upcomingBills]).toStrictEqual([
+        'normal',
+        LKR(1_000_000),
+        LKR(big),
+      ]);
+      expect([paid.state, paid.overBy, paid.today, paid.upcomingBills]).toStrictEqual([
+        'normal',
+        null,
+        unpaid.today,
+        LKR(big),
+      ]);
+      expect([paid.cycle?.spentToday, paid.cycle?.spentPersonal]).toStrictEqual([LKR(big), LKR(big)]);
+    });
+
+    it('does not count a bill paid early on an earlier day: it is in spending once', async () => {
+      // next estimate 3 Dec; the same charge arrived by SMS, before its statement
       const unpaid = await billsOn(users, '2026-11-03');
-      const paid = await billsOn(users, '2026-11-03', async (ctx, ws) => {
-        await spend(ctx, {
-          from: ws.bank,
-          category: ws.subscriptions,
-          amount: HOSTING,
-          date: '2026-12-02',
-          merchant: 'SAMPLE HOSTING',
-        });
-      });
-      expect([unpaid.upcomingBills, paid.upcomingBills]).toStrictEqual([LKR(HOSTING), LKR(0)]);
-      expect(paid.cycle?.spentToday).toStrictEqual(LKR(HOSTING));
-      expect(paid.today).toStrictEqual(LKR(1_086_900 - HOSTING));
+      const today = await billsOn(users, '2026-11-03', payHostingOn('2026-12-02'));
+      const yesterday = await billsOn(users, '2026-11-03', payHostingOn('2026-12-01'));
+      expect([unpaid.upcomingBills, today.upcomingBills, yesterday.upcomingBills]).toStrictEqual([
+        LKR(HOSTING),
+        LKR(HOSTING),
+        LKR(0),
+      ]);
+      expect([unpaid.today, today.today, yesterday.today]).toStrictEqual([
+        LKR(1_081_300),
+        LKR(1_081_300),
+        LKR(1_081_300),
+      ]);
+    });
+
+    it('counts a late bill until it is paid (two days late, no payment yet)', async () => {
+      // estimate 30 Nov, read on 2 Dec
+      const late = await billsOn(users, '2026-10-30');
+      const paid = await billsOn(users, '2026-10-30', payHostingOn('2026-12-01'));
+      expect([late.upcomingBills, paid.upcomingBills]).toStrictEqual([LKR(HOSTING), LKR(0)]);
+      expect([late.today, paid.today]).toStrictEqual([LKR(1_081_300), LKR(1_081_300)]);
     });
   });
 
@@ -387,6 +449,39 @@ describe('safe to spend (D-129)', () => {
         LKR(300_000 - 260_800),
         LKR(5_700_000),
       ]);
+    });
+
+    it('puts back only the fee of a transfer made today, not the money moved', async () => {
+      // 10,000.00 moves to savings today with a 25.00 fee folded in: only the fee is spending.
+      const safe = await short(users, 'sts-transfer-fee', 0, async (ctx, ws, savings) => {
+        await postTxn(ctx, {
+          kind: 'transfer',
+          date: '2026-12-02',
+          lines: [
+            [ws.bank, -1_002_500],
+            [savings, 1_000_000],
+            [await placeByRole(ctx, 'bank_fees'), 2500],
+          ],
+        });
+      });
+      // start of day 49,975.00 + 25.00 = 50,000.00 over 23 days -> Rs 2,173; less the 25.00 fee
+      expect([safe.state, safe.spendableBalance, safe.today]).toStrictEqual([
+        'limited_by_balance',
+        LKR(4_997_500),
+        LKR(214_800),
+      ]);
+    });
+
+    it('leaves out a spending account in another currency', async () => {
+      const safe = await short(users, 'sts-other-currency', 0, async (ctx) => {
+        await createAccount(ctx, {
+          kind: 'bank',
+          name: 'Sample USD account',
+          currency: 'USD',
+          startingBalanceMinor: 10_000_000,
+        });
+      });
+      expect([safe.spendableBalance, safe.today]).toStrictEqual([LKR(6_000_000), LKR(260_800)]);
     });
 
     it('uses the pay alone while no spending account has a known balance', async () => {
