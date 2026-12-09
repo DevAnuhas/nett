@@ -29,6 +29,11 @@ language sql set search_path = '' as $$
   )
   select count(*)::integer from logged;
 $$;
-revoke all on function nett.stop_counting_savings_destinations(uuid) from public, anon, authenticated;
+-- Only the admin role runs it (with no owner it rewrites everyone's accounts): no app or API role.
+-- Migrations apply as supabase_admin, so postgres (what DB tests connect as) needs it granted, as
+-- call_app and schedule_jobs do (20261202300003).
+revoke all on function nett.stop_counting_savings_destinations(uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function nett.stop_counting_savings_destinations(uuid) to postgres;
 
 select nett.stop_counting_savings_destinations(null);

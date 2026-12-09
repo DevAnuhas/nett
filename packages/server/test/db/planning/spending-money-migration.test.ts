@@ -102,6 +102,25 @@ describe('migration: savings destinations stop counting as spending money', () =
     await expect(savingsCounts(theirs.user)).resolves.toBe(true);
   });
 
+  it('runs only as the admin role: never by the app, a signed-in person or the API roles', async () => {
+    // With no owner it rewrites everyone's accounts, so no runtime path may call it.
+    const can = await testSql()<{ role: string; allowed: boolean }[]>`
+      select r.role, has_function_privilege(r.role, 'nett.stop_counting_savings_destinations(uuid)', 'execute') as allowed
+      from unnest(array['postgres', 'nett_app', 'authenticated', 'anon', 'service_role']) as r(role)`;
+    expect(Object.fromEntries(can.map((r) => [r.role, r.allowed]))).toStrictEqual({
+      postgres: true,
+      nett_app: false,
+      authenticated: false,
+      anon: false,
+      service_role: false,
+    });
+    const user = await createTestUser('mig-runtime');
+    users.push(user);
+    await expect(
+      asUser(user, async (ctx) => ctx.tx`select nett.stop_counting_savings_destinations(null)`),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+
   it('can be reversed from its record (the query in D-129)', async () => {
     const was = await before(users, 'mig-reverse');
     await switchOff(was.user);
