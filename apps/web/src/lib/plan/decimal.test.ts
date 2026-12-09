@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseScaled } from './decimal.ts';
+import { COMMA_REFUSAL } from '@/lib/format/number-input';
+import { parseScaled, scaledField } from './decimal.ts';
 
 describe('parseScaled', () => {
   it.each([
@@ -36,5 +37,39 @@ describe('parseScaled', () => {
     ['1,2345', 6],
   ])('refuses %j at scale %d: a comma that is not a thousands separator', (text, scale) => {
     expect(parseScaled(text, scale)).toBeNull();
+  });
+});
+
+describe('scaledField', () => {
+  const PRICE = { scale: 6, example: '35.4554' };
+
+  it('reads a price, and says nothing while it is empty', () => {
+    expect(scaledField('35.4554', PRICE)).toStrictEqual({ value: 35_455_400, refusal: null });
+    expect(scaledField('', PRICE)).toStrictEqual({ value: null, refusal: null });
+    expect(scaledField('   ', PRICE)).toStrictEqual({ value: null, refusal: null });
+  });
+
+  it('says why it cannot read the text, so a field is never marked wrong without a reason', () => {
+    expect(scaledField('abc', PRICE)).toStrictEqual({ value: null, refusal: 'Enter a number like 35.4554' });
+    expect(scaledField('35,4554', PRICE)).toStrictEqual({ value: null, refusal: COMMA_REFUSAL });
+    expect(scaledField('1234567890123', PRICE)).toStrictEqual({
+      value: null,
+      refusal: 'Enter a smaller number',
+    });
+  });
+
+  it('says how many decimals it takes, in the singular for one', () => {
+    expect(scaledField('35.45545678', PRICE)).toStrictEqual({
+      value: null,
+      refusal: 'Use at most 6 decimals',
+    });
+    expect(scaledField('2.5555', { scale: 3, example: '15' })).toStrictEqual({
+      value: null,
+      refusal: 'Use at most 3 decimals',
+    });
+    expect(scaledField('1.25', { scale: 1, example: '15' })).toStrictEqual({
+      value: null,
+      refusal: 'Use at most 1 decimal',
+    });
   });
 });

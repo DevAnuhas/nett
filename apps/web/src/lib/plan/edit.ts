@@ -8,7 +8,7 @@
 import { normalizePattern } from '@nett/core/planning/index.ts';
 import type { GoalInput, GoalView, PlanView, SetPlanInput } from '@nett/server/contracts.ts';
 import { addDays } from '@/lib/format/dates';
-import { scaledField } from './decimal';
+import { QUANTITY, scaledField } from './decimal';
 import { formatBps, formatMilli, ordinal, parsePercent } from './format';
 
 type Income = PlanView['incomeProfiles'][number];
@@ -169,7 +169,7 @@ function goalTarget(fields: GoalFields): Partial<GoalInput> | null {
     return fields.targetMinor !== null && fields.targetMinor > 0 ? { targetMinor: fields.targetMinor } : null;
   }
   const unit = trimmed(fields.unitLabel);
-  const quantityMilli = scaledField(fields.quantity, 3).value;
+  const quantityMilli = scaledField(fields.quantity, QUANTITY).value;
   if (unit === '' || unit.length > 20 || quantityMilli === null || quantityMilli <= 0) return null;
   if (fields.unitPriceMinor === null || fields.unitPriceMinor <= 0) return null;
   return { unitLabel: unit, unitPriceMinor: fields.unitPriceMinor, quantityMilli };

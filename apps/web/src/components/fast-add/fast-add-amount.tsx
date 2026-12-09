@@ -1,4 +1,5 @@
 'use client';
+import { useId } from 'react';
 import type { ChangeEvent } from 'react';
 import { formatMoney } from '@nett/core/money.ts';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
@@ -19,6 +20,7 @@ const EXAMPLE: Record<EntryDirection, string> = { out: '850 lunch', in: '50000 s
 
 /** One field for "850 lunch", with the exact amount it understood read back underneath. */
 export function FastAddAmount({ text, parsed, currency, direction, onText }: FastAddAmountProps) {
+  const readbackId = useId();
   return (
     <Field>
       <FieldLabel htmlFor="fast-add-text">Amount and what for</FieldLabel>
@@ -29,10 +31,10 @@ export function FastAddAmount({ text, parsed, currency, direction, onText }: Fas
         placeholder={EXAMPLE[direction]}
         autoComplete="off"
         enterKeyHint="done"
-        aria-describedby="fast-add-text-readback"
+        aria-describedby={readbackId}
         className="nett-amount text-lg pointer-coarse:text-lg"
       />
-      <FieldDescription id="fast-add-text-readback" aria-live="polite">
+      <FieldDescription id={readbackId} aria-live="polite">
         {parsed.minor === null
           ? `Start with the amount, like ${EXAMPLE[direction]}.`
           : `${formatMoney({ minor: parsed.minor, currency })}${parsed.description === '' ? '' : `, ${parsed.description}`}`}
