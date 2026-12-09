@@ -298,6 +298,7 @@ private struct TransactionDetailContent: View {
         }
         if detail.rule != nil {
           Label("Filed by a rule", systemImage: "wand.and.stars")
+            .labelStyle(.inlineIcon)
             .font(.footnote)
             .foregroundStyle(Color.palette.textMuted)
         }

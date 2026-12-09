@@ -34,54 +34,65 @@ struct MainTabViewSourceTests {
     }
   }
 
+  static func bar() throws -> SwiftSource {
+    try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/MainTabBar.swift" })
+  }
+
   @Test("the system tab bar is hidden on each stack, its root and every pushed screen")
   func systemBarHidden() throws {
     let source = try Self.source()
-    #expect(source.matches(#"\.toolbarVisibility\(\.hidden, for: \.tabBar\)"#).count == 3)
+    // Once on the stack, once in the modifier every root and pushed screen takes.
+    #expect(source.matches(#"\.toolbarVisibility\(\.hidden, for: \.tabBar\)"#).count == 2)
+    #expect(source.matches(#"\.underTabBar\(clearance: clearance\)"#).count == 2)
+    #expect(source.matches(#"root\(tab\)\s*\.underTabBar\("#).count == 1)
+    #expect(source.matches(#"RouteDestination\(route: \$0\)\.underTabBar\("#).count == 1)
   }
 
-  @Test("each root and pushed scroll viewport precedes a shared row with physical clearance")
-  func bottomViewport() throws {
+  /// Owner, 9 Dec 2026: the bar had its own row under the screens, and the window showed through
+  /// around it as a black band. It floats over the screens instead; nothing is drawn behind it.
+  @Test("the bar floats over the tab view at the bottom, a set distance above the screen's edge")
+  func floats() throws {
     let source = try Self.source()
-    let stackLayout = try #require(source.spans(of: #"VStack(?=\(spacing: 0\))"#).first)
-    let tabViewport = try #require(source.spans(of: #"TabView(?=\(selection:)"#).first)
-    let controlRow = try #require(source.spans(of: #"MainTabBar(?=\(router:)"#).first)
-    let viewportModifiers = source.text(tabViewport.upperBound..<source.skipModifiers(from: tabViewport.upperBound))
-    let rowModifiers = source.text(controlRow.upperBound..<source.skipModifiers(from: controlRow.upperBound))
-    #expect(stackLayout.contains(tabViewport.lowerBound))
-    #expect(stackLayout.contains(controlRow.lowerBound))
-    #expect(tabViewport.upperBound < controlRow.lowerBound)
-    #expect(viewportModifiers.contains(".frame(maxWidth: .infinity, maxHeight: .infinity)"))
-    #expect(viewportModifiers.contains(".scrollEdgeEffectHidden(true, for: .bottom)"))
-    #expect(rowModifiers.contains(".padding(.top, MainTabBarLayout.contentClearance)"))
-    #expect(rowModifiers.contains(".padding(.bottom, MainTabBarLayout.bottomPadding(safeAreaBottom: bottomSafeArea))"))
+    let tabView = try #require(source.spans(of: #"TabView(?=\(selection:)"#).first)
+    let overlay = try #require(source.spans(of: #"\.overlay(?=\(alignment: \.bottom\))"#).first)
+    let bar = try #require(source.spans(of: #"MainTabBar(?=\(router:)"#).first)
+    let barModifiers = source.text(bar.upperBound..<source.skipModifiers(from: bar.upperBound))
+    #expect(tabView.upperBound < overlay.lowerBound)
+    #expect(overlay.lowerBound < bar.lowerBound)
+    #expect(source.matches(#"VStack\(spacing: 0\)"#).isEmpty, "the bar is not a row under the screens")
+    #expect(barModifiers.contains(".padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: bottomSafeArea))"))
+    #expect(barModifiers.contains(".ignoresSafeArea(.container, edges: .bottom)"))
+    #expect(barModifiers.contains(".ignoresSafeArea(.keyboard, edges: .bottom)"))
   }
 
-  @Test("the native tab items share their width and Add has the same vertical centre")
-  func stableNativeBar() throws {
-    let bar = try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/MainTabBar.swift" })
-    #expect(bar.matches(#"HStack\(alignment: \.center, spacing: MainTabBarLayout\.gap\)"#).count == 1)
-    #expect(bar.matches(#"itemPositioning = \.centered"#).count == 1)
-    #expect(bar.matches(#"let slotWidth = MainTabBarLayout\.itemWidth\(barWidth: bounds\.width"#).count == 1)
-    #expect(bar.matches(#"\{\s*itemWidth = slotWidth\s*\}"#).count == 1)
-    #expect(bar.matches(#"UIImage\.SymbolConfiguration\(pointSize: MainTabBarLayout\.iconSize"#).count == 1)
-    #expect(bar.matches(#"titlePositionAdjustment = UIOffset\(horizontal: 0, vertical: MainTabBarLayout\.titleOffset\)"#).count == 1)
-    #expect(bar.matches(#"Button\(action: router\.showAdd\)"#).count == 1)
-    #expect(bar.matches(#"-> UITabBar"#).count == 1)
-    #expect(bar.matches(#"func tabBar\(_ tabBar: UITabBar, didSelect item: UITabBarItem\)"#).count == 1)
+  @Test("every root and pushed screen, and the Undo toast, clear the bar by the layout's measure")
+  func clearance() throws {
+    let source = try Self.source()
+    #expect(source.matches(#"MainTabBarLayout\.scrollClearance\(safeAreaBottom: bottomSafeArea\)"#).count == 1)
+    #expect(source.matches(#"safeAreaPadding\(\.bottom, clearance\)"#).count == 1)
+    #expect(source.matches(#"\.undoSnackbarHost\(shell\.undo, bottomClearance: clearance\)"#).count == 1)
   }
 
-  @Test("the bottom edge has no backdrop outside the controls")
+  @Test("the app's bar is the kit's row, on glass, wired to the router; no UIKit tab bar")
+  func kitRow() throws {
+    let bar = try Self.bar()
+    #expect(bar.matches(#"MainTabBarRow\("#).count == 1)
+    #expect(bar.matches(#"select: router\.select"#).count == 1)
+    #expect(bar.matches(#"add: router\.showAdd"#).count == 1)
+    #expect(bar.matches(#"\.glassEffect\("#).count == 2, "the tabs' pill and Add")
+    for file in try SwiftSource.files(in: ["Nett"]) {
+      #expect(file.matches(#"UITabBar\b"#).isEmpty, "\(file.path)")
+    }
+  }
+
+  @Test("nothing is drawn behind the bar: no bar background, blur, fade or scroll edge effect")
   func noBackdrop() throws {
     let shell = try Self.source()
-    let bar = try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/MainTabBar.swift" })
+    let bar = try Self.bar()
     #expect(shell.matches(#"\.scrollEdgeEffectHidden\(true, for: \.bottom\)"#).count == 1)
     let more = try #require(shell.matches(#"struct MoreScreen:"#).first)
-    let backdrop = #"\.safeAreaBar\(|Gradient\(|\.blur\(|\.background(?:\s*\{|\()|\.overlay(?:\s*\{|\()"#
+    let backdrop = #"\.safeAreaBar\(|Gradient\(|\.blur\(|Material\b|\.background(?:\s*\{|\()"#
     #expect(shell.matches(backdrop).allSatisfy { $0.lowerBound > more.lowerBound })
     #expect(bar.matches(backdrop).isEmpty)
-    let add = try #require(bar.buttonCalls.first { $0.call.contains("router.showAdd") })
-    #expect(bar.matches(#"\.glassEffect\("#).count == 1)
-    #expect(add.modifiers.contains(".glassEffect(.regular.interactive(), in: .circle)"))
   }
 }

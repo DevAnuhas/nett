@@ -75,6 +75,8 @@ public struct InvestmentSummary: Hashable, Sendable {
 public struct HomeAccountRow: Hashable, Sendable, Identifiable {
   public var id: String
   public var name: String
+  /// What kind of place it is: the cash wallet draws its own icon.
+  public var kind: AccountKind
   public var bankCode: String?
   /// "Bank account ••0001", "Card", "Money market fund"; nil when it would repeat the name.
   public var detail: String?
@@ -141,7 +143,7 @@ public enum HomeAccounts {
   {
     let detail = investment?.label ?? kindDetail(account)
     return HomeAccountRow(
-      id: account.id, name: account.name, bankCode: account.bankCode,
+      id: account.id, name: account.name, kind: account.kind, bankCode: account.bankCode,
       detail: detail.isEmpty || detail == account.name ? nil : detail,
       figure: figure(account, shown: shown(account, investment), today: today),
       chips: chips(account, investment: investment, today: today),

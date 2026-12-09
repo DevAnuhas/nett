@@ -136,6 +136,7 @@ struct QuestionFlagLabel: View {
 
   var body: some View {
     Label(text, systemImage: "exclamationmark.circle")
+      .labelStyle(.inlineIcon)
       .font(.caption.weight(.semibold))
       .foregroundStyle(Color.palette.warning)
   }

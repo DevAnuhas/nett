@@ -1551,3 +1551,11 @@ Sources are in `docs/brand-sources.md`. On 9 Dec 2026, 25 of the 36 rows have a 
 - **A credit card picks its bank or its card network.** It was drafted, then withdrawn: routing keys on the bank code, so a card filed under its network silently loses capture.
 - **A separate card network on each card, beside its bank.** It keeps routing by bank. It needs a column and a form field, so it waits for the owner.
 - **App Store icons edge to edge, with no plate margin.** It would make the icons read as icons. It needs a per-logo field, so it waits for the owner.
+
+## D-128 The iPhone tab bar is drawn by the app and floats over the screens
+
+The owner reported on 9 December 2026 that the bar was still squeezed, not aligned with Add, and sat on a black band. All three came from the build, not the design. A standalone `UITabBar` insets and places its own glass inside whatever frame it is given, so the pill was 46 pt narrower than its space and its centre 11 pt above Add's. Giving the bar its own row under the screens (D-126's second paragraph) left the window showing through around it.
+
+The app now draws the pill in SwiftUI (`MainTabBarRow`), with one height for the pill and Add and equal slots that fill the pill. It floats over the tab view. Screens run to the bottom edge, scroll under the glass and add the bar's height to their bottom safe area, so the last row still scrolls clear. This supersedes D-126's second paragraph. Its first paragraph stands: nothing is drawn behind or around the bar.
+
+Cost: the selection capsule, the slide across tabs, the badge and the accessibility traits are the app's code, measured by render tests, where UIKit supplied them before. Liquid Glass draws nothing off-screen, so the tests measure a plain fill in its place and the material itself is checked on a phone.

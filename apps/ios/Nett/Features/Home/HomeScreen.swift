@@ -58,6 +58,9 @@ private struct HomeList: View {
       }
     }
     .listStyle(.insetGrouped)
+    // The greeting stands where the other tabs' large titles do: the bar above it is empty, so the
+    // grouped list's own top margin would leave a second gap under it.
+    .contentMargins(.top, 0, for: .scrollContent)
     .scrollContentBackground(.hidden)
     .background(Color.palette.page)
     .animation(reduceMotion ? nil : .snappy, value: questions.badgeCount)
@@ -84,12 +87,18 @@ private struct HomeList: View {
   private var greeting: some View {
     Section {
       GreetingHeading(model.content?.greeting)
-      .foregroundStyle(Color.palette.textPrimary)
-      .listRowInsets(EdgeInsets())
-      .listRowBackground(Color.clear)
+        .padding(.top, -Self.greetingLift)
+        .foregroundStyle(Color.palette.textPrimary)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
     }
     .listSectionSpacing(.compact)
   }
+
+  /// With the list's own top margin removed (`contentMargins` above), the greeting's capitals sit
+  /// this far under the line of the other tabs' large titles (measured on an iPhone 14 Pro, where
+  /// the greeting was 38 pt lower before; owner, 9 Dec 2026). Only empty leading is given up.
+  private static let greetingLift: CGFloat = 4
 
   /// Sample content under a placeholder while the first read runs (synthetic data, never shown).
   private static let placeholder = HomeContent(home: SampleData.home, now: SampleData.now)
@@ -216,6 +225,7 @@ private struct HomeList: View {
       } else {
         VStack(alignment: .leading, spacing: 4) {
           Label(QuestionText.homeEmptyTitle, systemImage: "checkmark.circle")
+            .labelStyle(.inlineIcon)
             .font(.headline)
             .foregroundStyle(Color.palette.accent)
           Text(QuestionText.homeEmpty).font(.subheadline).foregroundStyle(Color.palette.textMuted)

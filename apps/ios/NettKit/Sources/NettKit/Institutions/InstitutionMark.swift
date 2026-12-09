@@ -3,7 +3,8 @@ import SwiftUI
 /// What a bank's or wallet's tile shows, decided in one place for every screen (owner, UI5, 4 Dec
 /// 2026: wallets show their provider's logo like banks do). A place whose provider has a bundled
 /// logo shows it, wallets (PayPal, Dialog Genie) exactly as banks; a custom or unknown provider, or
-/// one with no logo yet, shows its monogram (as on the web).
+/// one with no logo yet, shows its monogram (as on the web). The cash wallet has no provider at all:
+/// it shows a banknote, as the web's list of places does (owner, 9 Dec 2026: it had no icon).
 ///
 /// Logos are the web's files, copied into the app's asset catalog as `Institutions/<code>` by
 /// `apps/ios/scripts/copy-logos.ts` (CI checks the copy): bundled, never fetched.
@@ -12,16 +13,23 @@ public enum InstitutionMark: Equatable, Sendable {
   case logo(assetName: String)
   /// Letters on a plain tile ("BOC", "FRIMI" → "FR").
   case monogram(String)
+  /// An SF Symbol on the plain tile, for a place that is not a provider's (the cash wallet).
+  case symbol(String)
 
-  /// The mark for a place: its provider's logo when `hasLogo(code)`, else the monogram of its name.
+  /// The cash wallet's glyph (the web draws lucide's Banknote).
+  public static let cashSymbol = "banknote"
+
+  /// The mark for a place: its provider's logo when `hasLogo(code)`; else a banknote for cash
+  /// (`kind`, when the caller knows it); else the monogram of its name.
   /// `hasLogo` asks the bundle (the app: whether `UIImage(named:)` finds the asset).
   public static func resolve(
-    code: String?, name: String, shortCode: String?, hasLogo: (_ assetName: String) -> Bool
+    code: String?, name: String, shortCode: String?, kind: AccountKind? = nil, hasLogo: (_ assetName: String) -> Bool
   ) -> InstitutionMark {
     if let code, !code.isEmpty {
       let asset = assetName(for: code)
       if hasLogo(asset) { return .logo(assetName: asset) }
     }
+    if kind == .cash { return .symbol(cashSymbol) }
     return .monogram(Monogram.text(name: name, shortCode: shortCode))
   }
 
@@ -50,10 +58,11 @@ public struct InstitutionTile: View {
     }
   }
 
-  /// What the tile draws: a logo's image, or monogram letters.
+  /// What the tile draws: a logo's image, monogram letters, or an SF Symbol.
   public enum Content {
     case logo(Image)
     case monogram(String)
+    case symbol(String)
   }
 
   let content: Content
@@ -76,11 +85,9 @@ public struct InstitutionTile: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(colors.plate, in: .rect(cornerRadius: size * Self.cornerRadius))
       case .monogram(let text):
-        Text(text)
-          .font(.system(size: size * 0.38, weight: .semibold, design: .rounded))
-          .foregroundStyle(colors.monogramText)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .background(colors.monogramFill, in: .rect(cornerRadius: size * Self.cornerRadius))
+        plain(Text(text).font(.system(size: size * 0.38, weight: .semibold, design: .rounded)))
+      case .symbol(let name):
+        plain(Image(systemName: name).font(.system(size: size * Self.symbolSize, weight: .medium)))
       }
     }
     .frame(width: size, height: size)
@@ -88,6 +95,16 @@ public struct InstitutionTile: View {
     .accessibilityHidden(true)
   }
 
+  /// Letters or a glyph in the text colour on the plain tile.
+  private func plain(_ mark: some View) -> some View {
+    mark
+      .foregroundStyle(colors.monogramText)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(colors.monogramFill, in: .rect(cornerRadius: size * Self.cornerRadius))
+  }
+
+  /// A glyph's point size, as a share of the tile (the web: a 20 px icon on a 40 px tile).
+  static let symbolSize: CGFloat = 0.5
   /// The plate's margin around a logo, as a share of the tile.
   static let logoInset: CGFloat = 0.12
   static let cornerRadius: CGFloat = 0.22

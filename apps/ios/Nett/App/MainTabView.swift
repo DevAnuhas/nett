@@ -6,33 +6,33 @@ import UIKit
 /// More, and a separate circular + beside it that opens the Add sheet. The + is a button, not a
 /// tab: the tab that was showing stays selected, and is there again when the sheet closes.
 ///
-/// One system UIKit bar owns selection for the four live stacks. The bar is outside the stacks,
-/// so the native control stays mounted while an interaction changes the selected destination.
+/// The bar floats over the screens (owner, 9 Dec 2026): each screen runs to the bottom edge and
+/// scrolls under the glass, with nothing drawn behind the bar (D-126). A screen's own safe area
+/// grows by the bar's height, so its last row scrolls clear.
 struct MainTabView: View {
   @Environment(ShellContext.self) private var shell
-  /// The keyboard gets the space that the navigation row normally uses.
+  /// The keyboard covers the bar; while it is up the bar steps aside and screens give its space back.
   @State private var keyboardShown = false
-  /// The window's bottom safe area: 0 on an iPhone with a Home button, where the bar keeps a gap.
+  /// The screen's bottom safe area without the keyboard: 0 on an iPhone with a Home button.
   @State private var bottomSafeArea: CGFloat = 0
 
   var body: some View {
     let router = shell.router
-    VStack(spacing: 0) {
-      TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
-        ForEach(Router.Tab.allCases, id: \.self) { tab in
-          Tab(tab.title, systemImage: tab.systemImage, value: tab) {
-            stack(tab)
-          }
+    let clearance = keyboardShown ? 0 : MainTabBarLayout.scrollClearance(safeAreaBottom: bottomSafeArea)
+    TabView(selection: Binding(get: { router.tab }, set: { router.select($0) })) {
+      ForEach(Router.Tab.allCases, id: \.self) { tab in
+        Tab(tab.title, systemImage: tab.systemImage, value: tab) {
+          stack(tab, clearance: clearance)
         }
       }
-      // Every stack receives the viewport above the intrinsic height of the controls.
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .scrollEdgeEffectHidden(true, for: .bottom)
-
+    }
+    .overlay(alignment: .bottom) {
       if !keyboardShown {
         MainTabBar(router: router, questionsBadge: shell.questionsBadge)
-          .padding(.top, MainTabBarLayout.contentClearance)
-          .padding(.bottom, MainTabBarLayout.bottomPadding(safeAreaBottom: bottomSafeArea))
+          .padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: bottomSafeArea))
+          // Measured from the screen's edge, and still: it does not ride the keyboard down.
+          .ignoresSafeArea(.container, edges: .bottom)
+          .ignoresSafeArea(.keyboard, edges: .bottom)
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -41,7 +41,10 @@ struct MainTabView: View {
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
       keyboardShown = false
     }
-    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomSafeArea = $0 }
+    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset in
+      // The keyboard is part of the safe area while it is up: keep the screen's own inset.
+      if !keyboardShown { bottomSafeArea = inset }
+    }
     .routerSheets(router)
     .environment(\.questionsModel, shell.questions)
     .onChange(of: router.sheet) { _, sheet in
@@ -51,16 +54,16 @@ struct MainTabView: View {
   }
 
   /// Keep each tab's navigation path independent and keep Undo above the tab bar.
-  private func stack(_ tab: Router.Tab) -> some View {
+  private func stack(_ tab: Router.Tab, clearance: CGFloat) -> some View {
     NavigationStack(path: shell.router.path(for: tab)) {
       root(tab)
-        .toolbarVisibility(.hidden, for: .tabBar)
+        .underTabBar(clearance: clearance)
         .navigationDestination(for: AppRoute.self) {
-          RouteDestination(route: $0).toolbarVisibility(.hidden, for: .tabBar)
+          RouteDestination(route: $0).underTabBar(clearance: clearance)
         }
     }
     .toolbarVisibility(.hidden, for: .tabBar)
-    .undoSnackbarHost(shell.undo)
+    .undoSnackbarHost(shell.undo, bottomClearance: clearance)
   }
 
   @ViewBuilder
@@ -71,6 +74,17 @@ struct MainTabView: View {
     case .questions: QuestionsScreen(focus: shell.router.questionsFocus)
     case .more: MoreScreen()
     }
+  }
+}
+
+extension View {
+  /// A tab's root or pushed screen under the floating bar: the system's own tab bar stays hidden,
+  /// the screen's scroll views inset their content by `clearance` so the last row clears the bar,
+  /// and the bottom edge gets no blur or fade (D-126).
+  fileprivate func underTabBar(clearance: CGFloat) -> some View {
+    safeAreaPadding(.bottom, clearance)
+      .scrollEdgeEffectHidden(true, for: .bottom)
+      .toolbarVisibility(.hidden, for: .tabBar)
   }
 }
 

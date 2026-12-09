@@ -44,6 +44,29 @@ struct InstitutionMarkTests {
     #expect(InstitutionMark.resolve(code: "", name: "Cash", shortCode: nil) { _ in true } == .monogram("C"))
   }
 
+  /// Owner, 9 Dec 2026: the cash wallet had no icon. It has no provider, so it shows what it is,
+  /// as the web's list of places does (a banknote on the plain tile).
+  @Test("the cash wallet shows a banknote, not letters")
+  func cashGlyph() {
+    let none: (String) -> Bool = { _ in false }
+    #expect(InstitutionMark.resolve(code: nil, name: "Cash", shortCode: nil, kind: .cash, hasLogo: none) == .symbol("banknote"))
+    #expect(InstitutionMark.resolve(code: "", name: "Petty cash", shortCode: nil, kind: .cash, hasLogo: none) == .symbol("banknote"))
+  }
+
+  @Test("only cash gets the glyph: a provider's logo wins, and every other kind keeps logo or monogram")
+  func glyphOnlyForCash() {
+    let bundled: (String) -> Bool = { $0 == "Institutions/samplebank" }
+    #expect(
+      InstitutionMark.resolve(code: "samplebank", name: "Sample Bank", shortCode: "SMPL", kind: .cash, hasLogo: bundled)
+        == .logo(assetName: "Institutions/samplebank"))
+    for kind in AccountKind.known where kind != .cash {
+      #expect(
+        InstitutionMark.resolve(code: nil, name: "My Sample Wallet", shortCode: nil, kind: kind, hasLogo: bundled) == .monogram("MSW"),
+        "\(kind)")
+    }
+    #expect(InstitutionMark.resolve(code: nil, name: "Cash", shortCode: nil, kind: nil, hasLogo: bundled) == .monogram("C"))
+  }
+
   // MARK: The real list and catalog
 
   @Test("every supported wallet resolves to its bundled logo: PayPal, Genie and FriMi")
@@ -117,6 +140,21 @@ struct InstitutionMarkTests {
       try RenderArchive.save(
         tile.padding(8).background(scheme == .dark ? Color(rgb: 0x0E1512) : Color(rgb: 0xFFFFFF)),
         name: "wallet-\(code)-\(scheme == .dark ? "dark" : "light")", scheme: scheme)
+    }
+  }
+
+  @Test("the cash glyph is drawn in the tile's text colour on the plain tile, the same size as any tile")
+  func cashTile() throws {
+    for scheme in [ColorScheme.light, .dark] {
+      let tile = InstitutionTile(.symbol("banknote"), colors: Self.colors)
+      let image = try Rendered(tile, scheme: scheme)
+      #expect(image.size == CGSize(width: 32, height: 32))
+      #expect(image.contains(0xE8EFEA, tolerance: 40), "no glyph")
+      #expect(image.color(atPoint: 16, 3) == 0x141D19, "the plain tile behind it")
+      #expect(!image.contains(0xFFFFFF, tolerance: 4), "a logo plate where there is no logo")
+      try RenderArchive.save(
+        tile.padding(8).background(scheme == .dark ? Color(rgb: 0x0E1512) : Color(rgb: 0xFFFFFF)),
+        name: "wallet-cash-\(scheme == .dark ? "dark" : "light")", scheme: scheme)
     }
   }
 

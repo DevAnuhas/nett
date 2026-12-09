@@ -73,7 +73,7 @@ struct HomeAccountRowView: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 12) {
-      InstitutionLogo(code: row.bankCode, name: row.name)
+      InstitutionLogo(code: row.bankCode, name: row.name, kind: row.kind)
       VStack(alignment: .leading, spacing: 6) {
         nameAndFigure
         if let detail = row.detail {

@@ -22,6 +22,7 @@ struct NettApp: App {
               await shell.signInForPreview()
               shell.syncQuestions()
               await shell.questions?.load()
+              if let route = PreviewRoute.route(arguments: ProcessInfo.processInfo.arguments) { shell.router.open(route) }
             }
             .onOpenURL { url in
               if let link = DeepLink(url: url, scheme: shell.services.config.urlScheme) { shell.router.follow(link) }

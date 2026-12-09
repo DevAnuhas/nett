@@ -85,6 +85,7 @@ struct ImportResultContent: View {
           }
           if let verifiedTo = words.verifiedTo {
             Label(verifiedTo, systemImage: "equal.circle.fill")
+              .labelStyle(.inlineIcon)
               .font(.subheadline.weight(.medium))
               .foregroundStyle(Color.palette.accent)
           }

@@ -53,6 +53,13 @@ struct HomeAccountsTests {
     #expect(groups[1].totals == [Today.lkr(5_000_000)] && groups[1].leftOutNote == nil)
   }
 
+  @Test("a row says what kind of place it is, so the cash wallet can show its own icon")
+  func rowKind() {
+    #expect(HomeAccounts.row(cash(lastCounted: nil), investment: nil, today: today).kind == .cash)
+    let fund = investment(id: "a1000000-0000-4000-8000-000000000004", minor: 100_000, valueAsOf: nil)
+    #expect(HomeAccounts.row(fund, investment: nil, today: today).kind == .investment)
+  }
+
   @Test("empty groups and archived places are left out; several left out say so in the plural")
   func groupsEdges() {
     var archived = Today.bank(id: "a1000000-0000-4000-8000-000000000011", name: "Old")

@@ -98,7 +98,7 @@ private struct AccountDetail: View {
         HStack(spacing: 12) {
           InstitutionLogo(
             code: account.bankCode, name: model.institution?.name ?? account.name,
-            shortCode: model.institution?.shortCode)
+            shortCode: model.institution?.shortCode, kind: account.kind)
           Text(model.detailLine)
             .font(.subheadline)
             .foregroundStyle(Color.palette.textMuted)

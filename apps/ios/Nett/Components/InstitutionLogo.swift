@@ -12,20 +12,26 @@ struct InstitutionLogo: View {
   let name: String
   /// The institution's short code ("BOC"), when known: the monogram uses it like the web.
   let shortCode: String?
+  /// The place's kind, where the caller has a place (not a provider being picked): the cash wallet
+  /// shows a banknote.
+  let kind: AccountKind?
 
-  init(code: String?, name: String, shortCode: String? = nil) {
+  init(code: String?, name: String, shortCode: String? = nil, kind: AccountKind? = nil) {
     self.code = code
     self.name = name
     self.shortCode = shortCode
+    self.kind = kind
   }
 
   var body: some View {
-    let mark = InstitutionMark.resolve(code: code, name: name, shortCode: shortCode) { UIImage(named: $0) != nil }
+    let mark = InstitutionMark.resolve(code: code, name: name, shortCode: shortCode, kind: kind) { UIImage(named: $0) != nil }
     switch mark {
     case .logo(let assetName):
       InstitutionTile(.logo(Image(assetName)), colors: .app)
     case .monogram(let text):
       InstitutionTile(.monogram(text), colors: .app)
+    case .symbol(let name):
+      InstitutionTile(.symbol(name), colors: .app)
     }
   }
 }
@@ -45,7 +51,8 @@ extension InstitutionTile.Colors {
     InstitutionLogo(code: "genie", name: "Dialog Genie", shortCode: "GENIE")
     InstitutionLogo(code: "frimi", name: "FriMi", shortCode: "FRIMI")
     InstitutionLogo(code: "amana", name: "Amana Bank")
-    InstitutionLogo(code: nil, name: "Cash")
+    InstitutionLogo(code: nil, name: "Cash", kind: .cash)
+    InstitutionLogo(code: nil, name: "My Sample Wallet", kind: .wallet)
   }
   .padding()
 }
