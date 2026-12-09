@@ -1,4 +1,5 @@
 import { Banknote } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { monogram } from '@nett/core/institution-tile.ts';
 import { institutionByCode } from '@nett/core/institutions.ts';
 import type { AccountSummary } from '@nett/server/contracts.ts';
@@ -23,24 +24,28 @@ function placeMark(place: AccountSummary): TileContent {
 
 interface PlacesListProps {
   places: readonly AccountSummary[];
-  /** Onboarding lists the cash wallet too (it exists from the start); Settings lists what was added. */
+  /** List the cash wallet too (it exists from the start): onboarding does, and Settings for its switch. */
   withCash: boolean;
+  /** What goes under a place's name, by its id (Settings puts each spending-money switch here). */
+  below?: ReadonlyMap<string, ReactNode>;
 }
 
 /**
- * The bank accounts, cards and wallets Nett follows, each with its bank's or wallet's tile, all on
- * the one tile (D-130) (onboarding step 1 and Settings). Nothing when there are none. Server component: the registry
- * lookup stays on the server.
+ * The bank accounts, cards and wallets Nett follows, and the cash wallet when asked, each with its
+ * bank's or wallet's tile, all on the one tile (D-130) (onboarding step 1 and Settings), with
+ * whatever the caller puts under each one. Nothing when there are none. Server component: the
+ * registry lookup stays on the server.
  */
-export function PlacesList({ places, withCash }: PlacesListProps) {
+export function PlacesList({ places, withCash, below }: PlacesListProps) {
   const shown = places.filter((a) => FOLLOWED.has(a.kind) || (withCash && a.kind === 'cash'));
   if (shown.length === 0) return null;
   return (
     <ul className="flex flex-col divide-y rounded-lg border bg-card">
       {shown.map((a) => {
         const institution = a.bankCode === null ? null : institutionByCode(a.bankCode);
-        return (
-          <li key={a.id} className="flex items-center gap-3 px-4 py-3">
+        const extra = below?.get(a.id) ?? null;
+        const row = (
+          <>
             {institution === null ? (
               <MarkTile mark={placeMark(a)} />
             ) : (
@@ -52,6 +57,19 @@ export function PlacesList({ places, withCash }: PlacesListProps) {
                 {institution === null ? accountDetail(a) : `${institution.name}, ${accountDetail(a)}`}
               </span>
             </span>
+          </>
+        );
+        if (extra === null) {
+          return (
+            <li key={a.id} className="flex items-center gap-3 px-4 py-3">
+              {row}
+            </li>
+          );
+        }
+        return (
+          <li key={a.id} className="flex flex-col gap-2 px-4 py-3">
+            <div className="flex items-center gap-3">{row}</div>
+            {extra}
           </li>
         );
       })}

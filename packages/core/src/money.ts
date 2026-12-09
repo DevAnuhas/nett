@@ -218,6 +218,19 @@ export function roundToWholeMajor(m: Money): Money {
   return { minor: m.minor < 0 && rounded !== 0 ? -rounded : rounded, currency: m.currency };
 }
 
+/**
+ * Truncates toward zero to whole major units (Rs 6,086.95 -> Rs 6,086.00; −Rs 43.47 -> −Rs 43.00),
+ * by the currency's exponent. Unlike roundToWholeMajor this is a value, not only a display: Safe to
+ * spend's figures are a share of an estimate, so cents would be false precision, and the contract
+ * carries the whole amount so every client shows the same number (D-129). Never rounds up.
+ */
+export function truncateToWholeMajor(m: Money): Money {
+  const unit = 10 ** exponent(m.currency);
+  const abs = Math.abs(assertSafe(m.minor));
+  const whole = abs - (abs % unit);
+  return { minor: m.minor < 0 && whole !== 0 ? -whole : whole, currency: m.currency };
+}
+
 /** 'Rs 146,493', '−Rs 12,401', '$4': whole major units, rounded half away from zero. Display only. */
 export function formatMoneyWhole(m: Money): string {
   const rounded = roundToWholeMajor(m);

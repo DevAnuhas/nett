@@ -77,6 +77,8 @@ const YOU: Record<string, string> = {
   add_transaction: 'You added a payment',
   attach_receipt: 'You attached a receipt',
   create_account: 'You added an account',
+  // The spending-money switch in Settings (D-129); the iPhone app's words for app.update_account.
+  update_account: 'You changed an account',
   create_agent_token: 'You created an agent token',
   create_device: 'You added a device',
   oauth_consent: 'You connected an app',
@@ -151,6 +153,11 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ['app.recurring_decision', 'You reviewed a recurring charge'],
   ['system.apns_canary_claim', 'Nett started your iPhone notification test'],
   ['system.apns_canary_result', 'Nett recorded the iPhone notification test result'],
+  // Written by migration 20261209070000's switch-off (D-129), not by any TypeScript.
+  [
+    'system.spending_money_off',
+    'Nett stopped counting an account toward Safe to spend, as savings move into it',
+  ],
   ['ingest.sms', 'Phone sent a bank SMS'],
   ['ingest.test', 'Phone sent a test alert'],
   ...prefixed('mcp', AGENT),

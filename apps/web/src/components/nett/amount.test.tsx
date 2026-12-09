@@ -10,6 +10,8 @@ const SMALL = { minor: 85_000, currency: 'LKR' };
 const IN = { minor: 500_000, currency: 'LKR' };
 const OUT_5K = { minor: -500_000, currency: 'LKR' };
 const VOIDED = { minor: -125_000, currency: 'LKR' };
+const WHOLE = { minor: 608_600, currency: 'LKR' };
+const CENTS = { minor: 608_695, currency: 'LKR' };
 
 function amountEl(container: HTMLElement): HTMLElement | null {
   return container.querySelector<HTMLElement>('.nett-amount');
@@ -30,6 +32,16 @@ describe('<Amount>', () => {
     const { container } = render(<Amount size="hero" value={HERO} />);
     expect(container.textContent).toBe('Rs3,450.00');
     expect(container.querySelectorAll('span span')).toHaveLength(4);
+  });
+
+  it('drops a zero fraction when asked for whole units (Safe to spend, D-129)', () => {
+    expect(render(<Amount size="hero" whole value={WHOLE} />).container.textContent).toBe('Rs6,086');
+    cleanup();
+    expect(amountEl(render(<Amount whole value={WHOLE} />).container)?.textContent).toBe('Rs 6,086');
+  });
+
+  it('never hides real cents, even when asked for whole units', () => {
+    expect(render(<Amount size="hero" whole value={CENTS} />).container.textContent).toBe('Rs6,086.95');
   });
 
   it('marks estimates for sight and for screen readers', () => {

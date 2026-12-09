@@ -336,6 +336,7 @@ export type * from './contracts-undo.ts';
 export type * from './contracts-ai.ts';
 export type * from './contracts-ai-model.ts';
 export type * from './contracts-formats.ts';
+export type * from './contracts-safe-to-spend.ts';
 
 export interface RuleView {
   id: string;
@@ -446,28 +447,6 @@ export interface AttachReceiptResult {
 // ------------------------------------------------------------------------------------------
 // Planning
 // ------------------------------------------------------------------------------------------
-
-export interface SafeToSpend {
-  /** The hero number. Never negative; see overBy. */
-  today: Money;
-  overBy: Money | null;
-  cycle: {
-    id: string | null;
-    startsOn: string;
-    endsOn: string;
-    daysLeft: number; // including today
-    income: Money | null;
-    savings: { proposed: Money; status: 'none' | 'proposed' | 'confirmed' | 'skipped' } | null;
-    reserved: Money;
-    spentPersonal: Money; // excludes project-tagged spending, transfers, asset moves
-    spentToday: Money;
-    remaining: Money; // pool - spent
-  } | null;
-  /** True when there is no cycle yet (no income seen): number is based on spendable balance. */
-  provisional: boolean;
-  spendableBalance: Money;
-  explanation: string; // one plain sentence
-}
 
 export interface SpendingQuery {
   from?: string; // default: current cycle start (or month start)

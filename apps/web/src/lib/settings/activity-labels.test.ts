@@ -152,6 +152,13 @@ describe('activity log labels', () => {
     expect(missing).toStrictEqual([]);
   });
 
+  it('says when Nett itself stopped counting a savings account toward Safe to spend (D-129)', () => {
+    // Written by the migration's switch-off, which no TypeScript emits, so it is listed here.
+    expect(activityLabel('system.spending_money_off')).toBe(
+      'Nett stopped counting an account toward Safe to spend, as savings move into it',
+    );
+  });
+
   it('says what happened in plain words', () => {
     expect(activityLabel('mcp.get_balances')).toBe('Agent read your balances');
     expect(activityLabel('ingest.sms')).toBe('Phone sent a bank SMS');

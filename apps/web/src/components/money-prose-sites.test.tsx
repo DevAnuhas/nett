@@ -2,7 +2,8 @@
 /**
  * Each place that shows a sentence with amounts in it keeps every amount in one run that never
  * breaks after "Rs", while its words wrap. One test per surface; the splitting itself is
- * lib/format/amount-runs.test.ts and components/nett/money-prose.test.tsx.
+ * lib/format/amount-runs.test.ts and components/nett/money-prose.test.tsx. Safe to spend's two
+ * surfaces are in their own tests (home/hero-facts.test.tsx, plan/safe-to-spend-row.test.tsx).
  */
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +14,7 @@ import { GoalsSection } from '@/components/plan/goals-section';
 import { HoldingsSection } from '@/components/plan/holdings-section';
 import { GroupCard } from '@/components/questions/group-card';
 import { focusReturned, stubViewport } from '@/lib/testing/sheet';
-import { wholeRuns } from '@/lib/testing/whole-runs';
+import { byWholeText, wholeRuns } from '@/lib/testing/whole-runs';
 
 const TODAY = '2026-12-04';
 const lkr = (minor: number) => ({ minor, currency: 'LKR' });
@@ -24,11 +25,6 @@ function noop(): void {
 
 async function confirmNothing(): Promise<void> {
   // Nothing is confirmed here.
-}
-
-/** The element of `tag` whose whole text is `text`. */
-function byText(tag: string, text: string): HTMLElement {
-  return screen.getByText((_, el) => el !== null && el.tagName === tag && el.textContent === text);
 }
 
 const HOLDING: HoldingView = {
@@ -99,27 +95,27 @@ describe('sentences with amounts keep each amount whole', () => {
   it('a holding’s detail', () => {
     stubViewport(true);
     render(<HoldingsSection holdings={HOLDINGS} today={TODAY} />);
-    const detail = byText('SPAN', HOLDING.detail);
+    const detail = byWholeText('SPAN', HOLDING.detail);
     expect(wholeRuns(detail)).toStrictEqual(['Rs 35.4554']);
   });
 
   it('a goal’s explanation', () => {
     stubViewport(true);
     render(<GoalsSection goals={GOALS} today={TODAY} />);
-    const explanation = byText('P', GOAL.explanation);
+    const explanation = byWholeText('P', GOAL.explanation);
     expect(wholeRuns(explanation)).toStrictEqual(['Rs 50,000.00']);
   });
 
   it('a merchant group’s facts, which wrap between facts and never inside the total', () => {
     render(<GroupCard group={GROUP} today={TODAY} onChoose={noop} onSomethingElse={noop} />);
-    const facts = byText('P', '41 times · Rs 18,450 · Aug–Nov');
+    const facts = byWholeText('P', '41 times · Rs 18,450 · Aug–Nov');
     expect(facts.className.split(' ')).not.toContain('nett-amount');
     expect(wholeRuns(facts)).toStrictEqual(['Rs 18,450']);
   });
 
   it('a cash count’s outcome', () => {
     render(<CashCountOutcome result={SHORT} />);
-    const title = byText('SPAN', 'Rs 250.00 went untracked');
+    const title = byWholeText('SPAN', 'Rs 250.00 went untracked');
     expect(wholeRuns(title)).toStrictEqual(['Rs 250.00']);
   });
 
