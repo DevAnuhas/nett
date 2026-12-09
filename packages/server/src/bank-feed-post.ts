@@ -4,6 +4,7 @@ import type { FeedDraft } from './bank-feed-drafts.ts';
 import { feedFacts } from './bank-feed-plan.ts';
 import type { FeedDecision } from './bank-feed-plan.ts';
 import type { Ctx } from './db.ts';
+import { settleHeldMessages } from './engine/feed-holds.ts';
 import { askAbout } from './engine/fresh-questions.ts';
 import { afterPosted } from './engine/hooks.ts';
 import type { Places, Profile } from './engine/places.ts';
@@ -56,6 +57,12 @@ export async function writeFeedMovements(
     ];
   });
   if (links.length > 0) await ctx.tx`insert into nett.bank_feed_events ${ctx.tx(links)}`;
+  // A bank message held over this account becomes evidence of the payment it turns out to be.
+  await settleHeldMessages(
+    ctx,
+    batch.accountId,
+    links.map((link) => link.transaction_id),
+  );
   for (const kind of ['categorize', 'transfer_or_spend'] as const) {
     const ids = written.filter((item) => item.open === kind).map((item) => item.id);
     // oxlint-disable-next-line no-await-in-loop -- capture the snapshots before writing this group of questions

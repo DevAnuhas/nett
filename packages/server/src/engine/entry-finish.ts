@@ -3,6 +3,7 @@ import type { TxnDraft } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { askAbout } from './fresh-questions.ts';
 import { guardBankEntry } from './feed-duplicates.ts';
+import { settleHeldMessages } from './feed-holds.ts';
 import { afterPosted } from './hooks.ts';
 import type { Places, Profile } from './places.ts';
 import { loadSnapshot } from './reclassify.ts';
@@ -25,6 +26,10 @@ export async function finishEntry(
   await guardBankEntry(ctx, args.places, args.draft, { confirmNotDuplicate: args.confirmNotDuplicate });
   const id = crypto.randomUUID();
   await insertDrafts(ctx, args.places, [{ id, draft: args.draft, evidence: args.evidence }]);
+  for (const accountId of new Set(args.draft.lines.map((line) => args.places.resolve(line.place)))) {
+    // oxlint-disable-next-line no-await-in-loop -- one account at a time, each under its own posting lock
+    await settleHeldMessages(ctx, accountId, [id]);
+  }
   await bumpRuleHits(ctx, args.ruleIds ?? []);
   if (args.open) {
     const txn = await loadSnapshot(ctx, args.places, id);
