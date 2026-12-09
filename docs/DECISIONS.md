@@ -1629,3 +1629,35 @@ Latent edges, unreachable today, closed anyway:
 - **An account the answer did not lock.** The accounts are read before the locks are taken. A message moves only while this transaction holds its account's posting lock, checked with a lock attempt that never waits (it runs after the payment's lock, where waiting could deadlock). When another request holds that lock, the message is held again. The kept payment is locked only after the first account lock is held, never before: an SMS, import or receipt on that account holds its posting lock and then locks the payments it may join, the kept one among them, so waiting for the kept payment without the posting lock could close a cycle with it.
 
 **Receipts and settle-ups get past a likely duplicate too.** A receipt that creates a payment on a bank or card account, and a settle-up on one, go through the same bank feed check as a manual add and can be refused as `bank_feed_duplicate`, but neither took `confirmNotDuplicate`, so a person recording a genuine receipt or repayment was stuck on every client. Both now take it, exactly as adds, answers and `savings_decision` do: optional and additive on the wire (`POST /v1/receipts`, `POST /v1/people/settle`, MCP `attach_receipt` and `settle_person`, the web's actions), sent only after the person has seen the refusal, skipping only the refusal (the posting locks are still taken), and changing nothing when there is no likely duplicate. The web offers Settle anyway on Settle up's refusal, the same toast as Add anyway, and focus follows the sheet as after any settle-up: nothing leaves the page. The web never creates a payment from a receipt (it attaches the photo to the entry just added, which Add anyway already covers), so it has no Record anyway. A settle-up or receipt still never settles a held message.
+
+## D-136 Photos and scans of statements: read by the model, only after a confirmation
+
+Designed on 10 December 2026, not built; the design is [photos and scanned PDFs of statements](statement-photos.md). It builds after the text-PDF change, whose reader and PDF function it uses for scans. Whether pictures are read at all, the change it makes to ARCHITECTURE §1 principle 2 ("AI only proposes … it never changes an amount, a balance") and §5.3 ("Nett never reads images"), the amended third sentence of the disclosure's introduction, its words, the rows confirmation, OpenAI's retention of the pictures, the limits and pages' share of the day's money are the owner's (§12 there). What follows is proposed on that basis.
+
+**Anik, delegated engineering; owner may override (10 Dec 2026).**
+
+- **If pictures are read, the model reads them** (one call a page): the only way that reads phone photos well and works the same on the web and the iPhone. OCR on Nett's servers can't run within an Edge Function's CPU and reads photos poorly; OCR on each device would read on the iPhone and fail on the web.
+- **Two confirmations, both held by the server.** Before sending: a single-use, 10-minute HMAC token bound to the owner, the pictures' fingerprint, the disclosure version and the page count, with the exact prepared bytes sent back. Before importing: the rows as read, with a single-use token bound to the reading and to exactly what was shown, required because the model also reads the balances the checks use, so a self-consistent misreading passes every check. MCP can do neither.
+- **No picture is stored before Import or a hold.** The pictures stay on the device until the person imports, or a hold stores them; the reading, and any layout learned from it, wait in the reading row for at most 24 hours unused, and a learned layout is saved only at Import or with a hold. "Don't import" deletes the reading; the call and audit records with no content remain, and OpenAI's copy.
+- **Pages never switch AI off for everyone on their own.** They have their own daily limit (USD 1.50 proposed, at most the daily cap) and their own latch inside the USD 5 cap, abandoned page calls included; their spend still counts in the day's total.
+
+**Engineering call; owner may override.**
+
+- **Its own switch, key, port and disclosure flag.** `FORMAT_LEARNING.readsPages`, switched on only after a launch measurement; `NETT_PAGE_CONSENT_KEY` (32 bytes or more, with a key id; the previous key accepted for a token's life; pages off without it); `PageModelPort`, absent while off; `readsPages: true` on an approved disclosure.
+- **A pinned request**: `detail: 'high'`, low reasoning effort, 8,000 output tokens, in the contract with a type test.
+- **A ceiling four times the worst case**, priced as `callCost` prices a call without a cache breakdown, in a typed table per call kind.
+- **One picture size and byte budget for the web and the iPhone**, set in core with shared vectors; the server refuses anything larger, which bounds the cost and the upload.
+- **Photos are cleaned by walking their JPEG segments**: every metadata segment, the JFIF header and everything after the image's end (motion photos, HDR gain maps) removed; unknown markers, arithmetic or hierarchical frames, CMYK and turned photos refused.
+- **Scans are read in the PDF function, only if the Deno measurement fits**, since placing a page's picture needs PDF.js's operator list, which decodes it: one picture a page, its placement and crop box applied; an upright, uncropped JPEG passed through unchanged, found through PDF.js's cross-reference, never a byte search.
+- **The reading runs in the background**, each page reserved as it starts, at most 4 at once; it stops at the first failure; a dying worker settles pages in flight in `beforeunload`, and otherwise the abandoned-reservation finalizer books their ceilings after an hour.
+- **Photos are stored as one PDF of their pages**, fingerprinted by the cleaned photos' own hashes, with the reading kept with the file, always.
+
+**Alternatives considered:**
+
+- **OCR on Nett's servers, or on each device.** See above.
+- **The long-context ceiling (USD 0.265) for every page, or every page reserved up front.** Eight pages in flight would hold USD 2.12 of the USD 5 daily cap; about 31 uploads would hold all of it.
+- **A ceiling at the computed worst case.** A model or price detail off by a little would latch AI off.
+- **No review step, with a running balance required.** A self-consistent misreading still passes, and card statements could not be read.
+- **A consent that is only the fingerprint and version, sent back by the client.** It proves the bytes, not that this person was asked now; it could be reused and replayed.
+- **Storing the pictures at Send.** "Don't import" would then have to delete an original, which Nett never does.
+- **One stored object per photo.** The storage sweep would delete the extra objects after a failed Start over, since no `originals` row names them.

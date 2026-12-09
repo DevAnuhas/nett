@@ -16,7 +16,7 @@ Contents: §1 the engine · §2 what is sent · §3 templates and storage · §4
 | **Validate** | code, every time  | what Apply produced, and the file           | pass, or the exact mismatch (§4)           |
 | **Write**    | the existing code | a validated `ParsedStatement` / `ParsedSms` | `importStatement` / `ingestSms`, unchanged |
 
-1. **The model never produces ledger rows.** It answers which column holds the date, which holds money out, where the opening balance is printed. Code reads every value from the real file with that map.
+1. **The model never produces ledger rows.** It answers which column holds the date, which holds money out, where the opening balance is printed. Code reads every value from the real file with that map. Photos and scans of statements would be the one exception, if the owner approves them ([photos and scanned PDFs](statement-photos.md) §1).
 2. **Everything that depends on a value is decided by code.** The model sees no number and no month or day name (§2), so it cannot choose a date order, a decimal mark or an amount. Code infers the date format and reads the amounts from the real file (§3.2).
 3. **Which way the balances point is code's or the person's, never the model's.** Flipping every amount and every balance together still chains, opens and closes to the cent, so arithmetic alone cannot tell the orientation. A bank account's balances are what it holds; a card's direction is proven by DR or CR printed on its balances, or asked once per card layout (§3.2). An answer that disagrees is held.
 4. **Nothing reaches the ledger unless validation passes** (§4). A template that fails on the file it was learned from is never saved as active, and the file is held with the exact row and difference (§8.1).
@@ -43,9 +43,9 @@ The same request as §2.1, built from the PDF's text layer (§7), masked exactly
 
 One message, after one-time codes and security messages are dropped, masked as in §2.1, with its sender's name. Detail in that change.
 
-### 2.4 Photos and scanned PDFs (a later change)
+### 2.4 Photos and scanned PDFs (a separate design; the owner decides)
 
-A photo or a scanned PDF has no text to mask. The page image is the only way to read it, and it carries real amounts, balances, the name and address as printed. It is also the only case without a deterministic repeat: without OCR in both runtimes (§7), **every** such upload would need the model to transcribe the page into a table, which code then applies a template to and validates (the running balance catches a misread digit). That is a different promise (real contents, every time), so it waits for its own disclosure version and a per-upload confirmation (owner question 3, §9).
+A photo or a scanned PDF has no text to mask. Its picture is the only way to read it, and the picture carries real amounts, balances, the account number, the name and address as printed. Reading it means sending each page's picture to OpenAI on every new upload, after the person agrees each time, under its own disclosure version: a different promise, designed in [photos and scanned PDFs of statements](statement-photos.md) and waiting for the owner (question 3, §9).
 
 ### 2.5 The gate stays shut until the owner approves the words
 
@@ -187,5 +187,5 @@ Detail in that change.
 
 1. **Template sharing.** Per person (built), or shared across people for the same bank layout? Recommendation: per person now; share only templates promoted into code by review.
 2. **The disclosure draft.** `AI_DISCLOSURE_FORMATS_DRAFT` (its learning sentences are `LEARNING_SENT`): approve, or change it? It sends less than the earlier draft proposed: PDF text and SMS amounts are masked too, and month and day names with them.
-3. **Photos and scanned PDFs.** Every such upload would send the real page, every time. Build it with a one-line "this page goes to OpenAI" confirmation per upload and its own disclosure version, or not at all? Recommendation: build it with the per-upload confirmation.
+3. **Photos and scanned PDFs.** Every new upload would send its real pages. The questions and their recommendations are in [the photos design](statement-photos.md) §12. Recommendation: build it after text PDFs, with a confirmation on every upload and the rows shown before importing.
 4. **The rate.** 10 learning calls per person per day.
