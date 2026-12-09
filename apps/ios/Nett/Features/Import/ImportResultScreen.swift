@@ -63,12 +63,11 @@ struct ImportResultContent: View {
   let onRetry: () -> Void
 
   var body: some View {
-    List {
+    PaletteList {
       if let banner = words.banner {
         Section {
           Label(banner, systemImage: "doc.on.doc").font(.subheadline)
         }
-        .listRowBackground(Color.palette.card)
       }
       Section {
         VStack(alignment: .leading, spacing: 8) {
@@ -92,16 +91,14 @@ struct ImportResultContent: View {
         }
         .padding(.vertical, 4)
       }
-      .listRowBackground(Color.palette.card)
 
       if let why = words.why {
-        Section { Text(why) }.listRowBackground(Color.palette.card)
+        Section { Text(why) }
       }
       if !words.facts.isEmpty {
         Section {
           ForEach(Array(words.facts.enumerated()), id: \.offset) { _, fact in factRow(fact) }
         }
-        .listRowBackground(Color.palette.card)
       }
       if !words.happened.isEmpty {
         Section("What happened") {
@@ -110,16 +107,14 @@ struct ImportResultContent: View {
               .foregroundStyle(line.attention ? Color.palette.warning : Color.palette.textPrimary)
           }
         }
-        .listRowBackground(Color.palette.card)
       }
       if let nextStep = words.nextStep {
-        Section("What to do") { Text(nextStep) }.listRowBackground(Color.palette.card)
+        Section("What to do") { Text(nextStep) }
       }
       if !words.readableFormats.isEmpty {
         Section("Files Nett reads") {
           ForEach(words.readableFormats, id: \.self) { Text($0) }
         }
-        .listRowBackground(Color.palette.card)
       }
       Section { actions }
         .listRowBackground(Color.clear)

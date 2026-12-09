@@ -25,7 +25,7 @@ private struct AccountsList: View {
   }
 
   var body: some View {
-    List {
+    PaletteList {
       Section {
         Text("Bank accounts, cards, cash, wallets and investments. Open one to see how far it is verified.")
           .font(.subheadline)
@@ -63,7 +63,6 @@ private struct AccountsList: View {
         }
       }
     }
-    .placesListBackground()
     .overlay {
       if !model.hasLoaded {
         if let error = model.loadError {

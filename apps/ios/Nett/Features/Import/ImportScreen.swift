@@ -29,7 +29,7 @@ private struct ImportHistoryList: View {
   @Environment(Router.self) private var router
 
   var body: some View {
-    List {
+    PaletteList {
       Section {
         VStack(alignment: .leading, spacing: 12) {
           Text(
@@ -42,7 +42,6 @@ private struct ImportHistoryList: View {
         }
         .padding(.vertical, 4)
       }
-      .listRowBackground(Color.palette.card)
 
       if let error = model.refreshError {
         Section {
@@ -50,7 +49,6 @@ private struct ImportHistoryList: View {
             .font(.subheadline)
             .foregroundStyle(Color.palette.textMuted)
         }
-        .listRowBackground(Color.palette.card)
       }
 
       switch model.phase {
@@ -63,7 +61,6 @@ private struct ImportHistoryList: View {
             Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
           }
         }
-        .listRowBackground(Color.palette.card)
       case .loaded:
         if !model.accounts.isEmpty {
           Section("Verified so far") {
@@ -76,7 +73,6 @@ private struct ImportHistoryList: View {
               .tint(Color.palette.textPrimary)
             }
           }
-          .listRowBackground(Color.palette.card)
         }
         Section("Recent imports") {
           if model.rows.isEmpty {
@@ -95,7 +91,6 @@ private struct ImportHistoryList: View {
             }
           }
         }
-        .listRowBackground(Color.palette.card)
       }
     }
     .listStyle(.insetGrouped)

@@ -37,7 +37,7 @@ private struct AccountDetail: View {
   }
 
   var body: some View {
-    List {
+    PaletteList {
       if let account = model.account {
         header(account)
         findSection(account)
@@ -45,7 +45,6 @@ private struct AccountDetail: View {
         if model.canArchive { archiveSection(account) }
       }
     }
-    .placesListBackground()
     .overlay {
       if model.account == nil {
         if let error = model.loadError {
@@ -203,11 +202,11 @@ private struct AccountDetail: View {
         router.open(model.account.map { .importFileFor(accountId: $0.id) } ?? .importFile)
       }
         .padding(16)
-        .background(.bar)
+        .background(Color.palette.page)
     } else if model.isCashPlace {
       PrimaryButton("Count cash") { sheet = .cashCount }
         .padding(16)
-        .background(.bar)
+        .background(Color.palette.page)
     }
   }
 
@@ -273,7 +272,7 @@ private struct AccountEditSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         Section("Name") {
           TextField("Account name", text: $form.name)
         }
@@ -305,7 +304,6 @@ private struct AccountEditSheet: View {
           }
         }
       }
-      .placesListBackground()
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: problem, title: "Save changes", working: saving) { Task { await submit() } }
       }
@@ -362,7 +360,7 @@ private struct AddAliasSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         if kinds.count > 1 {
           Picker("Kind", selection: $form.kind) {
             ForEach(kinds, id: \.self) { Text(AliasForm.label($0)).tag($0) }
@@ -379,7 +377,6 @@ private struct AddAliasSheet: View {
           Text(AliasForm.hint(form.kind))
         }
       }
-      .placesListBackground()
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: problem, title: form.primaryLabel, working: saving) { Task { await submit() } }
       }

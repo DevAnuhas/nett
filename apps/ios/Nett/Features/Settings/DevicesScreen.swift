@@ -31,7 +31,7 @@ struct DevicesScreen: View {
 
   private func content(_ model: DevicesModel) -> some View {
     let dates = SettingsDates(now: Date())
-    return List {
+    return PaletteList {
       Section {
         if !model.hasLoaded, model.isLoading {
           ProgressView().frame(maxWidth: .infinity)

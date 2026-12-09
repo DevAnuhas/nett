@@ -27,7 +27,7 @@ struct AddSheet: View {
 
   var body: some View {
     NavigationStack(path: $path) {
-      List {
+      PaletteList {
         Section {
           NavigationLink(value: Choice.spend) {
             AddChoiceRow(title: "Spend", detail: "Money you paid, in cash or by card", systemImage: "arrow.up.right.circle")
@@ -51,11 +51,8 @@ struct AddSheet: View {
               opensSheet: true)
           }
         }
-        .listRowBackground(Color.palette.card)
       }
       .listStyle(.insetGrouped)
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .navigationTitle("Add")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

@@ -13,7 +13,7 @@ struct SettingsScreen: View {
   private var gate: AppGateModel { shell.gate }
 
   var body: some View {
-    List {
+    PaletteList {
       profileSection
       moneySection
       phoneSection
@@ -34,8 +34,6 @@ struct SettingsScreen: View {
       aboutSection
     }
     .navigationTitle("Settings")
-    .scrollContentBackground(.hidden)
-    .background(Color.palette.page)
     .refreshable { await gate.reloadProfile() }
     .task(id: gate.profile?.userId) { makeForm() }
     .onChange(of: gate.profile) { _, fresh in

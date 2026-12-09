@@ -58,7 +58,7 @@ private struct PlanContent: View {
   }
 
   var body: some View {
-    List {
+    PaletteList {
       if let screen = model.screen {
         Section {
           Text("How payday is shared out, the limits you set, and what you are saving for.")
@@ -77,7 +77,6 @@ private struct PlanContent: View {
         sharedBillsSection(screen.plan.sharedBills)
       }
     }
-    .placesListBackground()
     .overlay {
       if model.screen == nil {
         if let error = model.loadError {

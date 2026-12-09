@@ -264,12 +264,7 @@ extension UndoCenter {
   }
 }
 
-/// A grouped list on the owner's page colour in dark mode (BUILDER-RULES §4).
 extension View {
-  func placesListBackground() -> some View {
-    scrollContentBackground(.hidden).background(Color.palette.page)
-  }
-
   /// An alert with the API's message for a failed write.
   func placesErrorAlert(_ error: Binding<APIError?>) -> some View {
     alert(

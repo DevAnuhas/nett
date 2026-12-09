@@ -11,7 +11,7 @@ struct TrackFromScreen: View {
   var body: some View {
     Group {
       if let model {
-        Form {
+        PaletteForm {
           Section {
             Text(model.line)
               .font(.headline)

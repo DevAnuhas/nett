@@ -108,14 +108,14 @@ struct MoreScreen: View {
   ]
 
   var body: some View {
-    List(Self.items) { item in
-      NavigationLink(value: item.route) {
-        Label(item.title, systemImage: item.symbol)
+    PaletteList {
+      ForEach(Self.items) { item in
+        NavigationLink(value: item.route) {
+          Label(item.title, systemImage: item.symbol)
+        }
       }
     }
     .navigationTitle("More")
-    .scrollContentBackground(.hidden)
-    .background(Color.palette.page)
   }
 }
 

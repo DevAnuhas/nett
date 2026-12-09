@@ -31,7 +31,7 @@ private struct SpendingContent: View {
   }
 
   var body: some View {
-    List {
+    PaletteList {
       Section {
         Picker("Group by", selection: $groupBy) {
           ForEach(SpendingGroupBy.allCases, id: \.self) { Text(SpendingModel.label($0)).tag($0) }
@@ -101,7 +101,6 @@ private struct SpendingContent: View {
         }
       }
     }
-    .placesListBackground()
     .overlay {
       if model.report == nil {
         if let error = model.loadError {
@@ -193,11 +192,10 @@ private struct DatesSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         DatePicker("From", selection: PlacesDates.binding($from), displayedComponents: .date)
         DatePicker("To", selection: PlacesDates.binding($to), displayedComponents: .date)
       }
-      .placesListBackground()
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: nil, title: "Show \(PlacesFormat.period(from: min(from, to).description, to: max(from, to).description, today: today))") {
           choose(from, to)

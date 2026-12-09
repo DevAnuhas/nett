@@ -51,8 +51,7 @@ private struct PlanForm<Content: View>: View {
 
   var body: some View {
     NavigationStack {
-      Form { content() }
-        .placesListBackground()
+      PaletteForm { content() }
         .safeAreaInset(edge: .bottom) {
           PlacesSheetFooter(problem: problem, title: primaryLabel, working: model.isSaving) { Task { await submit() } }
         }

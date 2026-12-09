@@ -28,7 +28,7 @@ struct PasskeysScreen: View {
   }
 
   private func content(_ model: PasskeysModel) -> some View {
-    List {
+    PaletteList {
       Section {
         if let items = model.items {
           ForEach(items) { passkey in row(passkey, model: model) }

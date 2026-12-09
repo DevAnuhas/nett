@@ -31,7 +31,7 @@ struct MemoryScreen: View {
   private func content(_ model: MemorySettingsModel) -> some View {
     let today = LocalDate(containing: .now, in: .current)
     let aiOff = MemorySettingsModel.showsOffNote(shell.gate.profile?.aiFields, isDemo: shell.gate.isDemo)
-    return List {
+    return PaletteList {
       Section {
         if !model.hasLoaded, model.isLoading {
           ProgressView().frame(maxWidth: .infinity)
@@ -147,7 +147,7 @@ private struct MemoryEditSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         Section {
           TextField(MemoryEditModel.wordsLabel, text: $model.text, axis: .vertical)
             .lineLimit(2...6)
@@ -182,8 +182,6 @@ private struct MemoryEditSheet: View {
           }
         }
       }
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .safeAreaInset(edge: .bottom) {
         PrimaryButton(MemoryEditModel.saveLabel, systemImage: "checkmark", work: .working(when: model.isSaving)) {
           Task {

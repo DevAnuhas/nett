@@ -28,7 +28,7 @@ private struct RulesList: View {
   var body: some View {
     let today = PlacesFormat.today()
     let zone = TimeZone.current
-    List {
+    PaletteList {
       if let result = model.lastResult {
         Section {
           Label(result, systemImage: "checkmark.circle")
@@ -80,7 +80,6 @@ private struct RulesList: View {
         }
       }
     }
-    .placesListBackground()
     .overlay {
       if !model.hasLoaded {
         if let error = model.loadError {

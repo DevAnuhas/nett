@@ -33,7 +33,7 @@ struct NotificationsScreen: View {
   }
 
   private func content(_ model: NotificationsModel) -> some View {
-    Form {
+    PaletteForm {
       Section {
         permissionRow(model)
       } header: {

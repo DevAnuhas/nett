@@ -18,7 +18,9 @@ struct PreviewRouteTests {
     #expect(Set(PreviewRoute.names.keys) == [
       "home", "timeline", "questions", "more", "accounts", "import", "spending", "people", "plan", "rules", "settings",
       "ai-settings", "memory", "notifications", "devices", "passkeys", "agents", "activity-log", "track-from", "add",
+      "cash-wallet",
     ])
+    #expect(PreviewRoute.names["cash-wallet"] == .account(id: SampleData.Ids.cash), "the sample cash wallet's own screen")
   }
 
   @Test("no flag, no name after it, or an unknown name opens nothing")

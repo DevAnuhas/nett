@@ -878,9 +878,16 @@ a changed screen is captured on a device before it is called done:
 `xcrun devicectl device process launch --device <id> --terminate-existing com.arnoandco.nett
 --nett-tab-preview --nett-preview-open settings`, then `xcrun devicectl device capture screenshot`.
 Render tests measure what SwiftUI draws off-screen. Liquid Glass, list chrome and safe areas only
-exist on a device. For the tab bar, also tap a tab, then start on the selected tab and drag
-across two neighbours without lifting: the capsule follows the touch and the tab under it is
-chosen on release.
+exist on a device.
+
+**Tab bar checks by hand** (the gestures need a finger). Tap a tab. Start on the selected tab and
+drag across two neighbours without lifting: the capsule follows the touch and the tab under it
+is chosen on release. Repeat in the opposite direction and with Reduce Motion on. Tap the
+selected tab from a detail view and confirm that it returns to the root. Return to a previously
+scrolled or pushed tab, open and dismiss Add, and open a Timeline or Questions deep link. Check
+the Questions badge, the keyboard (the bar steps aside), compact and Home-button safe areas,
+VoiceOver's tab announcements and Add's button announcement, in light and dark and at an
+accessibility text size.
 
 ## 11. Web additions (the web thread owns them)
 

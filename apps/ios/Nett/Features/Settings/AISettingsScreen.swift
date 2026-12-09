@@ -56,7 +56,7 @@ struct AISettingsScreen: View {
 
   private func content(_ model: AISettingsModel) -> some View {
     let dates = SettingsDates(now: Date())
-    return List {
+    return PaletteList {
       Section {
         HStack {
           Toggle(
@@ -133,7 +133,7 @@ struct AIDisclosureSheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      PaletteList {
         if !model.showsCurrentDisclosure {
           Section {
             Label(AISettingsModel.olderText, systemImage: "exclamationmark.circle")
@@ -153,8 +153,6 @@ struct AIDisclosureSheet: View {
           }
         }
       }
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .navigationTitle(disclosure.title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

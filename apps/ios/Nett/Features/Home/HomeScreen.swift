@@ -44,7 +44,7 @@ private struct HomeList: View {
   }
 
   var body: some View {
-    List {
+    PaletteList {
       greeting
       if let content = model.content {
         sections(content)
@@ -61,8 +61,6 @@ private struct HomeList: View {
     // The greeting stands where the other tabs' large titles do: the bar above it is empty, so the
     // grouped list's own top margin would leave a second gap under it.
     .contentMargins(.top, 0, for: .scrollContent)
-    .scrollContentBackground(.hidden)
-    .background(Color.palette.page)
     .animation(reduceMotion ? nil : .snappy, value: questions.badgeCount)
     // The greeting is the page's heading (`greeting` above), so the bar shows no title: UIKit's
     // large title is one line and would cut a long name short (owner, UI4). The title is kept

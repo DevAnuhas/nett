@@ -56,7 +56,7 @@ private struct ReceiptFormContent: View {
   }
 
   private var form: some View {
-    Form {
+    PaletteForm {
       Section {
         preview
         // The picker's label closure is @Sendable: decide its words here.
@@ -80,7 +80,6 @@ private struct ReceiptFormContent: View {
       } footer: {
         Text("Nett keeps the photo with the payment. Your AI agent can read it; Nett never does.")
       }
-      .listRowBackground(Color.palette.card)
 
       Section {
         AmountKeypad(input: $model.total, title: "Total on the receipt").padding(.vertical, 8)
@@ -101,7 +100,6 @@ private struct ReceiptFormContent: View {
       } footer: {
         Text("Leave Paid with to match it later: the bank's SMS or statement row joins this receipt instead of adding the payment twice.")
       }
-      .listRowBackground(Color.palette.card)
     }
     .scrollContentBackground(.hidden)
     .scrollDismissesKeyboard(.interactively)

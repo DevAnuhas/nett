@@ -35,7 +35,7 @@ struct AgentsScreen: View {
 
   private func content(_ model: AgentsModel) -> some View {
     let dates = SettingsDates(now: Date())
-    return List {
+    return PaletteList {
       Section {
         CopyRow(label: "MCP server URL", value: model.mcpURL.absoluteString, copyLabel: "Copy URL")
       } footer: {

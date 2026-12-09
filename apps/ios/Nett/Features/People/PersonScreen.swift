@@ -30,7 +30,7 @@ private struct Person: View {
   }
 
   var body: some View {
-    List {
+    PaletteList {
       if model.person != nil {
         Section {
           ForEach(model.standings, id: \.self) { standing in
@@ -67,7 +67,6 @@ private struct Person: View {
         }
       }
     }
-    .placesListBackground()
     .overlay {
       if model.person == nil {
         if let error = model.loadError {
@@ -93,7 +92,7 @@ private struct Person: View {
           }
         }
         .padding(16)
-        .background(.bar)
+        .background(Color.palette.page)
       }
     }
     .navigationTitle(model.person?.name ?? "Person")

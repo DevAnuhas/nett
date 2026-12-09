@@ -33,7 +33,7 @@ private struct TimelineList: View {
   @State private var choosesDates = false
 
   var body: some View {
-    List {
+    PaletteList {
       if !model.chips.isEmpty {
         Section { TimelineChips(model: model) }
           .listRowBackground(Color.clear)
@@ -55,7 +55,6 @@ private struct TimelineList: View {
               TimelineRowView(row: row)
             }
             .tint(Color.palette.textPrimary)
-            .listRowBackground(Color.palette.card)
           }
         }
       }
@@ -89,7 +88,6 @@ private struct TimelineList: View {
         Button("Show older") { Task { await model.loadMore() } }
           .buttonStyle(.nettSecondary)
       }
-      .listRowBackground(Color.palette.card)
     } else {
       ProgressView()
         .frame(maxWidth: .infinity)
@@ -228,12 +226,11 @@ private struct TimelineDatesSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         Section {
           LocalDayPicker(title: "From", day: Binding(get: { draft.from }, set: { draft.setFrom($0) }), latest: draft.today)
           LocalDayPicker(title: "To", day: Binding(get: { draft.to }, set: { draft.setTo($0) }), latest: draft.today)
         }
-        .listRowBackground(Color.palette.card)
         if hasDates {
           Section {
             Button("Any date", systemImage: "calendar.badge.minus") {
@@ -242,11 +239,8 @@ private struct TimelineDatesSheet: View {
             }
             .tint(Color.palette.accent)
           }
-          .listRowBackground(Color.palette.card)
         }
       }
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .navigationTitle("Dates")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -293,6 +287,7 @@ struct TimelineRowView: View {
             }
             if item.hasOpenQuestion {
               Label("Question open", systemImage: "questionmark.bubble")
+                .labelStyle(.inlineIcon)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Color.palette.warning)
             }

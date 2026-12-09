@@ -43,7 +43,7 @@ struct TextCaptureList: View {
   @State private var showIOS26 = false
 
   var body: some View {
-    List {
+    PaletteList {
       deviceSection
       if let capture = model.bankSMSHealth {
         bankSMSSection(capture)

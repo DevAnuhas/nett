@@ -36,7 +36,7 @@ private struct AddAccountForm_: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         Section {
           Picker("Type", selection: kindBinding) {
             ForEach(AddAccountForm.Kind.allCases) { Text($0.label).tag($0) }
@@ -93,7 +93,6 @@ private struct AddAccountForm_: View {
           Text(model.form.kind.balanceHint)
         }
       }
-      .placesListBackground()
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: problem, title: model.form.primaryLabel, working: model.isSaving) {
           Task { await submit() }
@@ -161,32 +160,33 @@ struct InstitutionPicker: View {
   var body: some View {
     let copy = InstitutionSearch.copy(kind)
     let shown = InstitutionSearch.filter(options, query: query)
-    List(shown) { institution in
-      Button {
-        selection = institution.code
-        dismiss()
-      } label: {
-        HStack(spacing: 12) {
-          InstitutionLogo(code: institution.code, name: institution.name, shortCode: institution.shortCode)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(institution.name).foregroundStyle(Color.palette.textPrimary)
-            Text("\(institution.shortCode) · \(InstitutionSearch.badge(institution.support))")
-              .font(.subheadline)
-              .foregroundStyle(Color.palette.textMuted)
+    PaletteList {
+      ForEach(shown) { institution in
+        Button {
+          selection = institution.code
+          dismiss()
+        } label: {
+          HStack(spacing: 12) {
+            InstitutionLogo(code: institution.code, name: institution.name, shortCode: institution.shortCode)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(institution.name).foregroundStyle(Color.palette.textPrimary)
+              Text("\(institution.shortCode) · \(InstitutionSearch.badge(institution.support))")
+                .font(.subheadline)
+                .foregroundStyle(Color.palette.textMuted)
+            }
+            Spacer()
+            if selection == institution.code {
+              Image(systemName: "checkmark").foregroundStyle(Color.palette.accent).accessibilityHidden(true)
+            }
           }
-          Spacer()
-          if selection == institution.code {
-            Image(systemName: "checkmark").foregroundStyle(Color.palette.accent).accessibilityHidden(true)
-          }
+          .frame(minHeight: 44)
+          .contentShape(.rect)
         }
-        .frame(minHeight: 44)
-        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(InstitutionSearch.accessibilityLabel(institution))
+        .accessibilityAddTraits(selection == institution.code ? [.isButton, .isSelected] : .isButton)
       }
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(InstitutionSearch.accessibilityLabel(institution))
-      .accessibilityAddTraits(selection == institution.code ? [.isButton, .isSelected] : .isButton)
     }
-    .placesListBackground()
     .overlay {
       if shown.isEmpty {
         if options.isEmpty {

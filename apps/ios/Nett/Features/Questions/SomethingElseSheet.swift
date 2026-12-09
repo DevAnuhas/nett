@@ -50,7 +50,7 @@ struct SomethingElseSheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      PaletteList {
         if let explain {
           ExplainSection(model: explain)
         }
@@ -74,8 +74,6 @@ struct SomethingElseSheet: View {
         }
         .disabled(explain?.holdsSheet == true)
       }
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .navigationTitle("Something else")
       .navigationBarTitleDisplayMode(.inline)
       .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: tab.searchPrompt)

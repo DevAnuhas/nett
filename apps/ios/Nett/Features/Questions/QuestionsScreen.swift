@@ -35,12 +35,10 @@ private struct QuestionsList: View {
 
   var body: some View {
     ScrollViewReader { proxy in
-      List {
+      PaletteList {
         content
       }
       .listStyle(.insetGrouped)
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .animation(reduceMotion ? nil : .snappy, value: model.groups.map(\.key))
       .animation(reduceMotion ? nil : .snappy, value: model.singles.map(\.id))
       .navigationTitle("Questions")

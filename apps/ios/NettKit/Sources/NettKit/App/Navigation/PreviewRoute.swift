@@ -4,13 +4,15 @@
 public enum PreviewRoute {
   public static let flag = "--nett-preview-open"
 
-  /// Screens that need nothing else to show: no id, no file, and no step that cannot be undone.
+  /// Screens that need nothing else to show (no file, no step that cannot be undone), and the
+  /// sample cash wallet's own screen.
   public static let names: [String: AppRoute] = [
     "home": .home, "timeline": .timeline, "questions": .questions(focus: nil), "more": .more,
     "accounts": .accounts, "import": .importList, "spending": .spending, "people": .people, "plan": .plan,
     "rules": .rules, "settings": .settings, "ai-settings": .aiSettings, "memory": .memory,
     "notifications": .notifications, "devices": .devices, "passkeys": .passkeys, "agents": .agents,
     "activity-log": .activityLog, "track-from": .trackFrom, "add": .add,
+    "cash-wallet": .account(id: SampleData.Ids.cash),
   ]
 
   /// The route named after the flag, if there is one.

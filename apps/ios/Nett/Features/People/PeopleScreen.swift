@@ -25,7 +25,7 @@ private struct PeopleList: View {
   var body: some View {
     let today = PlacesFormat.today()
     let sections = model.sections
-    List {
+    PaletteList {
       Section {
         Text("Who owes you, whom you owe, and settling up either way.")
           .font(.subheadline)
@@ -57,7 +57,6 @@ private struct PeopleList: View {
         }
       }
     }
-    .placesListBackground()
     .overlay {
       if !model.hasLoaded {
         if let error = model.loadError {
@@ -143,7 +142,7 @@ private struct AddPersonSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         Section("Name") {
           TextField("Name", text: $form.name)
             .textContentType(.name)
@@ -158,7 +157,6 @@ private struct AddPersonSheet: View {
           Text("Optional. How their name appears on your statement. Money from them then settles what they owe without asking.")
         }
       }
-      .placesListBackground()
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: problem, title: form.primaryLabel, working: saving) { Task { await submit() } }
       }

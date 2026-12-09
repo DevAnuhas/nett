@@ -54,7 +54,7 @@ private struct AddEntryFormContent: View {
   }
 
   private var form: some View {
-    Form {
+    PaletteForm {
       Section {
         AmountKeypad(input: $model.amount, title: isSpend ? "Amount spent" : "Amount received")
           .padding(.vertical, 8)
@@ -82,7 +82,6 @@ private struct AddEntryFormContent: View {
         }
         LocalDayPicker(title: "Date", day: $model.date, latest: model.today)
       }
-      .listRowBackground(Color.palette.card)
 
       Section {
         Picker("Person", selection: $model.personId) {
@@ -103,7 +102,6 @@ private struct AddEntryFormContent: View {
       } footer: {
         if let personLine { Text(personLine) }
       }
-      .listRowBackground(Color.palette.card)
     }
     .scrollContentBackground(.hidden)
     .scrollDismissesKeyboard(.interactively)

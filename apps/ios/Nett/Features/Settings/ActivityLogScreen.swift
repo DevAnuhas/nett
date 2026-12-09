@@ -25,7 +25,7 @@ struct ActivityLogScreen: View {
 
   private func content(_ model: ActivityModel) -> some View {
     let dates = SettingsDates(now: Date())
-    return List {
+    return PaletteList {
       if model.hasLoaded, model.entries.isEmpty {
         Text("Nothing yet.").foregroundStyle(Color.palette.textMuted)
       }
