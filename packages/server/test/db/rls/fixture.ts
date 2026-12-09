@@ -6,8 +6,7 @@
 import { one } from '../../../src/db.ts';
 import type { Ctx } from '../../../src/db.ts';
 import { seedFeedLineage } from '../../support/bank-feed-fixture.ts';
-import { writeEntitlement } from '../../../src/system.ts';
-import { testSql } from '../helpers.ts';
+import { seedEntitlement } from '../../support/billing-fixture.ts';
 
 async function firstId(query: Promise<readonly { id: string }[]>, what: string): Promise<string> {
   return one(await query, what).id;
@@ -239,19 +238,5 @@ export async function seedEverything(ctx: Ctx): Promise<void> {
  * the subscription's entitlement (docs/billing.md §3). Call after seedEverything.
  */
 export async function seedSystemWritten(ownerId: string): Promise<void> {
-  await writeEntitlement(
-    testSql(),
-    ownerId,
-    {
-      active: true,
-      periodType: 'trial',
-      store: 'app_store',
-      environment: 'sandbox',
-      productId: 'nett.monthly.fixture',
-      expiresAt: new Date(Date.now() + 86_400_000),
-      willRenew: true,
-      billingIssue: false,
-    },
-    new Date(),
-  );
+  await seedEntitlement(ownerId);
 }

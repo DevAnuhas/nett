@@ -77,6 +77,7 @@ const SIGN_IN = 'Your sign-in, passkeys and settings';
 const PHONES = 'Phones that forward SMS, with their tokens';
 const AGENTS = 'Agent tokens and connected apps';
 const ALERTS_ON = 'Alerts on your devices';
+const SUBSCRIPTION = 'Your subscription status';
 
 /**
  * Every owner table and what a reset does with it, in plain words for the confirmation screen.
@@ -172,6 +173,8 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
   apns_tokens: { reset: 'kept', what: ALERTS_ON },
   app_rate: { reset: 'kept', what: SIGN_IN },
   audit_log: { reset: 'kept', what: 'The activity log' },
+  // The subscription as RevenueCat last reported it (docs/billing.md §3): not workspace data.
+  entitlements: { reset: 'kept', what: SUBSCRIPTION },
 };
 
 /**
@@ -192,6 +195,12 @@ export const WORKSPACE_UNOWNED_TABLES: Readonly<Record<string, string>> = {
   ai_spend_daily: "Nett's AI spend per day, across every owner",
   ai_daily_stats: 'the AI log per day, model and version: counts only, so it outlives account deletion',
   ai_budget_reservations: 'project-wide spend reservations without source text or owner identifiers',
+  // Billing and the hourly jobs (docs/billing.md, D-180): reached only through security-definer functions.
+  billing_events: 'RevenueCat webhook events: id, type, environment and outcome, no person',
+  billing_daily: 'billing counts per day (read errors, trials started and converted), no person',
+  job_runs: 'runs of the hourly jobs: outcome and counts only',
+  deletion_followups:
+    'what a deleted account left at RevenueCat, Resend or Apple, keyed by its id until cleaned up',
 };
 
 /** What Start over deletes or keeps, in plain words, each once (the confirmation screen's lists). */

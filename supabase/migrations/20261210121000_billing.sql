@@ -14,6 +14,9 @@
 -- errors, trials started and trials converted. Counts only, no person.
 --
 -- nett.admin_billing_snapshot(): the Subscriptions page's aggregates, admins only, never an id.
+--
+-- Start over keeps the entitlement (a subscription is not workspace data): nett.workspace_kept_tables()
+-- is redefined at the end to list it, so nett.wipe_owner_rows leaves it. Account deletion cascades it.
 
 do $$
 begin
@@ -407,3 +410,10 @@ grant execute on function nett.billing_record_read_error(timestamptz), nett.bill
 
 -- Admins call the snapshot as themselves (the web's admin route, through withUser), like the AI page.
 grant execute on function nett.admin_billing_snapshot() to authenticated, service_role;
+
+-- Start over keeps the subscription (20261204210000_app_api.sql's list, plus entitlements).
+create or replace function nett.workspace_kept_tables() returns text[]
+language sql immutable set search_path = '' as $$
+  select array['profiles', 'devices', 'agent_tokens', 'oauth_grants', 'push_subscriptions',
+               'audit_log', 'ingest_rate', 'apns_tokens', 'app_rate', 'entitlements']::text[]
+$$;
