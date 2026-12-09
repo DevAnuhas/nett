@@ -50,9 +50,13 @@ create policy owner_insert on nett.learned_formats for insert to authenticated
   with check (owner_id = (select auth.uid()));
 create policy owner_update on nett.learned_formats for update to authenticated
   using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+-- A refusal that kept its layout for the person's answer is replaced by one that keeps none once
+-- answered or after its answer window (formats/templates.ts strip): only rejected rows go.
+create policy owner_delete_rejected on nett.learned_formats for delete to authenticated
+  using (owner_id = (select auth.uid()) and status = 'rejected');
 grant all on nett.learned_formats to service_role;
 -- A template is never edited: code reads it, counts its uses, and retires it for a new one.
-grant select, insert on nett.learned_formats to authenticated;
+grant select, insert, delete on nett.learned_formats to authenticated;
 grant update (status, uses, last_used_at, retired_at) on nett.learned_formats to authenticated;
 
 -- The 'statement_format' kind, wherever a call's kind is checked.

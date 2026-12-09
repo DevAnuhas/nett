@@ -97,6 +97,9 @@ export interface LearnRun {
   deps: LearnDeps;
   relearn?: boolean;
   dateOrder?: DateOrder;
+  cardOwed?: boolean;
+  /** When the person learns; NOW unless a test moves the clock. */
+  now?: Date;
 }
 
 export async function learn(user: TestUser, run: LearnRun): Promise<ImportResult> {
@@ -112,9 +115,10 @@ export async function learn(user: TestUser, run: LearnRun): Promise<ImportResult
         mimeType: xlsx ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv',
         accountId: run.bank,
         via: 'test',
-        now: NOW,
+        now: run.now ?? NOW,
         ...(run.relearn === undefined ? {} : { relearn: run.relearn }),
         ...(run.dateOrder === undefined ? {} : { dateOrder: run.dateOrder }),
+        ...(run.cardOwed === undefined ? {} : { cardOwed: run.cardOwed }),
       },
       deps: run.deps,
     },
