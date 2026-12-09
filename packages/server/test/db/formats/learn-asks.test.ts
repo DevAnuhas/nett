@@ -59,6 +59,21 @@ const XLSX_HEADINGS_AS_CSV = [
   '',
 ].join('\n');
 
+/** Ledger lines on two accounts. */
+async function linesOn(
+  person: TestUser,
+  accounts: { first: string; second: string },
+): Promise<{ first: number; second: number }> {
+  return asUser(person, async (ctx) => {
+    const [row] = await ctx.tx<{ first: number; second: number }[]>`
+      select count(*) filter (where account_id = ${accounts.first})::int as first,
+             count(*) filter (where account_id = ${accounts.second})::int as second
+      from nett.ledger_lines`;
+    if (row === undefined) throw new Error('no counts');
+    return row;
+  });
+}
+
 describe('what learning asks, and what it keeps meanwhile', () => {
   const users: TestUser[] = [];
   afterAll(async () => {
@@ -158,9 +173,11 @@ describe('what learning asks, and what it keeps meanwhile', () => {
     const model = scripted(SAMPLE_BANK_LAYOUT);
     await learn(person, { bank: first, csv: SAMPLE_BANK_CSV, ports: model.ports, deps: deps(model.steps) });
     const named = SAMPLE_BANK_CSV_DECEMBER.replace(ACCOUNT, OTHER_ACCOUNT);
-    await expect(importFile(person, named)).resolves.toMatchObject({
-      status: 'reconciled',
-      accountId: second,
-    });
+    const before = await linesOn(person, { first, second });
+    const result = await importFile(person, named);
+    expect([result.status, result.account?.id]).toStrictEqual(['reconciled', second]);
+    const after = await linesOn(person, { first, second });
+    // The money landed on the account the file names: the first gained no line, the second did.
+    expect([after.first - before.first, after.second > before.second]).toStrictEqual([0, true]);
   });
 });
