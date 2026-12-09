@@ -11,7 +11,7 @@ import { entryDraft } from './entry-draft.ts';
 import { finishEntry } from './entry-finish.ts';
 import { assertAmount, entryDate, entryState, merchantKey, moneyPlace } from './entry-kit.ts';
 import { afterPosted } from './hooks.ts';
-import { loadPlaces, loadProfile } from './places.ts';
+import { loadPlaces, loadProfile, lockPostingPlace } from './places.ts';
 import { lockTransactions } from './question-rows.ts';
 import { assertTransaction, attachTo, receiptJoinCandidates, storePhoto } from './receipt-store.ts';
 
@@ -62,7 +62,9 @@ export async function attach(ctx: Ctx, input: AttachReceiptInput): Promise<Attac
     merchant,
     accountId: place?.id ?? null,
   };
-  // Lock the candidates in the common payment order, then choose from those still eligible.
+  // A bank or card account's posting lock first, as a statement import takes it (D-070), then the
+  // candidates in the common payment order; choose from those still eligible.
+  await lockPostingPlace(ctx, place);
   const locked = await lockTransactions(ctx, await receiptJoinCandidates(ctx, match));
   const [joined] = locked.size === 0 ? [] : await receiptJoinCandidates(ctx, match, [...locked]);
   if (joined !== undefined) {

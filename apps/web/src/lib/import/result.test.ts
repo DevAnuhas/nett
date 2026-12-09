@@ -159,10 +159,19 @@ describe('heldExplanation', () => {
       'Held: account not set up yet',
     ],
     [{ kind: 'currency_mismatch', message: 'x' } as const, 'Held: different currency'],
+    [{ kind: 'bank_feed_overlap', message: 'x' } as const, 'Held: doesn’t match the bank feed'],
   ])('has a plain title for %j', (heldReason, title) => {
     const e = heldExplanation(held({ heldReason }), TODAY);
     expect(e.title).toBe(title);
     expect(e.amount).toBeNull();
+  });
+
+  it('says a bank feed overlap is not a broken file, and what to check before importing again', () => {
+    const e = heldExplanation(held({ heldReason: { kind: 'bank_feed_overlap', message: 'x' } }), TODAY);
+    expect(e.why).toContain('bank feed');
+    expect(e.why).toContain('Sampath Savings');
+    expect(e.nextStep).toContain('Void any that this statement doesn’t show');
+    expect(e.nextStep).not.toContain('Download');
   });
 
   it('includes the account number when it is unknown', () => {

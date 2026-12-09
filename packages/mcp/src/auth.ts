@@ -51,6 +51,7 @@ export interface AuthConfig {
   oauth: OAuthConfig | null;
   /** The session check's deadline; system.SESSION_CHECK_TIMEOUT_MS (shared with the app API) when left out. */
   sessionCheckTimeoutMs?: number;
+  readOnlyLookup?: boolean;
 }
 
 /** error null = no credential presented (RFC 6750: challenge without an error code). */
@@ -133,8 +134,8 @@ function fail(error: AuthRefused['error'], description: string): AuthRefused {
   return { ok: false, error, description };
 }
 
-async function patPrincipal(sql: Sql, token: string): Promise<AuthResult> {
-  const resolved = await system.resolveAgentToken(sql, token);
+async function patPrincipal(config: AuthConfig, token: string): Promise<AuthResult> {
+  const resolved = await system.resolveAgentToken(config.sql, token, { readOnly: config.readOnlyLookup });
   if (resolved === null) return fail('invalid_token', INVALID);
   return {
     ok: true,
@@ -213,7 +214,9 @@ async function oauthPrincipal(config: AuthConfig, oauth: OAuthConfig, token: str
   const session = await clientSessionAnswer(config, { userId, sessionId: payload.session_id, clientId });
   if (session.kind === 'unknown') return { ...UNAVAILABLE, cause: session.cause };
   if (session.kind === 'ended') return fail('invalid_token', INVALID);
-  const grant = await system.resolveOAuthGrant(config.sql, userId, clientId);
+  const grant = await system.resolveOAuthGrant(config.sql, userId, clientId, {
+    readOnly: config.readOnlyLookup,
+  });
   if (grant === null) {
     return fail(
       'invalid_token',
@@ -232,7 +235,7 @@ async function oauthPrincipal(config: AuthConfig, oauth: OAuthConfig, token: str
 /** Authenticates the bearer credential of an MCP request. */
 export async function authenticate(token: string | null, config: AuthConfig): Promise<AuthResult> {
   if (token === null) return fail(null, 'Authentication required.');
-  if (token.startsWith('nett_pat_')) return patPrincipal(config.sql, token);
+  if (token.startsWith('nett_pat_')) return patPrincipal(config, token);
   if (config.oauth !== null && JWT_SHAPE.test(token)) return oauthPrincipal(config, config.oauth, token);
   return fail('invalid_token', INVALID);
 }

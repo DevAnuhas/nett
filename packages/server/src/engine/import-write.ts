@@ -5,6 +5,7 @@ import { formatMoney } from '@nett/core/money.ts';
 import type { ParsedStatement } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { asked, persistQuestion, closeQuestions } from '../questions-store.ts';
+import { restoreHeldMessages } from './feed-holds.ts';
 import { loadSnapshots, reclassify, settlePart } from './reclassify.ts';
 import { loadPlaces, loadProfile } from './places.ts';
 import type { PlaceRow, Places } from './places.ts';
@@ -283,6 +284,11 @@ async function writeOpening(ctx: Ctx, args: ImportWriteArgs, openingTxnId: strin
     await ctx.tx`
       update nett.transactions set state = 'void', void_reason = 'Replaced by the first statement'
       where id = any(${opening.voidTxnIds}::uuid[]) and state <> 'void'`;
+    // A typed starting balance a feed linked may have taken a held message: give it back (D-128).
+    for (const id of opening.voidTxnIds) {
+      // oxlint-disable-next-line no-await-in-loop -- one restore per replaced balance, in this import
+      await restoreHeldMessages(ctx, id);
+    }
   }
   if (opening.plug && openingTxnId !== null) {
     await insertDrafts(ctx, args.places, [

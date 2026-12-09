@@ -75,6 +75,8 @@ interface PendingDbRow extends LineDbRow {
   original_amount_minor: unknown;
   original_currency: string | null;
   unclassified: boolean;
+  feed_booked: boolean;
+  feed_booked_on: string | null;
 }
 
 export interface PendingOpts {
@@ -138,7 +140,13 @@ export async function loadPendingLines(ctx: Ctx, places: Places, opts: PendingOp
            t.purchase_date, t.created_at, t.merchant, t.description, t.kind, t.state, t.source,
            t.original_amount_minor, t.original_currency,
            exists (select 1 from nett.ledger_lines o join nett.accounts oa on oa.id = o.account_id
-                   where o.transaction_id = t.id and oa.system_role in ('uncategorised', 'unidentified')) as unclassified
+                   where o.transaction_id = t.id and oa.system_role in ('uncategorised', 'unidentified')) as unclassified,
+           exists (select 1 from nett.bank_feed_events e join nett.bank_feed_sources s
+                   on s.id = e.source_id and s.owner_id = e.owner_id
+                   where e.transaction_id = t.id and s.account_id = l.account_id) as feed_booked,
+           (select e.booked_on from nett.bank_feed_events e join nett.bank_feed_sources s
+            on s.id = e.source_id and s.owner_id = e.owner_id
+            where e.transaction_id = t.id and s.account_id = l.account_id) as feed_booked_on
     from nett.ledger_lines l join nett.transactions t on t.id = l.transaction_id
     where t.id = any(${locked.map((r) => r.id)}::uuid[]) and ${candidateWhere(ctx, unassigned, opts)}
     order by t.id, l.id`;
@@ -163,6 +171,8 @@ export async function loadPendingLines(ctx: Ctx, places: Places, opts: PendingOp
       kind: r.kind,
       state: r.state,
       source: r.source,
+      feedBooked: r.feed_booked,
+      feedBookedOn: r.feed_booked_on,
       original:
         originalMinor === null || r.original_currency === null
           ? null

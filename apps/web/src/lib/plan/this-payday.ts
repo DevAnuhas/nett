@@ -62,6 +62,13 @@ export const SKIP_CONSEQUENCE =
 export const MOVED_MESSAGE = 'Savings transfer recorded';
 export const SKIPPED_MESSAGE = 'Skipped this payday';
 
-export function decisionInput(p: SavingsProposal, decision: 'confirm' | 'skip'): SetPlanInput {
-  return { section: 'savings_decision', cycleId: p.cycleId, decision };
+/** `confirmNotDuplicate` only after the person saw a bank_feed_duplicate refusal and chose Move anyway. */
+export function decisionInput(
+  p: SavingsProposal,
+  decision: 'confirm' | 'skip',
+  opts: { confirmNotDuplicate?: boolean } = {},
+): SetPlanInput {
+  return opts.confirmNotDuplicate === true
+    ? { section: 'savings_decision', cycleId: p.cycleId, decision, confirmNotDuplicate: true }
+    : { section: 'savings_decision', cycleId: p.cycleId, decision };
 }

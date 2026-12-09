@@ -29,6 +29,18 @@ export function undoToast(message: string, onUndo: () => void, description?: str
   showToast(message, description, { label: 'Undo', onClick: onUndo });
 }
 
+/**
+ * A refusal the person can get past (a likely bank feed duplicate, D-128): its words, and the one
+ * action that sends it again, saying so. Lasts ACTION_TOAST_MS like any action.
+ */
+export function overrideToast(
+  error: { title: string; message: string },
+  label: string,
+  onOverride: () => void,
+): void {
+  showToast(error.title, error.message, { label, onClick: onOverride });
+}
+
 /** A refusal, in the error's own words. */
 export function problemToast(error: { title: string; message: string }): void {
   showToast(error.title, error.message);

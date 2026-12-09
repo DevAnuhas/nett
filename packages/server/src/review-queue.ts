@@ -4,6 +4,7 @@
  */
 import type { Ctx } from './db.ts';
 import type { AnswerGroupInput, AnswerGroupResult, QuestionCard, ReviewQueue } from './contracts.ts';
+import { listHeldBankMessages } from './engine/feed-holds.ts';
 import { refreshAllGroupKeys } from './engine/group-keys.ts';
 import { answerGroupImpl } from './engine/review-group.ts';
 import { openQuestionCards, reviewQueue } from './engine/review-queue.ts';
@@ -15,10 +16,13 @@ function clampLimit(limit: number | undefined): number {
 /**
  * Groups of two or more (one answer files each, largest total first), then every other open
  * question in the usual order, and progress through the backlog. `limit` caps groups and singles
- * together, groups first.
+ * together, groups first. Bank messages held over a possible bank feed duplicate follow, only
+ * when there are any (D-128), so a queue without them keeps its exact shape.
  */
 export async function getReviewQueue(ctx: Ctx, opts?: { limit?: number }): Promise<ReviewQueue> {
-  return reviewQueue(ctx, clampLimit(opts?.limit));
+  const queue = await reviewQueue(ctx, clampLimit(opts?.limit));
+  const heldMessages = await listHeldBankMessages(ctx);
+  return heldMessages.length === 0 ? queue : { ...queue, heldMessages };
 }
 
 /** Every open question one by one, urgent first then oldest (today's Questions screen). */

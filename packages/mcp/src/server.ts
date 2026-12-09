@@ -9,7 +9,12 @@
  *   server is built per request with the caller bound in, using a low-level `Server` so that every
  *   tools/call, including invalid input and scope denials, takes the audited path in call.ts.
  */
-import { Server, createMcpHandler } from '@modelcontextprotocol/server';
+import {
+  Server,
+  createMcpHandler,
+  isJSONRPCRequest,
+  parseJSONRPCMessage,
+} from '@modelcontextprotocol/server';
 import type { McpRequestContext, Tool } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { authenticate } from './auth.ts';
@@ -25,6 +30,82 @@ export const SERVER_INFO = { name: 'nett', title: 'Nett', version: '1.0.0' } as 
 
 /** Statement and receipt files arrive base64-encoded inside the JSON-RPC body (up to ~7 MB). */
 const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
+const MAX_PREVIEW_BYTES = 96 * 1024;
+
+const previewEnvelope = z.looseObject({
+  method: z.literal('tools/call'),
+  params: z.looseObject({ name: z.literal('preview_bank_feed') }),
+});
+
+function isPreview(request: unknown): boolean {
+  return previewEnvelope.safeParse(request).success;
+}
+
+type Envelope =
+  | { kind: 'parsed'; body: unknown; hasPreview: boolean; recordUsage: boolean }
+  | { kind: 'none' | 'over_limit' | 'unclassified' };
+
+/** Classify the JSON the SDK will receive, with its UTF-8 decoding and legacy batch rules. */
+async function classifyEnvelope(req: Request, limit: number): Promise<Envelope> {
+  if (req.method !== 'POST' || req.body === null) return { kind: 'none' };
+  if (Number(req.headers.get('content-length') ?? 0) > limit) return { kind: 'over_limit' };
+  const reader = req.clone().body?.getReader();
+  if (reader === undefined) return { kind: 'unclassified' };
+  const decoder = new TextDecoder();
+  let size = 0;
+  let body = '';
+  try {
+    for (;;) {
+      // oxlint-disable-next-line no-await-in-loop -- read one bounded stream chunk at a time
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) return { kind: 'over_limit' };
+      body += decoder.decode(value, { stream: true });
+    }
+    // The transport also accepts JSON-RPC request arrays on its legacy protocol.
+    const message: unknown = JSON.parse(body + decoder.decode());
+    const requests: unknown[] = Array.isArray(message) ? message : [message];
+    const hasPreview = requests.some((request) => isPreview(request));
+    // Parse the whole mixed batch like the SDK before counting an ordinary request. A
+    // stray response, notification or malformed message cannot add usage to a preview.
+    const recordUsage =
+      !hasPreview ||
+      requests
+        .map((request) => parseJSONRPCMessage(request))
+        .some((request) => isJSONRPCRequest(request) && !isPreview(request));
+    return {
+      kind: 'parsed',
+      body: message,
+      hasPreview,
+      recordUsage,
+    };
+  } catch {
+    return { kind: 'unclassified' };
+  } finally {
+    // The request served by the SDK is the other branch of this tee. Do not await its drain.
+    // oxlint-disable-next-line typescript/no-floating-promises, promise/prefer-await-to-then -- do not block the SDK's tee branch
+    reader.cancel().catch(() => null);
+  }
+}
+
+async function authorizeEnvelope(req: Request, token: string | null, authConfig: AuthConfig) {
+  let envelope: Envelope = token === null ? { kind: 'none' } : await classifyEnvelope(req, MAX_PREVIEW_BYTES);
+  const exceededPreviewLimit = envelope.kind === 'over_limit';
+  const recordUsage = envelope.kind === 'none' || (envelope.kind === 'parsed' && envelope.recordUsage);
+  let auth = await authenticate(token, { ...authConfig, readOnlyLookup: !recordUsage });
+  if (auth.ok && exceededPreviewLimit) {
+    // Authenticate before buffering a large import. A second lookup for an ordinary tool is
+    // still at the HTTP boundary so temporary auth failures keep their retry status and headers.
+    envelope = await classifyEnvelope(req, MAX_REQUEST_BYTES);
+    if (envelope.kind === 'parsed' && envelope.recordUsage) auth = await authenticate(token, authConfig);
+  }
+  return {
+    auth,
+    parsedBody: envelope.kind === 'parsed' ? envelope.body : undefined,
+    previewLookup: !exceededPreviewLimit && envelope.kind === 'parsed' && envelope.hasPreview,
+  };
+}
 
 export interface NettMcpOptions extends CallDeps, Omit<AuthConfig, 'sql'> {
   /** Public URL of the MCP endpoint (the protected resource), e.g. https://<ref>.supabase.co/functions/v1/mcp */
@@ -136,7 +217,7 @@ export function listedTools(): Tool[] {
         title: TOOL_TEXT[name].title,
         readOnlyHint: !write,
         destructiveHint: name === 'undo_rule',
-        idempotentHint: !write || name === 'undo_rule',
+        idempotentHint: !write || name === 'undo_rule' || name === 'apply_bank_feed',
         openWorldHint: false,
       },
     };
@@ -145,14 +226,19 @@ export function listedTools(): Tool[] {
 
 // The low-level Server on purpose: Nett owns tools/list and tools/call so that every call, including
 // invalid input and scope denials, is audited (McpServer validates input before the handler runs).
-// oxlint-disable-next-line typescript/no-deprecated -- the documented "advanced use case" of Server
-function buildServer(deps: CallDeps, principal: AgentPrincipal): Server {
+function buildServer(deps: CallDeps, principal: AgentPrincipal, previewLookup: boolean) {
   // oxlint-disable-next-line typescript/no-deprecated -- see above
   const server = new Server(SERVER_INFO, { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS });
   server.setRequestHandler('tools/list', () => ({ tools: listedTools() }));
-  server.setRequestHandler('tools/call', async (request) =>
-    callTool(deps, principal, request.params.name, request.params.arguments),
-  );
+  server.setRequestHandler('tools/call', async (request) => {
+    if (request.params.name === 'preview_bank_feed' && !previewLookup) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: 'Error (invalid_input): Preview requests must fit in 96 KiB.' }],
+      };
+    }
+    return callTool(deps, principal, request.params.name, request.params.arguments);
+  });
   return server;
 }
 
@@ -181,11 +267,14 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     appUrl: opts.appUrl,
     aiPorts: opts.aiPorts,
   };
-  const mcp = createMcpHandler((ctx) => buildServer(deps, principalOf(ctx)), {
-    legacy: 'stateless',
-    maxRequestBodySize: MAX_REQUEST_BYTES,
-    onerror: opts.onError,
-  });
+  const mcp = createMcpHandler(
+    (ctx) => buildServer(deps, principalOf(ctx), ctx.authInfo?.extra?.previewLookup === true),
+    {
+      legacy: 'stateless',
+      maxRequestBodySize: MAX_REQUEST_BYTES,
+      onerror: opts.onError,
+    },
+  );
 
   return async (req) => {
     const url = new URL(req.url);
@@ -200,7 +289,7 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     }
     const header = req.headers.get('authorization');
     const token = /^Bearer[ ]+(?<token>\S+)[ ]*$/iu.exec(header ?? '')?.groups?.token ?? null;
-    const auth = await authenticate(token, {
+    const { auth, parsedBody, previewLookup } = await authorizeEnvelope(req, token, {
       sql: opts.sql,
       oauth: opts.oauth,
       sessionCheckTimeoutMs: opts.sessionCheckTimeoutMs,
@@ -211,11 +300,12 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
       return withCors(unavailable(auth));
     }
     const response = await mcp.fetch(req, {
+      parsedBody,
       authInfo: {
         token: '[redacted]',
         clientId: auth.principal.actor.id ?? auth.principal.actor.type,
         scopes: [auth.principal.scope],
-        extra: { principal: auth.principal },
+        extra: { principal: auth.principal, previewLookup },
       },
     });
     return withCors(response);

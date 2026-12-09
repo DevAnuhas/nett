@@ -83,10 +83,12 @@ export async function resolveDeviceToken(
 export async function resolveAgentToken(
   sql: Sql,
   token: string,
+  opts: { readOnly?: boolean } = {},
 ): Promise<{ userId: string; tokenId: string; tokenName: string; scope: TokenScope } | null> {
   const hash = await lookupHash('agent', token);
+  const resolve = opts.readOnly === true ? sql`nett.peek_agent_token` : sql`nett.resolve_agent_token`;
   const rows = await sql<{ owner_id: string; token_id: string; token_name: string; scope: TokenScope }[]>`
-    select owner_id, token_id, token_name, scope::text from nett.resolve_agent_token(${hash})`;
+    select owner_id, token_id, token_name, scope::text from ${resolve}(${hash})`;
   const [row] = rows;
   if (row === undefined || !isTokenShape('agent', token)) return null;
   return { userId: row.owner_id, tokenId: row.token_id, tokenName: row.token_name, scope: row.scope };
@@ -100,10 +102,12 @@ export async function resolveOAuthGrant(
   sql: Sql,
   userId: string,
   clientId: string,
+  opts: { readOnly?: boolean } = {},
 ): Promise<{ grantId: string; clientName: string | null; scope: TokenScope } | null> {
   if (!isUuid(userId) || clientId.length === 0 || clientId.length > 200) return null;
+  const resolve = opts.readOnly === true ? sql`nett.peek_oauth_grant` : sql`nett.resolve_oauth_grant`;
   const rows = await sql<{ grant_id: string; client_name: string | null; scope: TokenScope }[]>`
-    select grant_id, client_name, scope::text from nett.resolve_oauth_grant(${userId}, ${clientId})`;
+    select grant_id, client_name, scope::text from ${resolve}(${userId}, ${clientId})`;
   const [row] = rows;
   if (row === undefined) return null;
   return { grantId: row.grant_id, clientName: row.client_name, scope: row.scope };

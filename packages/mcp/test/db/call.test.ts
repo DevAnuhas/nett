@@ -1,7 +1,7 @@
 /**
  * The audited tool-call path against Postgres (ARCHITECTURE.md §8.3): one audit row per call with
  * its outcome, scope enforcement before anything runs, read tools in read-only transactions,
- * input validation, error mapping, and output shapes (formatted money) for all 25 tools.
+ * input validation, error mapping, and output shapes (formatted money) for every tool.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NettError } from '@nett/server';
@@ -42,6 +42,33 @@ function textOf(result: ToolResult): string {
 
 /** Top-level keys of each tool's structured result (descriptions promise these). */
 const EXPECTED_KEYS: Record<(typeof TOOL_NAMES)[number], string[]> = {
+  preview_bank_feed: [
+    'status',
+    'batchId',
+    'sourceId',
+    'accountId',
+    'captureId',
+    'captureHash',
+    'previewFingerprint',
+    'verifiedAsOf',
+    'statementAnchorMatches',
+    'coverage',
+    'rows',
+  ],
+  apply_bank_feed: [
+    'status',
+    'batchId',
+    'sourceId',
+    'accountId',
+    'captureId',
+    'captureHash',
+    'previewFingerprint',
+    'appliedAt',
+    'verifiedAsOf',
+    'coverage',
+    'rows',
+  ],
+  get_bank_feed_status: ['status', 'batchId'],
   get_balances: ['accounts', 'categories', 'incomeSources', 'people'],
   list_transactions: ['items', 'nextCursor'],
   get_spending: ['from', 'to', 'currency', 'total', 'groups'],

@@ -23,6 +23,7 @@ import {
   categoryFixtureRef,
   claimAiCategories,
   enqueueCategoryJobs,
+  feedQuietJobs,
   finalizePriorDay,
   fixtureLease,
   LAUNCH_SMOKE_ID,
@@ -245,6 +246,13 @@ describe('the AI gate', () => {
 
   afterAll(async () => {
     await deleteTestUsers(...users);
+  });
+
+  // Here because a job needs the open gate (D-128): a hand-added purchase gets one, a bank feed
+  // posting and the SMS that joins it never do.
+  it('gives a bank feed posting, and the SMS that joins it, no AI job, while a hand-added purchase gets one', async () => {
+    const user = await consentingUser('feed-quiet', users);
+    await expect(feedQuietJobs(user)).resolves.toStrictEqual({ control: 1, feed: 1, join: 1 });
   });
 
   it('admits at most one synthetic smoke across consenting owners and books it against the cap', async () => {

@@ -10,6 +10,7 @@
  * person's own words would be (their descriptions say so).
  */
 import { z } from 'zod';
+import { bankFeedApply, bankFeedBatch, bankFeedStatus } from '@nett/server/bank-feed-input.ts';
 import { uuid } from './uuid.ts';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u, 'YYYY-MM-DD');
@@ -61,6 +62,8 @@ export const TOOL_SCOPES = {
   get_goals: 'read',
   get_holdings: 'read',
   get_import_status: 'read',
+  preview_bank_feed: 'read',
+  get_bank_feed_status: 'read',
   list_memory: 'read',
   add_transaction: 'read_write',
   resolve_question: 'read_write',
@@ -68,6 +71,7 @@ export const TOOL_SCOPES = {
   add_rule: 'read_write',
   undo_rule: 'read_write',
   import_statement: 'read_write',
+  apply_bank_feed: 'read_write',
   record_cash_count: 'read_write',
   attach_receipt: 'read_write',
   settle_person: 'read_write',
@@ -81,6 +85,9 @@ export const TOOL_SCOPES = {
 export type ToolName = keyof typeof TOOL_SCOPES;
 
 export const inputSchemas = {
+  preview_bank_feed: bankFeedBatch,
+  apply_bank_feed: bankFeedApply,
+  get_bank_feed_status: bankFeedStatus,
   get_balances: z.object({}),
   list_transactions: z.object({
     accountId: uuid.optional(),
@@ -100,7 +107,10 @@ export const inputSchemas = {
     groupBy: z.enum(['category', 'merchant', 'project', 'day']).default('category'),
     includeProjects: z.boolean().default(false),
   }),
-  get_review_queue: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
+  get_review_queue: z.object({
+    limit: z.number().int().min(1).max(50).default(20),
+    includeBankFeed: z.boolean().optional(),
+  }),
   get_people_balances: z.object({}),
   get_safe_to_spend: z.object({}),
   get_goals: z.object({}),
@@ -133,6 +143,7 @@ export const inputSchemas = {
     projectId: uuid.optional(),
     merchant: z.string().max(120).optional(),
     note: z.string().max(500).optional(),
+    confirmNotDuplicate: z.boolean().optional(),
   }),
   resolve_question: z
     .object({
@@ -147,6 +158,7 @@ export const inputSchemas = {
         .optional(),
       cashCountedMinor: minor.optional(),
       saveAsRule: z.boolean().optional(),
+      confirmNotDuplicate: z.boolean().optional(),
     })
     .refine(exactlyOneAnswer, ONE_ANSWER),
   resolve_group: z

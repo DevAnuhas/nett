@@ -30,10 +30,27 @@ export interface ReviewProgress {
   total: number; // taught + open groups
 }
 
+/**
+ * A bank SMS Nett kept without adding a payment, because a bank feed posting may already be the
+ * same movement (D-128). It carries the parsed facts, never the message text.
+ */
+export interface HeldBankMessage {
+  originalId: string;
+  accountId: string | null;
+  receivedAt: string; // ISO instant
+  /** Signed, negative is money out; null for a message held before its facts were kept. */
+  amount: Money | null;
+  date: string | null; // YYYY-MM-DD in the owner's time zone
+  reason: 'bank_feed_overlap';
+  message: string; // what happened and what to do, for people
+}
+
 export interface ReviewQueue {
   groups: QuestionGroup[]; // count >= 2, sorted by total desc (then count desc, key)
   singles: QuestionCard[]; // every other open question, existing order
   progress: ReviewProgress | null; // null when there are no open groups
+  /** Bank messages held in the last 31 days, newest first. Present only when there are any. */
+  heldMessages?: HeldBankMessage[];
 }
 
 export interface AnswerGroupInput {
