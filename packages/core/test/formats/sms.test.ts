@@ -86,7 +86,7 @@ describe('before learning: the filter and the mask', () => {
 describe('the mask sends no number and no month or day name', () => {
   it('masks month and weekday names, and numbers in any script', () => {
     expect(maskSmsExample(WITHDRAWAL_SMS)).toBe(
-      'Lanka Sample Bank: LKR #,###.## withdrawn from A/C XXXX#### at SAMPLE ATM KANDY on @@@ ##-@@@-#### ##:##.',
+      'Lanka Sample Bank: LKR #,###.## withdrawn from A/C ######## at SAMPLE ATM KANDY on @@@ ##-@@@-#### ##:##.',
     );
     expect(maskSmsExample('Debited LKR ௫௦.00 at SAMPLE SHOP, ref ¹²³')).toBe(
       'Debited LKR ##.## at SAMPLE SHOP, ref ###',
@@ -102,6 +102,14 @@ describe('the mask sends no number and no month or day name', () => {
         amount: { minor: 200_000, currency: 'LKR' },
         occurredAt: '2026-11-15T09:40:00+05:30',
       },
+    });
+  });
+
+  it('reads a weekday or a reference of another length: each masked word matches a word of any length', () => {
+    const template = learned(WITHDRAWAL_ANSWER, WITHDRAWAL_SMS, WITHDRAWAL_RECEIVED);
+    const tuesday = WITHDRAWAL_SMS_AGAIN.replace('on Sun', 'on Tuesday');
+    expect(applySmsTemplate(template, tuesday, ctx(WITHDRAWAL_AGAIN_RECEIVED))).toMatchObject({
+      kind: 'read',
     });
   });
 });

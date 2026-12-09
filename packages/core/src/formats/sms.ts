@@ -245,12 +245,15 @@ function escapeLiteral(lit: string): string {
     .map((piece) =>
       /^\s+$/u.test(piece)
         ? String.raw`\s+`
-        : // A '#' is a masked number character, or a '#' the bank printed ('ending #1234'); an '@'
-          // is a masked letter of a month or day name ('on @@@' reads 'on Sat'), or an '@' printed.
+        : // A '#' is a masked character of a word with a number in it (a digit, or a letter beside
+          // one: 'FT1234AB'), of an email address, or a '#' the bank printed ('ending #1234'). An '@'
+          // is a masked letter of a month or day name in any script ('on @@@' reads 'on Sat';
+          // Sinhala and Tamil vowel signs are marks), or an '@' printed. A run of either is one masked
+          // word, so it reads a word of any length ('Sat' learned reads 'Tuesday').
           piece
             .replaceAll(/[.*+?^${}()|[\]\\/]/gu, String.raw`\$&`)
-            .replaceAll('#', String.raw`[\p{N}#]`)
-            .replaceAll('@', String.raw`[\p{L}@]`),
+            .replaceAll(/#+/gu, String.raw`[\p{L}\p{M}\p{N}#]+`)
+            .replaceAll(/@+/gu, String.raw`[\p{L}\p{M}\p{Cf}@]+`),
     )
     .join('');
 }

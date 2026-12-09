@@ -38,7 +38,7 @@ export const CREDIT_ANSWER: SmsTemplateOutput = {
   is_transaction: true,
   kind: 'account_credit',
   slots: [
-    { name: 'account', text: 'XXXXXXXX####' },
+    { name: 'account', text: '############' },
     { name: 'currency', text: 'Rs.' },
     { name: 'amount', text: '##,###.##' },
     { name: 'date', text: '##-##-####' },
@@ -63,7 +63,7 @@ export const WITHDRAWAL_ANSWER: SmsTemplateOutput = {
   slots: [
     { name: 'currency', text: 'LKR' },
     { name: 'amount', text: '#,###.##' },
-    { name: 'account', text: 'XXXX####' },
+    { name: 'account', text: '########' },
     { name: 'other', text: 'SAMPLE ATM KANDY' },
     { name: 'date', text: '##-@@@-####' },
     { name: 'time', text: '##:##' },
