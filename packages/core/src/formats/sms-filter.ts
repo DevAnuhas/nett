@@ -86,9 +86,12 @@ export function readsAsMoneyMoved(text: string): boolean {
 }
 
 // ------------------------------------------------------------------------------------------
-// A number standing alone where a code would be
+// The numbers a message prints, sentence by sentence (the loose-code check)
 // ------------------------------------------------------------------------------------------
 
+/** A line break, kept as a word of its own: a label's reach and a clause end there. */
+const BREAK = '¶';
+const LINE_BREAK = /\r\n|\r|\n/gu;
 /** Brackets, quotes and sentence punctuation around a word, read past to see the word itself. */
 const AROUND = /^[(["'“‘]+|[)\]"'”’.,;:!?]+$/gu;
 /** A digit in any script ('0', '௦', '٠'), read as its ASCII digit before anything else. */
@@ -96,10 +99,14 @@ const ANY_DIGIT = /\p{Nd}/gu;
 const ONE_DIGIT = /^\p{Nd}$/u;
 const DIGIT = /\d/gu;
 const DIGITS_ONLY = /^\d+$/u;
+const LETTER = /\p{L}/u;
 /** One mask group: 'XXXX', '****', '#', '••', or two dots or more ('...0001'). */
 const MASK = String.raw`(?:[Xx*#•]+|\.{2,})`;
-/** A card or account glued to its mask, in groups or not: 'XXXX0001', '#4321', 'XXXX-XXXX-XXXX-1234'. */
-const MASKED = new RegExp(String.raw`^(?:${MASK}[-.]?)+\d+$`, 'u');
+/**
+ * A card, account or phone number glued to its mask, in groups or not: 'XXXX0001', '#4321',
+ * 'XXXX-XXXX-XXXX-1234', '+100****0000'.
+ */
+const MASKED = new RegExp(String.raw`^\+?\d*(?:${MASK}[-.]?)+\d+$`, 'u');
 /** A mask alone, its digits a space after it: '****', 'XXXX-XXXX-XXXX'. */
 const MASK_ONLY = new RegExp(String.raw`^${MASK}(?:[-.]${MASK})*[-.]?$`, 'u');
 /** An account or card glued to its label: 'A/C:XXXX0001', 'AC#0001', 'Card:1234'. */
@@ -107,13 +114,15 @@ const LABELLED = new RegExp(
   String.raw`^(?:a\/?c|acc(?:t|ount)?|card)(?:no)?[:#.-]*(?:${MASK}[-.]?)*\d+$`,
   'iu',
 );
-/** A label the number after it belongs to: an account, a card ('ending') or a reference. */
-const LABEL =
-  /^(?:a\/?c|acc(?:t|ount)?|card|ending|ref(?:erence)?|no|number|txn|trx|tran|trace|rrn|id)[.:#]*$/iu;
-/** An account's own label: digit groups after it that match in length make one account number. */
+/** The labels whose number is the person's own card, account or reference: never asking material. */
+const CARD_LABEL = /^(?:card|ending)[.:#]*$/iu;
 const ACCOUNT_LABEL = /^(?:a\/?c|acc(?:t|ount)?)[.:#]*$/iu;
-/** A word that ends its sentence: a label there names nothing after it, unless it is an abbreviation. */
-const ENDS_SENTENCE = /[.!?][)\]"'”’]*$/u;
+const REFERENCE_LABEL = /^ref(?:erence)?[.:#]*$/iu;
+/** Labels of an identifier the message may ask you to use ('Use ID 000000 to approve'). */
+const GENERIC_LABEL = /^(?:no|number|txn|trx|tran|trace|rrn|id)[.:#]*$/iu;
+/** A word that ends its clause: a label there names nothing after it, unless an abbreviation. */
+const ENDS_CLAUSE = /[.,;!?][)\]"'”’]*$/u;
+const ENDS_SENTENCE = /[.;!?][)\]"'”’]*$/u;
 const ABBREVIATION = /^(?:no|ref|acct|a\/c)\.$/iu;
 /** Digits joined by a date's, a time's or a number's own marks: '14/11', '10:15', '1,250'. */
 const NUMBERISH = /\d[/:.,]\d/u;
@@ -121,20 +130,22 @@ const NUMBERISH = /\d[/:.,]\d/u;
 const THREE_PARTS = /^(?<a>\d{1,4})[-/.](?<b>\d{1,2})[-/.](?<c>\d{2,4})$/u;
 /** A time in one word with its seconds, dotted: '14.30.45'. */
 const DOTTED_TIME = /^(?<h>\d{1,2})\.(?<m>\d{2})\.(?<s>\d{2})$/u;
-/** A 24-hour time with no marks: '1430'. */
-const HHMM = /^(?<h>[01]\d|2[0-3])(?<m>[0-5]\d)$/u;
+/** A 24-hour time with no marks, in range: '1430', never '2400'. */
+const HHMM = /^(?:[01]\d|2[0-3])[0-5]\d$/u;
+/** A date with its month named in the middle, in any script: '14-Nov-2026', '14NOV26'. */
+const NAMED_DATE = /^\d{1,2}[-/.]?(?<month>[\p{L}\p{M}]{2,16})[-/.]?\d{2,4}$/u;
+const YEAR = /^(?:19|20)\d{2}$/u;
+const SPACES = /\s+/u;
 const MAX_MONTH = 12;
 const MAX_DAY = 31;
 const MAX_HOUR = 23;
 const MAX_MINUTE = 59;
 const YEAR_DIGITS = 4;
-/** A date with its month named in the middle: '14-Nov-2026', '14NOV26'. */
-const NAMED_DATE = /^\d{1,2}[-/.]?(?<month>\p{L}{3,9})[-/.]?\d{2,4}$/u;
-const YEAR = /^(?:19|20)\d{2}$/u;
-const SPACES = /\s+/u;
 const MIN_CODE = 4;
 const MAX_CODE = 8;
 const DATE_GROUPS = 3;
+/** How far back a digit's block may start: the longest run of touching digit blocks is short. */
+const DIGIT_RUN_LIMIT = 60;
 
 /** A word as printed, and as read past its brackets and punctuation. */
 interface Word {
@@ -144,20 +155,38 @@ interface Word {
 
 const NO_WORD: Word = { raw: '', clean: '' };
 
-/** What the numbers outside the money figures are (the loose-code check, D-132). */
-export interface LooseNumbers {
-  /** A code standing alone, where a bound sender's alert must print none. */
+/** What a number is: none, the person's own (card, account, reference), labelled, or a code. */
+type NumberKind = 'none' | 'own' | 'labelled' | 'bare' | 'glued';
+
+/** What a label before a number says about it. */
+type Label = 'own' | 'labelled' | 'card' | 'account' | null;
+
+/** One sentence of the scan: its words, and what its numbers are. */
+export interface ScannedSentence {
+  text: string;
+  /** A code standing alone, bare or glued to letters ('000000', 'G-000000', 'FT1234ABC'). */
   code: boolean;
-  /** A 4-to-8-digit number a label or mask names ('Ref 000111'): no code, unless asked for. */
-  labelled: boolean;
+  /** A bare one: digits only, in one word or in groups, no label before it. */
+  bare: boolean;
+  /** A code or a labelled identifier: what words that ask for a number may ask for. */
+  material: boolean;
+  /** Any number of a code's length, the person's own included. */
+  number: boolean;
 }
 
-/** The value of a digit in any script: its distance from its block's zero. */
+/** What the numbers outside the money figures are (the loose-code check, D-132). */
+export interface LooseNumbers {
+  code: boolean;
+  bare: boolean;
+  sentences: readonly ScannedSentence[];
+}
+
+/** A digit's value in any script: how far it sits from its block's zero (touching blocks too). */
 function digitValue(digit: string): number {
   const at = digit.codePointAt(0) ?? 0;
-  let value = 0;
-  while (value < 9 && ONE_DIGIT.test(String.fromCodePoint(at - value - 1))) value += 1;
-  return value;
+  let before = 0;
+  while (before < DIGIT_RUN_LIMIT && ONE_DIGIT.test(String.fromCodePoint(at - before - 1))) before += 1;
+  return before % 10;
 }
 
 /** The text with every digit in ASCII: '١٤-١١-٢٠٢٦' reads '14-11-2026'. After NFKC. */
@@ -220,95 +249,144 @@ function isDottedTime(word: string): boolean {
 }
 
 /**
- * The number after this word is the account, card or reference it names: 'A/C 0001', '**** 0001'.
- * A label that ended its sentence ('…from your card. 000000') names nothing, unless it is an
- * abbreviation ('No. 000111', 'Ref. 000111', 'Acct. 000111', 'A/C. 0001').
+ * What the words before a number say it is. A label names the one number right after it, in its
+ * clause: one that ended its clause ('…your card. 000000', '…your card, 000000', a line break)
+ * names nothing, unless it is an abbreviation ('No.', 'Ref.', 'Acct.', 'A/C.').
  */
-function namesItsNumber(before: Word): boolean {
-  if (MASK_ONLY.test(before.clean)) return true;
-  if (!LABEL.test(before.clean)) return false;
-  return !ENDS_SENTENCE.test(before.raw) || ABBREVIATION.test(before.raw);
+function labelOf(before: Word, beforeThat: Word): Label {
+  if (before.raw === BREAK) return null;
+  if (ENDS_CLAUSE.test(before.raw) && !ABBREVIATION.test(before.raw)) return null;
+  if (MASK_ONLY.test(before.clean)) return 'own';
+  if (CARD_LABEL.test(before.clean)) return 'card';
+  if (before.clean.toLowerCase() === 'with' && CARD_LABEL.test(beforeThat.clean)) return 'card';
+  if (ACCOUNT_LABEL.test(before.clean)) return 'account';
+  if (REFERENCE_LABEL.test(before.clean)) return 'own';
+  return GENERIC_LABEL.test(before.clean) ? 'labelled' : null;
 }
 
-/** One word: a code, a number its label names, or neither. 'G-000000', '000-000' are codes. */
-function judgeWord(word: string, before: Word): LooseNumbers {
-  const none = { code: false, labelled: false };
-  if (!isCodeLength(digitsIn(word))) return none;
-  if (MASKED.test(word) || LABELLED.test(word) || isDottedTime(word)) return none;
+function labelledKind(label: Exclude<Label, null>): NumberKind {
+  return label === 'labelled' ? 'labelled' : 'own';
+}
+
+/** One word with 4 to 8 digits: what it is. 'G-000000' is glued, '000-000' and '12-34-56' bare. */
+function judgeWord(word: string, label: Label, before: Word): NumberKind {
+  if (!isCodeLength(digitsIn(word))) return 'none';
+  if (MASKED.test(word) || LABELLED.test(word) || isDottedTime(word)) return 'none';
   // Three numbers are a date only when they make one: '12-34-56' is a code, whatever joins them.
-  if (THREE_PARTS.test(word)) return isDateWord(word) ? none : { code: true, labelled: false };
-  if (NUMBERISH.test(word) || isDateWord(word)) return none;
-  if (YEAR.test(word) && isDateName(before.clean)) return none;
-  return namesItsNumber(before) ? { code: false, labelled: true } : { code: true, labelled: false };
-}
-
-function both(a: LooseNumbers, b: LooseNumbers): LooseNumbers {
-  return { code: a.code || b.code, labelled: a.labelled || b.labelled };
+  const date = THREE_PARTS.test(word) ? isDateWord(word) : NUMBERISH.test(word) || isDateWord(word);
+  if (date || (YEAR.test(word) && isDateName(before.clean))) return 'none';
+  if (label !== null) return labelledKind(label);
+  return LETTER.test(word) ? 'glued' : 'bare';
 }
 
 /**
- * Digit groups a space apart, as one number: a code when they hold 4 to 8 digits in all, or one
- * group does ('000 000'); never a date in groups ('14 11 26'). A label or mask names only the first
- * group after it ('Card 1234 000000': the rest is judged on its own), except that equal groups
- * after an account's label are its number ('A/C 1234 5678 9012') and a 24-hour time may follow a
- * labelled number ('card ending 4321 1430'). A phone number in groups holds more and is none.
+ * Digit groups a space apart, in one clause, as one number: a code when they hold 4 to 8 digits in
+ * all, or one group does ('000 000'); never a date in groups ('14 11 26'). A label names only the
+ * first group: the rest is judged on its own ('Card 1234 000000'), except three or more equal groups
+ * after an account's label, which are its number ('A/C 1234 5678 9012'), and a 24-hour time after a
+ * card's number ('card ending 4321 1430').
  */
-function judgeRun(run: readonly string[], before: Word): LooseNumbers {
-  const none = { code: false, labelled: false };
+function judgeRun(run: readonly string[], label: Label, before: Word): NumberKind[] {
   const [first, ...rest] = run;
-  if (first === undefined) return none;
-  if (namesItsNumber(before)) {
-    const sameLength = rest.length > 0 && rest.every((group) => group.length === first.length);
-    if (sameLength && ACCOUNT_LABEL.test(before.clean)) return none;
-    const named = { code: false, labelled: isCodeLength(digitsIn(first)) };
+  if (first === undefined) return [];
+  if (label !== null) {
+    const equal = run.length >= DATE_GROUPS && run.every((group) => group.length === first.length);
+    if (label === 'account' && equal) return ['own'];
+    const named: NumberKind = isCodeLength(digitsIn(first)) ? labelledKind(label) : 'none';
     const [next, ...more] = rest;
-    if (next === undefined || (more.length === 0 && HHMM.test(next))) return named;
-    return both(named, judgeRun(rest, { raw: first, clean: first }));
+    if (next === undefined || (label === 'card' && more.length === 0 && HHMM.test(next))) return [named];
+    return [named, ...judgeRun(rest, null, { raw: first, clean: first })];
   }
-  if (rest.length === 0) return judgeWord(first, before);
-  if (isDateParts(run)) return none;
+  if (rest.length === 0) return [judgeWord(first, null, before)];
+  if (isDateParts(run)) return ['none'];
   let digits = 0;
   for (const group of run) digits += digitsIn(group);
-  const code = isCodeLength(digits) || run.some((group) => isCodeLength(digitsIn(group)));
-  return { code, labelled: false };
+  return [isCodeLength(digits) || run.some((group) => isCodeLength(digitsIn(group))) ? 'bare' : 'none'];
+}
+
+/** A sentence's numbers, as they are added. */
+interface Building {
+  words: string[];
+  kinds: NumberKind[];
+}
+
+function finished(b: Building): ScannedSentence {
+  const code = b.kinds.some((k) => k === 'bare' || k === 'glued');
+  const material = code || b.kinds.includes('labelled');
+  return {
+    text: b.words.join(' '),
+    code,
+    bare: b.kinds.includes('bare'),
+    material,
+    number: material || b.kinds.includes('own'),
+  };
 }
 
 /**
- * The numbers outside the money figures (the loose-code check, D-132): a code is 4 to 8 digits in
- * any script, in one word ('000000', '(000000)', 'G-000000', '000-000', '12-34-56') or in groups a
- * space apart ('000 000'). Not a card or account glued to its mask or label ('XXXX0001',
- * 'XXXX-XXXX-XXXX-1234', 'A/C:XXXX0001'); not a date by its day and month ('14-Nov-2026',
- * '2026-11-14', '14NOV26', '14 11 26'), a time ('10:15', '14.30.45') or a number with its own marks
- * ('1,250'), or a year after its month ('Nov 2026'). The one number right after a label (`LABEL`)
- * or a mask is a labelled number instead ('A/C 0001', 'Ref 000111', '**** 0001'), unless the label
- * ended its sentence. Read as codes, and counted: a reference glued to its letters ('FT1234ABC')
- * and a phone number of 4 to 8 digits.
+ * The numbers outside the money figures, sentence by sentence (the loose-code check, D-132). A code
+ * is 4 to 8 digits in any script, read as ASCII after NFKC, in one word ('000000', '(000000)',
+ * 'G-000000', '000-000', '12-34-56') or in groups a space apart in one clause ('000 000'). Never a
+ * code: a card, account or phone number glued to its mask or label ('XXXX0001', 'XXXX-XXXX-XXXX-1234',
+ * '+100****0000', 'A/C:XXXX0001'); a date by its day and month ('14-Nov-2026', '2026-11-14',
+ * '14NOV26', '14 11 26'); a time ('10:15', '14.30.45') or a number with its own marks ('1,250'); a
+ * year after its month ('Nov 2026'). The one number right after a label is the person's own (a card,
+ * an account, a reference: 'A/C 0001', 'card ending 4321', 'Ref 000111', '**** 0001') or a labelled
+ * identifier ('ID 000000', 'Txn 000000'). Read as codes, and counted: a reference glued to its letters
+ * or dots ('FT1234ABC', 'Ref.No. 000111') and a phone number of 4 to 8 digits.
  */
 export function looseNumbers(text: string): LooseNumbers {
   const words = withoutFigures(asciiDigits(text.normalize('NFKC')))
     .split(SPACES)
+    .filter((raw) => raw !== '')
     .map((raw): Word => ({ raw, clean: raw.replaceAll(AROUND, '') }));
-  let found: LooseNumbers = { code: false, labelled: false };
+  const sentences: ScannedSentence[] = [];
+  let building: Building = { words: [], kinds: [] };
   let run: string[] = [];
+  let runLabel: Label = null;
   let runBefore = NO_WORD;
-  // A word after the last ends the last run of digit groups.
-  for (const [i, word] of [...words, NO_WORD].entries()) {
-    const before = words[i - 1] ?? NO_WORD;
-    if (DIGITS_ONLY.test(word.clean)) {
-      if (run.length === 0) runBefore = before;
-      run.push(word.clean);
+  const closeRun = (): void => {
+    building.kinds.push(...judgeRun(run, runLabel, runBefore));
+    run = [];
+  };
+  const closeSentence = (): void => {
+    if (run.length > 0) closeRun();
+    if (building.words.length > 0) sentences.push(finished(building));
+    building = { words: [], kinds: [] };
+  };
+  for (const [i, word] of words.entries()) {
+    if (word.raw === BREAK) {
+      closeSentence();
     } else {
-      if (run.length > 0) found = both(found, judgeRun(run, runBefore));
-      run = [];
-      found = both(found, judgeWord(word.clean, before));
+      const before = words[i - 1] ?? NO_WORD;
+      const beforeThat = words[i - 2] ?? NO_WORD;
+      building.words.push(word.raw);
+      if (DIGITS_ONLY.test(word.clean)) {
+        if (run.length === 0) {
+          runLabel = labelOf(before, beforeThat);
+          runBefore = before;
+        }
+        run.push(word.clean);
+        // A run of groups ends with its clause: '…ending 4321. 1430' is two numbers.
+        if (ENDS_CLAUSE.test(word.raw)) closeRun();
+      } else {
+        if (run.length > 0) closeRun();
+        building.kinds.push(judgeWord(word.clean, labelOf(before, beforeThat), before));
+      }
+      if (ENDS_SENTENCE.test(word.raw) && !ABBREVIATION.test(word.raw)) closeSentence();
     }
   }
-  return found;
+  closeSentence();
+  return { code: sentences.some((s) => s.code), bare: sentences.some((s) => s.bare), sentences };
 }
 
 /** A code standing outside the money figures (`looseNumbers`). */
 export function hasLooseCode(text: string): boolean {
   return looseNumbers(text).code;
+}
+
+/** The text with its line breaks kept as words: a label's reach and a clause end there. */
+function withBreaks(text: string): string {
+  return text.replaceAll(LINE_BREAK, ` ${BREAK} `);
 }
 
 // ------------------------------------------------------------------------------------------
@@ -318,9 +396,12 @@ export function hasLooseCode(text: string): boolean {
 /** Why a message is dropped unstored: a one-time code, or a message about the person's security. */
 export type SmsDrop = 'otp' | 'security';
 
+/** A word about codes, PINs or passwords. */
+const CODE_WORD = /\b(?:code|pin|passcode|password|passwd|tac|otp)s?\b/iu;
+
 /** A message about codes, PINs, passwords, sign-ins, devices, verification or a blocked card. */
 const SECURITY = [
-  /\b(?:code|pin|passcode|password|passwd|tac|otp)s?\b/iu,
+  CODE_WORD,
   /\b(?:log(?:ged)?[\s-]?in|sign(?:ed)?[\s-]?in|log[\s-]?on)\b/iu,
   /\bverif(?:y|ied|ication)\b/iu,
   /\b(?:new|unknown|unrecogni[sz]ed)\s+device\b/iu,
@@ -332,8 +413,8 @@ const SECURITY = [
 /**
  * Words a card alert prints that are not about the person's security: the card network's approval
  * code with its value ('Auth code 123456', 'Approval Code: A1B2C3'; never 'your auth code is …'),
- * 'PIN verified' and 'Verified by Visa'. Read past only in an alert of money that already moved
- * (`MOVED_WORDS`), and never beside words that ask for a code (`CODE_ASKS`).
+ * 'PIN verified' and 'Verified by Visa'. Read past only in an alert whose past-tense money word sits
+ * beside its amount, with no strong asking words anywhere and no weak ones in their own clause.
  */
 const ALERT_WORDS = [
   /\b(?:auth(?:ori[sz]ation)?|appr(?:oval)?)\.?\s+code\s*[:#.-]?\s*(?=[a-z]*\d)[a-z\d]{4,10}\b/giu,
@@ -341,73 +422,102 @@ const ALERT_WORDS = [
   /\bverified\s+by\s+visa\b/giu,
 ] as const;
 
-/** Money that has already moved, in the past tense: 'debited', 'spent', 'paid', 'credited'. */
+/** Money that has already moved, in the past tense: 'debited', 'spent', 'paid', 'authorised'. */
 const MOVED_WORDS =
-  /\b(?:debited|credited|spent|paid|withdrawn|charged|used|purchased|received|deposited|refunded|transferred)\b/iu;
+  /\b(?:debited|credited|spent|paid|withdrawn|charged|used|purchased|received|deposited|refunded|transferred|authori[sz]ed)\b/giu;
 /**
- * Words that ask for a code, or keep one secret: a number beside them is one, in an alert or not.
- * A do-not-share instruction left once the OTP footer is read past ('Your reference 000000 — do not
- * share') says the number is a secret.
+ * Weak asking words: ordinary in an alert ('will be shown', 'Use your card safely'), so they ask
+ * for a number only in that number's own clause.
  */
-const CODE_ASKS =
-  /\b(?:valid|expires?|expiry|use)\b|\bto\s+(?:confirm|approve|complete|verify|authori[sz]e)\b|\b(?:to|will|shall|can|must)\s+be\b|\breceived\b[^.]{0,40}\bcodes?\b|\b(?:do\s*not|don'?t|never)\s+(?:share|disclose|reveal|give)\b/iu;
-/** Where one clause ends: a sentence mark before a space or the end (a figure's own dot is none). */
-const CLAUSE_END = /[.;!?](?=\s|$)/gu;
+const WEAK_ASKS = /\b(?:use|valid)\b|\b(?:to|will|shall|can|must)\s+be\b/iu;
+/** Strong asking words: they ask for a number anywhere in the message. */
+const STRONG_ASKS =
+  /\b(?:expires?|expiry|expiring)\b|\bto\s+(?:confirm|approve|complete|verify|authori[sz]e)\b|\breceived\b[^.]{0,40}\bcodes?\b|\b(?:do\s*not|don'?t|never)\s+(?:share|disclose|reveal|give)\b/iu;
+/** A do-not-share instruction: a number in its clause is a secret, the person's own or not. */
+const DO_NOT_SHARE = /\b(?:do\s*not|don'?t|never)\s+(?:share|disclose|reveal|give)\b/iu;
+/** Where one clause ends: a sentence mark before a space or the end, or a line break. */
+const CLAUSE_END = /[.;!?](?=\s|$)|¶/gu;
 
-/** How many words either side of a figure its past-tense money word may be. */
-const NEAR_WORDS = 4;
+/**
+ * Whether the message asks for a number it prints (D-132): strong words anywhere beside a code or a
+ * labelled identifier ('Use ID 000000 to approve', 'Txn ID 000000 to confirm'), weak words in that
+ * number's own clause, or a do-not-share instruction in the clause of any number ('Your reference
+ * 000000 — do not share'). A card's, account's or reference's own number is asked for by no word
+ * but that instruction.
+ */
+function asksForNumber(numbers: LooseNumbers): boolean {
+  const material = numbers.sentences.some((s) => s.material);
+  if (material && numbers.sentences.some((s) => STRONG_ASKS.test(s.text))) return true;
+  return numbers.sentences.some(
+    (s) => (s.material && WEAK_ASKS.test(s.text)) || (s.number && DO_NOT_SHARE.test(s.text)),
+  );
+}
 
-/** The words of a text, at most `n` of them from its start (`from: 'start'`) or its end. */
-function wordsAt(text: string, n: number, from: 'start' | 'end'): string {
-  const all = text.split(SPACES).filter((w) => w !== '');
-  return (from === 'start' ? all.slice(0, n) : all.slice(-n)).join(' ');
+function clauseEnds(text: string): number[] {
+  return [...text.matchAll(CLAUSE_END)].map((m) => m.index);
+}
+
+/** The clause a span sits in: from the clause end before it to the one after it. */
+function clauseOf(text: string, ends: readonly number[], span: { start: number; end: number }): Figure {
+  const start = (ends.findLast((at) => at < span.start) ?? -1) + 1;
+  return { start, end: ends.find((at) => at >= span.end) ?? text.length };
 }
 
 /**
- * Money that moved, said beside the money: a past-tense money word within four words of a figure,
- * in its clause ('LKR 1,250.00 debited', 'was used for LKR 1,250.00'), never only somewhere else
- * ('We received your request. … LKR 5,000.00 transfer', or a long clause that names it early).
+ * Money that moved, said beside the money: a past-tense money word in the amount's clause with no
+ * code word between them ('was used at SAMPLE BAKERY NUGEGODA for a purchase of LKR 640.00'),
+ * never one a code word separates from it ('received … approval code 000000 for LKR 5,000.00').
  */
-function movedNextToMoney(text: string): boolean {
-  const ends = [...text.matchAll(CLAUSE_END)].map((m) => m.index);
+function movedNearAmount(text: string): boolean {
+  const ends = clauseEnds(text);
   return moneyFigures(text).some((figure) => {
-    const start = ends.findLast((at) => at < figure.start) ?? -1;
-    const end = ends.find((at) => at >= figure.end) ?? text.length;
-    const before = wordsAt(text.slice(start + 1, figure.start), NEAR_WORDS, 'end');
-    const after = wordsAt(text.slice(figure.end, end), NEAR_WORDS, 'start');
-    return MOVED_WORDS.test(`${before} ${after}`);
+    const clause = clauseOf(text, ends, figure);
+    const before = text.slice(clause.start, figure.start);
+    const after = text.slice(figure.end, clause.end);
+    const last = [...before.matchAll(MOVED_WORDS)].at(-1);
+    if (last !== undefined && !CODE_WORD.test(before.slice(last.index + last[0].length))) return true;
+    const next = [...after.matchAll(MOVED_WORDS)].at(0);
+    return next !== undefined && !CODE_WORD.test(after.slice(0, next.index));
   });
 }
 
-/** Whether a bound sender's alert words may be read past: money moved, and no code asked for. */
-function readsPastAlertWords(text: string, moved: boolean): boolean {
-  return moved && movedNextToMoney(text) && !CODE_ASKS.test(text);
+/** The text with its everyday alert words blanked, where they may be read past. */
+function withoutAlertWords(text: string): string {
+  if (STRONG_ASKS.test(text)) return text;
+  const ends = clauseEnds(text);
+  let out = text;
+  for (const re of ALERT_WORDS) {
+    out = out.replaceAll(re, (match: string, at: number) => {
+      const clause = clauseOf(text, ends, { start: at, end: at + match.length });
+      return WEAK_ASKS.test(text.slice(clause.start, clause.end)) ? match : ' '.repeat(match.length);
+    });
+  }
+  return out;
 }
 
 /**
  * Why a bound sender's message is dropped unstored, or null to keep it (D-132):
  * - `otp`: `isOtp` drops it, as on every route, unless it is an alert of money that moved whose
  *   only code words are a do-not-share warning;
- * - `security`: such an alert with a number standing alone where a code would be, or a message
- *   about codes, passwords, sign-ins, devices, verification or a blocked card. Counted on Capture
- *   health, so a bank whose alerts trip it is never lost silently.
+ * - `security`, counted on Capture health:
+ *   - a code standing alone where a footer was read past (`isOtp`'s own exception shape included);
+ *   - words that ask for a number it prints (`asksForNumber`), footed or not;
+ *   - with no footer, a bare number and no past-tense money word beside its amount
+ *     (engineering call; owner may override);
+ *   - a message about codes, passwords, sign-ins, devices, verification or a blocked card.
  */
 export function boundSmsDrop(text: string): SmsDrop | null {
   const t = cleanText(text);
   const rest = withoutCodeFooters(t);
-  const moved = readsAsMoneyMoved(rest);
-  const numbers = looseNumbers(rest);
-  // Words that ask for a number, beside one: a code, footer or not ('Use ID 000000 to approve').
-  // Without such a number they are ordinary ('will be shown', 'Do not share your card details').
-  const asked = CODE_ASKS.test(rest) && (numbers.code || numbers.labelled);
-  if (isOtp(t)) {
-    if (isOtp(rest) || !moved) return 'otp';
-    // The loose-code check is the backstop when a footer is read past.
-    if (numbers.code) return 'security';
-  }
-  if (asked) return 'security';
-  let words = rest;
-  if (readsPastAlertWords(rest, moved)) for (const re of ALERT_WORDS) words = words.replaceAll(re, ' ');
+  const footed = rest !== t;
+  if (isOtp(t) && (isOtp(rest) || !readsAsMoneyMoved(rest))) return 'otp';
+  const marked = withoutCodeFooters(withBreaks(text));
+  const numbers = looseNumbers(marked);
+  if (footed && numbers.code) return 'security';
+  if (asksForNumber(numbers)) return 'security';
+  const moved = movedNearAmount(marked);
+  if (!footed && numbers.bare && !moved) return 'security';
+  const words = moved ? withoutAlertWords(marked) : marked;
   return SECURITY.some((re) => re.test(words)) ? 'security' : null;
 }
 
@@ -417,6 +527,16 @@ export function boundSmsDrop(text: string): SmsDrop | null {
  */
 export function isCodeForEverySender(text: string): boolean {
   return boundSmsDrop(text) === 'otp';
+}
+
+/**
+ * What a message's route drops before anything is stored (D-132): a bound sender's filter, else
+ * what `isOtp` drops (no sender, a contact's name, a plug-in bank's sender). The one decision ingest
+ * makes once a code has been dropped for every sender (`isCodeForEverySender`).
+ */
+export function smsDropFor(text: string, route: { bound: boolean }): SmsDrop | null {
+  if (route.bound) return boundSmsDrop(text);
+  return isOtp(text) ? 'otp' : null;
 }
 
 /** Never stored from a bound sender, and never learned from: a code or a security message. */
