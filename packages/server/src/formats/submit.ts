@@ -1,12 +1,14 @@
 /**
  * One entry for a statement upload, on the web and in the app (docs/learned-formats.md §8.3, §8.4,
  * D-135): read the file once (formats/upload.ts), then learn its layout when the person asked,
- * offer to learn it while learning is on and nothing reads it, else import it. With the switch off
- * and no saved PDF layout this is today's `importStatement`, file for file. MCP calls it with
+ * offer to learn it while learning is on, nothing reads it and no account was chosen, else import
+ * it. With the switch off and no saved PDF layout this is today's `importStatement`, file for
+ * file. MCP calls it with
  * `interactive: false`: it never offers or learns, and refuses a locked PDF.
  */
 import { LEARNING_SENT } from '@nett/core/ai-disclosure.ts';
 import type { DateOrder } from '@nett/core/formats/dates.ts';
+import type { StatementTable } from '@nett/core/formats/table.ts';
 import type { ImportResult, ImportStatementInput } from '../contracts.ts';
 import type { AiPorts } from '../contracts-ai-model.ts';
 import type { Actor, AuditedCall, Sql } from '../db.ts';
@@ -54,6 +56,8 @@ export type SubmitDeps =
       interactive: true;
       learn: { caller: FormatCaller; deps?: LearnDeps };
       offer?: OfferSeams;
+      /** Told why an offer couldn't be made; the upload then imports as it always has. */
+      onOfferError?: (error: unknown) => void;
     })
   | (UploadDeps & { interactive: false });
 
@@ -65,6 +69,36 @@ function importInput(input: SubmitStatementInput): ImportStatementInput {
     via: input.via,
     ...(input.accountId === undefined ? {} : { accountId: input.accountId }),
   };
+}
+
+async function offerFor(
+  sql: Sql,
+  actor: Actor,
+  ports: AiPorts | null,
+  job: {
+    input: SubmitStatementInput;
+    table: StatementTable | undefined;
+    deps: Extract<SubmitDeps, { interactive: true }>;
+  },
+): Promise<LearnOffer | null> {
+  const { input, table, deps } = job;
+  try {
+    return await withUser(
+      sql,
+      actor,
+      async (ctx) =>
+        learnOffer(
+          ctx,
+          ports,
+          { fileName: input.fileName, bytes: input.bytes, ...(table === undefined ? {} : { table }) },
+          deps.offer ?? OFFER_SEAMS,
+        ),
+      { readOnly: true, now: input.now },
+    );
+  } catch (error) {
+    deps.onOfferError?.(error);
+    return null;
+  }
 }
 
 /** See the module comment. */
@@ -109,19 +143,10 @@ export async function submitStatement(
     });
     return { kind: 'imported', result };
   }
-  if (deps.interactive && upload.kind !== 'refused') {
-    const offer = await withUser(
-      sql,
-      actor,
-      async (ctx) =>
-        learnOffer(
-          ctx,
-          ports,
-          { fileName: input.fileName, bytes: input.bytes, ...(table === undefined ? {} : { table }) },
-          deps.offer ?? OFFER_SEAMS,
-        ),
-      { readOnly: true, now: input.now },
-    );
+  // An offer comes only for an upload with no account chosen: choosing one (a file that names
+  // none) imports into it. An offer that can't be made never blocks the import.
+  if (deps.interactive && input.accountId === undefined && upload.kind !== 'refused') {
+    const offer = await offerFor(sql, actor, ports, { input, table, deps });
     if (offer !== null) {
       return { kind: 'offer_learn', offer, sent: [LEARNING_SENT.statements, LEARNING_SENT.repeats] };
     }

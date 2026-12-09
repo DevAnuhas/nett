@@ -18,11 +18,14 @@ type ImportAction = typeof importStatementAction;
  */
 export function ChooseAccount({
   file,
+  password,
   accounts,
   onCancel,
   importAction = importStatementAction,
 }: {
   file: File;
+  /** A locked PDF's password, kept in memory for this upload only. */
+  password: string | null;
   accounts: readonly AccountChoice[];
   onCancel: () => void;
   importAction?: ImportAction;
@@ -42,10 +45,11 @@ export function ChooseAccount({
     const data = new FormData();
     data.set('statement', file);
     data.set('accountId', accountId);
+    if (password !== null) data.set('pdfPassword', password);
     startTransition(() => {
       send(data);
     });
-  }, [accountId, file, send]);
+  }, [accountId, file, password, send]);
 
   if (importing) return <ImportProgress file={file} />;
   return (

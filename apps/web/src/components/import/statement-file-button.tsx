@@ -2,12 +2,15 @@
 import { useCallback, useRef } from 'react';
 import type { ChangeEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { STATEMENT_ACCEPT } from '@/lib/import/statement-file';
+import { statementAccept } from '@/lib/import/statement-file';
+import type { StatementFiles } from '@/lib/import/statement-file';
 import { useHydrated } from '@/lib/use-hydrated';
 
 interface StatementFileButtonProps {
   /** A file is being dragged over the page: the button steps back to outline. */
   dragging: boolean;
+  /** Whether the picker offers PDFs (the server says, per person). */
+  files: StatementFiles;
   onFile: (file: File) => void;
 }
 
@@ -15,7 +18,7 @@ interface StatementFileButtonProps {
  * "Choose a file": a Nett button over a hidden file input (no browser-drawn file widget, D-054).
  * The input keeps its label "Statement file" for the import journeys.
  */
-export function StatementFileButton({ dragging, onFile }: StatementFileButtonProps) {
+export function StatementFileButton({ dragging, files, onFile }: StatementFileButtonProps) {
   const hydrated = useHydrated();
   const input = useRef<HTMLInputElement>(null);
   const handleChoose = useCallback(() => {
@@ -43,7 +46,7 @@ export function StatementFileButton({ dragging, onFile }: StatementFileButtonPro
         ref={input}
         type="file"
         name="statement"
-        accept={STATEMENT_ACCEPT}
+        accept={statementAccept(files)}
         onChange={handleChange}
         disabled={!hydrated}
         aria-label="Statement file"

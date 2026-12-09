@@ -12,4 +12,5 @@ export type { DateOrder } from '@nett/core/formats/dates.ts';
 export { submitStatement } from './formats/submit.ts';
 export type { StatementUpload, SubmitDeps, SubmitStatementInput } from './formats/submit.ts';
 export { LOCKED_FOR_AGENTS, PDF_WORDS, readUpload } from './formats/upload.ts';
+export { hasPdfLayout } from './formats/templates.ts';
 export type { PdfReader, UploadRead } from './formats/upload.ts';

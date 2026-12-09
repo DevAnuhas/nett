@@ -1,3 +1,4 @@
+import { statementFiles } from '@/lib/import/submit';
 import { uiError } from '@/lib/ui-error';
 import type { UiErrorCode } from '@/lib/ui-error';
 import { StatementImport } from './statement-import';
@@ -26,7 +27,7 @@ function problemFor(error: string | string[] | undefined): { title: string; mess
 
 /** The upload (dropzone, or the offer to learn a layout), plus any problem a share-sheet import reported back through ?error=. */
 export async function ImportUpload({ searchParams }: ImportUploadProps) {
-  const { error } = await searchParams;
+  const [{ error }, files] = await Promise.all([searchParams, statementFiles()]);
   const problem = problemFor(error);
-  return <StatementImport initialProblem={problem} />;
+  return <StatementImport initialProblem={problem} files={files} />;
 }
