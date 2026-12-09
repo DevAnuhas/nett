@@ -2,7 +2,10 @@ import Link from 'next/link';
 import type { BankSmsCapture } from '@nett/server/contracts-capture.ts';
 import { SectionHeader } from '@/components/nett/section-header';
 import { Button } from '@/components/ui/button';
+import type { Loaded } from '@/lib/data/load';
+import type { SmsSendersView } from '@/lib/settings/sms-senders';
 import { testAlertLink } from '@/lib/shortcut/connect';
+import { SmsSenders } from './sms-senders';
 
 const status = {
   awaiting_first_capture: 'Waiting for the first bank alert',
@@ -14,16 +17,19 @@ export function CaptureSection({
   capture,
   timeZone,
   demo,
+  smsSenders,
 }: {
   capture: BankSmsCapture;
   timeZone: string;
   demo: boolean;
+  /** The senders the person bound to an account, for a bank Nett has no plug-in for (D-132). */
+  smsSenders: Loaded<SmsSendersView>;
 }) {
   const local = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone });
   const showing = capture.devices.some((device) => device.status !== 'revoked');
   return (
     <section id="capture" aria-labelledby="capture-title" className="flex scroll-mt-6 flex-col gap-4">
-      <SectionHeader id="capture-title" title="Nett Capture" />
+      <SectionHeader id="capture-title" title="Nett Capture" focusable />
       <h3 className="text-sm font-semibold">Bank SMS</h3>
       {demo ? (
         <p className="text-sm text-muted-foreground">Bank SMS capture is off in the public demo.</p>
@@ -71,6 +77,7 @@ export function CaptureSection({
               </Button>
             ) : null}
           </div>
+          <SmsSenders loaded={smsSenders} demo={demo} />
         </>
       )}
     </section>
