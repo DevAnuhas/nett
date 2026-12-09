@@ -12,7 +12,7 @@ import { getSafeToSpend, onTransactionsPosted, setPlan } from '../../../src/plan
 import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import type { SafeToSpend } from '../../../src/contracts.ts';
-import { placeByName, placeByRole, postTxn, recordingHooks, spend } from './fixtures.ts';
+import { idByName, placeByName, placeByRole, postTxn, recordingHooks, spend } from './fixtures.ts';
 import {
   at,
   confirmedMonthlyCharge,
@@ -391,6 +391,50 @@ describe('safe to spend (D-129)', () => {
         'limited_by_balance',
         LKR(5_997_000),
         LKR(257_800),
+      ]);
+    });
+
+    it('puts back a bill paid today whole when the accounts bind: split with a friend', async () => {
+      // A Rs 6,000 bill due today, half the friend's, paid from the bank.
+      const safe = await short(users, 'sts-bill-split-short', 0, async (ctx, ws) => {
+        await confirmedMonthlyCharge(ctx, ws, '2026-11-02', 600_000);
+        const friend = await createAccount(ctx, { kind: 'person', name: 'Sample Friend' });
+        await postTxn(ctx, {
+          kind: 'purchase',
+          date: '2026-12-02',
+          merchant: 'SAMPLE HOSTING',
+          lines: [
+            [ws.bank, -600_000],
+            [ws.subscriptions, 300_000],
+            [friend.id, 300_000],
+          ],
+        });
+      });
+      // 30,000.00 now, the bill's 6,000.00 put back whole, less the bill: 30,000.00 over 23 days
+      expect([safe.state, safe.today, safe.spendableBalance]).toStrictEqual([
+        'limited_by_balance',
+        LKR(130_400),
+        LKR(3_000_000),
+      ]);
+    });
+
+    it('puts back a bill paid today whole when the accounts bind: tagged to a project', async () => {
+      const safe = await short(users, 'sts-bill-project-short', 0, async (ctx, ws) => {
+        await confirmedMonthlyCharge(ctx, ws, '2026-11-02', 600_000);
+        await setPlan(ctx, { section: 'project', project: { name: 'Sample office' } });
+        await spend(ctx, {
+          from: ws.bank,
+          category: ws.subscriptions,
+          amount: 600_000,
+          date: '2026-12-02',
+          merchant: 'SAMPLE HOSTING',
+          projectId: await idByName(ctx, 'projects', 'Sample office'),
+        });
+      });
+      expect([safe.state, safe.today, safe.spendableBalance]).toStrictEqual([
+        'limited_by_balance',
+        LKR(130_400),
+        LKR(3_000_000),
       ]);
     });
 

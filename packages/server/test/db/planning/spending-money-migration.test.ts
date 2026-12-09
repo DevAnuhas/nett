@@ -5,6 +5,9 @@
  * it (a savings destination still counting as spending money), and checks the record it leaves and
  * the reverse query D-129 gives.
  */
+// The guard's text is read from the migration itself, so the test runs exactly what deploys.
+// oxlint-disable-next-line import/no-nodejs-modules -- tests run in Node
+import { readFile } from 'node:fs/promises';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createAccount } from '../../../src/accounts.ts';
 import type { Ctx } from '../../../src/db.ts';
@@ -57,6 +60,21 @@ async function switchOff(user: TestUser): Promise<number> {
   const [row] = await testSql()<{ n: number }[]>`
     select nett.stop_counting_savings_destinations(${user.userId}) as n`;
   return row?.n ?? -1;
+}
+
+const MIGRATION = new URL(
+  '../../../../../supabase/migrations/20261209070000_spending_money_choice.sql',
+  import.meta.url,
+);
+
+/** The migration's guard: the DO block that refuses a role that does not bypass RLS. */
+async function guardBlock(): Promise<string> {
+  const text = await readFile(MIGRATION, 'utf8');
+  const block = /do \$\$\s*begin\s*if not \(select rolsuper or rolbypassrls[\s\S]*?end \$\$;/u.exec(
+    text,
+  )?.[0];
+  if (block === undefined) throw new Error('the migration has no RLS guard');
+  return block;
 }
 
 describe('migration: savings destinations stop counting as spending money', () => {
@@ -119,6 +137,19 @@ describe('migration: savings destinations stop counting as spending money', () =
     await expect(
       asUser(user, async (ctx) => ctx.tx`select nett.stop_counting_savings_destinations(null)`),
     ).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('refuses to run the switch-off under a role that keeps RLS, where it would match nothing', async () => {
+    const guard = await guardBlock();
+    // The admin role bypasses RLS: the guard lets the migration go on.
+    await expect(testSql().unsafe(guard)).resolves.toBeDefined();
+    // A signed-in role does not: the guard stops the migration with its reason.
+    await expect(
+      testSql().begin(async (tx) => {
+        await tx.unsafe('set local role authenticated');
+        await tx.unsafe(guard);
+      }),
+    ).rejects.toThrow('stop_counting_savings_destinations needs a role that bypasses RLS');
   });
 
   it('can be reversed from its record (the query in D-129)', async () => {
