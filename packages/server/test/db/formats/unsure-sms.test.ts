@@ -15,6 +15,7 @@ import {
   PURCHASE_SMS,
   PURCHASE_SMS_AGAIN,
   PURCHASE_SMS_UNKNOWN_CARD,
+  PURCHASE_SWAPPED_AS_CREDIT,
   REFUND_AS_CREDIT,
   REFUND_RECEIVED,
   REFUND_SMS,
@@ -205,20 +206,37 @@ describe('unsure bank messages: a question installed builds can show and answer'
     });
   });
 
-  it('asks nothing when a wording reads the balance as the amount: the message stays unread, listed to learn again', async () => {
-    const { user } = await boundUser('sms-ask-two-figures', users);
-    const stored = originalOf(await sms(user, TWO_FIGURES_DECIMAL, TWO_FIGURES_RECEIVED));
-    const model = scriptedSms(balanceAsAmount('#####.##'));
-    await expect(
-      learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) }),
-    ).resolves.toMatchObject({ status: 'refused', outcome: 'ignored', failure: 'unsure' });
-    const [open, listed] = await asUser(
-      user,
-      async (ctx) => Promise.all([listOpenQuestions(ctx), unreadBoundSms(ctx)]),
-      { now: SMS_NOW },
-    );
-    expect([open, listed.map((m) => m.originalId)]).toStrictEqual([[], [stored]]);
-  });
+  it.each([
+    [
+      'reads the balance as the amount',
+      TWO_FIGURES_DECIMAL,
+      TWO_FIGURES_RECEIVED,
+      balanceAsAmount('#####.##'),
+    ],
+    [
+      'swaps the amount and balance, and its kind too',
+      PURCHASE_SMS,
+      PURCHASE_RECEIVED,
+      PURCHASE_SWAPPED_AS_CREDIT,
+    ],
+  ])(
+    'asks nothing when a wording %s: unread, listed to learn again, its amount recorded as what was unsure',
+    async (_name, text, receivedAt, careless) => {
+      const { user } = await boundUser(`sms-ask-amount-${text.length}`, users);
+      const stored = originalOf(await sms(user, text, receivedAt));
+      const model = scriptedSms(careless);
+      await expect(
+        learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) }),
+      ).resolves.toMatchObject({ status: 'refused', outcome: 'ignored', failure: 'unsure' });
+      const [open, listed] = await asUser(
+        user,
+        async (ctx) => Promise.all([listOpenQuestions(ctx), unreadBoundSms(ctx)]),
+        { now: SMS_NOW },
+      );
+      expect([open, listed.map((m) => m.originalId)]).toStrictEqual([[], [stored]]);
+      await expect(recordOf(user, stored)).resolves.toMatchObject({ status: 'ignored', unsure: 'amount' });
+    },
+  );
 
   it('posts an answer after the sender was unbound, on the account the person chose', async () => {
     const { user, bank } = await unsureRead('sms-ask-unbound');

@@ -252,7 +252,10 @@ describe('learning one message, carefully', () => {
     try {
       await expect(
         learnSms(user, stored, { ports: model.ports, deps: deps(model.steps) }),
-      ).rejects.toMatchObject({ code: 'invalid_input' });
+      ).rejects.toMatchObject({
+        code: 'invalid_input',
+        message: 'This sender’s account is archived, so Nett doesn’t learn from its messages.',
+      });
     } finally {
       restore();
     }

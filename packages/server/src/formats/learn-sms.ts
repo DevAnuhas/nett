@@ -35,7 +35,7 @@ import type { StoredSms } from '../engine/sms-reading.ts';
 import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
 import type { LearnDeps } from './learn-common.ts';
 import { smsTemplateRequest } from './payload.ts';
-import { boundPlace } from './senders.ts';
+import { boundAccount, boundPlace } from './senders.ts';
 import { rejectSmsTemplate, saveSmsTemplate } from './sms-templates.ts';
 
 export type LearnSmsAuditAction = 'web.learn_sms_format';
@@ -123,9 +123,12 @@ async function prepare(
   // they never bound, or one whose account they archived, is never sent to learn from.
   const account = await boundPlace(ctx, sms.sender, places);
   if (account === null) {
+    const archived = (await boundAccount(ctx, sms.sender)) !== null;
     throw new NettError(
       'invalid_input',
-      'Nett learns a wording only from a sender you added. Add this sender under Bank SMS first.',
+      archived
+        ? 'This sender’s account is archived, so Nett doesn’t learn from its messages.'
+        : 'Nett learns a wording only from a sender you added. Add this sender under Bank SMS first.',
     );
   }
   const reader = await senderReader(ctx, sms.sender, places);
@@ -201,7 +204,8 @@ async function write(
       timeZone: prepared.timeZone,
       bankCode: prepared.bankCode,
       parse: { learned: null },
-      held: { reason: 'wording', detail: resolved.failure },
+      // What was unsure: its amount, when that is why nothing is asked; else why it was refused.
+      held: { reason: 'wording', detail: resolved.unsureOf ?? resolved.failure },
       reading: resolved.reading ?? null,
     });
     return { status: 'refused', outcome: asked.outcome, transactionId: null, failure: resolved.failure };
