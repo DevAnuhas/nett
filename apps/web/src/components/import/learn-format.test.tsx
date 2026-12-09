@@ -113,6 +113,29 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
     expect(learnAction.mock.calls[1]?.[0].get('dateOrder')).toBe('month_first');
   });
 
+  it('asks whether a card’s balance is owed, and sends that answer with the date answer given before', async () => {
+    const question = 'Is Rs 2,250.00 what you owe on this card?';
+    const learnAction = vi
+      .fn<LearnAction>()
+      .mockResolvedValueOnce({ ok: true, data: { chooseDates: true } })
+      .mockResolvedValueOnce({ ok: true, data: { chooseOwed: { question } } })
+      .mockResolvedValue({ ok: true, data: { chooseOwed: { question } } });
+    render(
+      <LearnFormat
+        file={statementFile()}
+        offer={ONE}
+        onCancel={vi.fn<() => void>()}
+        learnAction={learnAction}
+      />,
+    );
+    await click('Learn this layout');
+    await click('Day first (31/12)');
+    expect(screen.getByRole('heading', { name: question })).toBeDefined();
+    await click('Yes, I owe this');
+    const sent = learnAction.mock.calls[2]?.[0];
+    expect([sent?.get('dateOrder'), sent?.get('cardOwed')]).toStrictEqual(['day_first', 'yes']);
+  });
+
   it('waits for the account when there are several, and asks for one when there is none', () => {
     render(<LearnFormat file={statementFile()} offer={TWO} onCancel={vi.fn<() => void>()} />);
     expect(screen.getByRole('button', { name: 'Learn this layout' }).hasAttribute('disabled')).toBe(true);

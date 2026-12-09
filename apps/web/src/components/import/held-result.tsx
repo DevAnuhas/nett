@@ -81,7 +81,7 @@ export function HeldResult({
         </Button>
         {learningOn && e.relearn === true ? (
           <Button asChild variant="outline">
-            <Link href="/import">Learn this layout again</Link>
+            <Link href="/import">Choose the file again to learn its layout</Link>
           </Button>
         ) : null}
         <Button asChild variant="outline">

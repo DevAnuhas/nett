@@ -60,6 +60,24 @@ describe('<ChooseAccount> (a file that names no account: ask, never guess)', () 
     expect(sent?.get('accountId')).toBe(ACCOUNT.id);
     expect(sent?.get('statement')).toBeInstanceOf(File);
   });
+
+  it('chooses none of several accounts for the person: nothing is sent until they pick one', async () => {
+    const importAction = vi.fn<(data: FormData) => Promise<ActionResult<ImportStep>>>();
+    const several = [ACCOUNT, { id: '00000000-0000-4000-8000-000000000002', name: 'Sample current' }];
+    render(
+      <ChooseAccount
+        file={statementFile()}
+        accounts={several}
+        onCancel={vi.fn<() => void>()}
+        importAction={importAction}
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Import into this account' });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect([button.hasAttribute('disabled'), importAction.mock.calls.length]).toStrictEqual([true, 0]);
+  });
 });
 
 describe('<HeldResult> for a learned layout', () => {
@@ -69,10 +87,10 @@ describe('<HeldResult> for a learned layout', () => {
 
   it('offers to learn the layout again only while learning is on', () => {
     render(<HeldResult result={heldLearned()} today="2026-12-09" learningOn />);
-    expect(screen.getByRole('link', { name: 'Learn this layout again' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Choose the file again to learn its layout' })).toBeDefined();
     cleanup();
     render(<HeldResult result={heldLearned()} today="2026-12-09" />);
-    expect(screen.queryByRole('link', { name: 'Learn this layout again' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Choose the file again to learn its layout' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Import another file' })).toBeDefined();
   });
 });
