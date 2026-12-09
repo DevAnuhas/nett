@@ -7,7 +7,7 @@
  * failure names the seed that replays it. Synthetic data only.
  */
 import { addDays, daysBetween } from '../../src/planning/dates.ts';
-import { upcomingBills, walkFrom } from '../../src/planning/index.ts';
+import { upcomingBills } from '../../src/planning/index.ts';
 import type { ConfirmedCharge, CyclePurchase, UpcomingBills } from '../../src/planning/index.ts';
 import { cadenceToleranceDays, followingDate } from '../../src/recurring.ts';
 import type { ChargeCadence } from '../../src/recurring.ts';
@@ -31,13 +31,18 @@ export interface BillCase {
   nextPayday: string;
 }
 
+/** Draws thrown away first: consecutive seeds' first draws are nearly equal, so they would all pick one cadence. */
+const WARM_UP_DRAWS = 8;
+
 /** Park and Miller's minimal standard generator: seeded, so a case replays from its seed alone. */
 function generator(seed: number): () => number {
   let state = (Math.abs(seed) % (MODULUS - 1)) + 1;
-  return () => {
+  const step = (): number => {
     state = (state * 48_271) % MODULUS;
     return state / MODULUS;
   };
+  for (let draw = 0; draw < WARM_UP_DRAWS; draw += 1) step();
+  return step;
 }
 
 function between(random: () => number, low: number, high: number): number {
@@ -151,10 +156,15 @@ function doubleCounts(c: BillCase, day: string, bills: UpcomingBills): string[] 
   return found;
 }
 
-/** (b) Alive means counted: every date to payday with no payment in its window, at the least. */
+/**
+ * (b) Alive means counted: every date to payday with no payment in its window, at the least, and
+ * the latest passed date while its own window is open and it is unpaid (a late bill counts until it
+ * is paid).
+ */
 function aliveButShort(c: BillCase, day: string, bills: UpcomingBills): string[] {
   if (!alive(c, day)) return [];
-  const owed = c.schedule.filter((due) => due >= day && due < c.nextPayday && !paidInWindow(c, due, day));
+  const open = (due: string) => (due >= day ? due < c.nextPayday : windowEnd(c, due) > day);
+  const owed = c.schedule.filter((due) => open(due) && !paidInWindow(c, due, day));
   if (bills.due.length >= owed.length) return [];
   const counted = bills.due.map((b) => b.dueOn).join(' ') || 'nothing';
   return [`alive but counts ${counted}, while ${owed.join(' ')} are owed`];
@@ -170,8 +180,22 @@ function onDay(c: BillCase, day: string): string[] {
  * on it is taken as paid, and a payment just before the date after it reads as that date's own.
  */
 function unpaidDateLeftTheWalk(c: BillCase, missed: string, day: string, nextDay: string): boolean {
-  const start = walkFrom(missed, c.cadence, day);
-  return walkFrom(missed, c.cadence, nextDay) !== start && !paidInWindow(c, start, nextDay);
+  const start = walkStart(c, missed, day);
+  return walkStart(c, missed, nextDay) !== start && !paidInWindow(c, start, nextDay);
+}
+
+/**
+ * Where the lapsed walk starts on `day`, read off the case's own schedule rather than the code under
+ * test: the first date from `missed` whose date two on is on or after `day`.
+ */
+function walkStart(c: BillCase, missed: string, day: string): string {
+  const from = c.schedule.indexOf(missed);
+  if (from === -1) throw new Error(`seed ${c.seed}: ${missed} is not on the schedule`);
+  for (let i = from; i < c.schedule.length; i += 1) {
+    const twoOn = c.schedule[i + 2];
+    if (twoOn === undefined || twoOn >= day) return c.schedule[i] ?? missed;
+  }
+  return missed;
 }
 
 /**
@@ -212,4 +236,11 @@ export function violations(c: BillCase): string[] {
   return found.map(
     (v) => `seed ${c.seed} (${c.cadence}, ${state}, payday ${c.nextPayday}, paid ${paid}): ${v}`,
   );
+}
+
+/** How many of these seeds' cases have each cadence. */
+export function cadenceCounts(seeds: readonly number[]): Record<ChargeCadence, number> {
+  const counts: Record<ChargeCadence, number> = { weekly: 0, monthly: 0, quarterly: 0, yearly: 0 };
+  for (const seed of seeds) counts[billCase(seed).cadence] += 1;
+  return counts;
 }
