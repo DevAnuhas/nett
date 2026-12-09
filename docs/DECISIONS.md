@@ -1509,15 +1509,16 @@ The owner decided on 9 December 2026, after seeing the iPhone app beside the web
 
 **One catalog.** `packages/core/src/institutions.ts` is the one list both apps read: the web directly, the iPhone through `GET /v1/institutions` and the generators in `apps/ios/scripts/`. The first 32 rows (29 banks, 3 wallets) are the ones installed iPhone builds know. New rows only ever go after them.
 
-**Card networks are rows.** A new kind, `card`: American Express (`amex`), Mastercard (`mastercard`), UnionPay (`unionpay`) and Visa (`visa`). Installed builds decode `kind` openly (`InstitutionKind.unknown("card")`) and list only banks and wallets, so they skip the new rows: the endpoint sends them, additively.
+**Card networks are rows, catalog-only for now.** A new kind, `card`: American Express (`amex`), Mastercard (`mastercard`), UnionPay (`unionpay`) and Visa (`visa`), with their logos. The endpoint sends them additively. Installed builds decode `kind` openly (`InstitutionKind.unknown("card")`) and list only banks and wallets, so they skip the new rows. No kind of place can pick them yet.
 
-**Which place picks what (a draft for the owner).** Core's `institutionKindsFor` decides it, and the web, the server (`assertInstitution`) and the iPhone all read it:
+**A credit card names its bank, not its network.** Core's `institutionKindsFor` decides which institutions each kind of place picks from. The web, the server (`assertInstitution`) and the iPhone all read it:
 
 - a bank account picks a bank;
-- a credit card picks its issuing bank or its card network, banks listed first;
-- a wallet picks its provider.
+- a credit card picks its bank, as before;
+- a wallet picks its provider;
+- nothing picks a card network.
 
-A card filed under its network instead of its bank is never routed that bank's SMS or statements, because engine code matches `bank_code` against parser codes only.
+Routing keys on the bank code. Engine code matches `bank_code` against parser codes, and card endings are unique per bank. A card filed under its network would lose its bank's SMS and statements without a word. Re-filing a working card under a network would move its aliases with it. So the server refuses a card network on every place, on create and on update. The card rows wait for the owner's choice between showing a card's network as a separate, optional field beside its bank, and not showing it at all. The web and the iPhone match: neither offers a network.
 
 **One tile.** Every mark sits on the same tile, the same in light and dark: a logo, a monogram, or a place's glyph (the cash note). The numbers live in `packages/core/src/institution-tile.ts` (`INSTITUTION_TILE`); the web draws from them directly and the iPhone mirrors them.
 
@@ -1540,12 +1541,13 @@ This is the iPhone's interim treatment, kept because logos are drawn for white. 
 2. Otherwise its own SVG or `apple-touch-icon`, from its own domain.
 3. Otherwise a monogram.
 
-Sources are in `docs/brand-sources.md`. On 9 Dec 2026, 25 of the 36 rows have a logo, 17 of them App Store icons, and 11 have a monogram. Five banks whose old marks were 80 px favicons or wide lockups now show a monogram: HDFC, Pradeshiya Sanwardhana, Sanasa, State Bank of India and SMIB. Bank of China gained a logo. The CBSL lists (as at 1 Dec 2026) still match the 29 banks.
+Sources are in `docs/brand-sources.md`. On 9 Dec 2026, 25 of the 36 rows have a logo, 16 of them App Store icons, and 11 have a monogram. Five banks whose old marks were 80 px favicons or wide lockups now show a monogram: HDFC, Pradeshiya Sanwardhana, Sanasa, State Bank of India and SMIB. Bank of China gained a logo. MCB's App Store icon carries its tagline, so its mark comes from MCB Bank Limited's own domain instead. The CBSL lists (as at 1 Dec 2026) still match the 29 banks.
 
 **Dialog Genie is now Dialog Pay.** Dialog renamed the wallet (genie.lk and its App Store app say "Dialog Pay"), so the row's name follows. Its code stays `genie`, and "genie" stays a search term.
 
 **Alternatives considered:**
 
 - **Keep card rows out of the endpoint until the app catches up.** Not needed: installed builds decode the kind openly.
-- **A separate card network on each card, beside its bank.** It keeps SMS routing by bank. It needs a column and a form field, so it waits for the owner.
+- **A credit card picks its bank or its card network.** It was drafted, then withdrawn: routing keys on the bank code, so a card filed under its network silently loses capture.
+- **A separate card network on each card, beside its bank.** It keeps routing by bank. It needs a column and a form field, so it waits for the owner.
 - **App Store icons edge to edge, with no plate margin.** It would make the icons read as icons. It needs a per-logo field, so it waits for the owner.
