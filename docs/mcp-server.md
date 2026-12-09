@@ -27,24 +27,35 @@ export default tool.handler;
 
 Every point is checked by the parity suite (§4) against both hosts:
 
-- **Every `tools/call` takes the audited path**, including unknown tools, scope denials and invalid input, with the same `Error (<code>): …` text and structured error. If xmcp validates input before the handler runs, `apps/mcp` must intercept `tools/call` before that validation (xmcp's MCP middleware) and hand the raw arguments to `callTool`, so an invalid call is still audited.
+- **Every `tools/call` takes `callTool`'s path**, including unknown tools, scope denials and invalid input, with the same `Error (<code>): …` text, structured error and audit row. The one exception is today's too: `preview_bank_feed` writes no audit row by design (D-128), so its invalid input and its 96 KiB refusal stay unaudited on both hosts. If xmcp validates input before the handler runs, `apps/mcp` must intercept `tools/call` before that validation (xmcp's MCP middleware) and hand the raw arguments to `callTool`.
 - `tools/list`: the same names, titles, descriptions, JSON input schemas and annotations.
 - **Auth answers:** `401` with `WWW-Authenticate: Bearer resource_metadata="…"` (plus `error`, `error_description` when a token was presented), and `503` with `Retry-After` and no challenge when the key set or the session check cannot answer. Both come from `packages/mcp` (`unauthorized`, `unavailable`).
-- **Limits:** requests up to 8 MiB; `preview_bank_feed` only within 96 KiB; usage recorded the same way for preview-only requests.
+- **Limits:** `preview_bank_feed` only within 96 KiB; usage recorded the same way for preview-only requests. The request ceiling is the host's (below).
 - **CORS:** the same allowed and exposed headers. `www-authenticate` and `retry-after` are exposed, so browser clients can read the challenge.
 - **Both protocol eras:** the 2026-07-28 revision natively and 2025 clients through the stateless fallback, as `createNettMcpHandler` does today.
+
+**Nothing is copied.** The envelope classification, the preview limit, the read-only usage lookup and the protocol handling live in `createNettMcpHandler`, not in `callTool`. `apps/mcp` uses them through additive exports from `packages/mcp`, never a copy. If xmcp cannot hand raw `tools/call` requests to `callTool`, or cannot serve both protocol eras, the fallback is to mount `createNettMcpHandler` itself as the `/mcp` route of the xmcp app (xmcp then provides the app, its middleware and the Vercel build). The builder reports the facts and the launch thread picks, before any tool logic is written twice.
+
+**The request ceiling (Vercel).** Vercel Functions accept request bodies up to 4.5 MB on the Hobby plan; 20 MiB needs the Pro plan, 4 GB function memory and `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1`. So:
+
+| When             | New host takes           | Files (base64 inside the request) |
+| ---------------- | ------------------------ | --------------------------------- |
+| On Hobby         | up to 4.5 MB per request | up to about 3.3 MB                |
+| From Pro (D-177) | up to 8 MiB, as today    | up to about 6 MB                  |
+
+Above the ceiling the answer is `413` with a message an agent can act on (send a smaller file, or a CSV export instead of a PDF). The parity suite runs the size cases against each host's own ceiling. Responses are capped at 4.5 MB unless streamed; no tool answers anywhere near that.
 
 ## 3. Auth on the new host
 
 - **Resource:** `https://mcp.nettsavings.com/mcp`.
-- **Metadata (RFC 9728):** `https://mcp.nettsavings.com/.well-known/oauth-protected-resource/mcp` (the RFC's form for a resource with a path), and the same document at `/.well-known/oauth-protected-resource`. `authorization_servers` stays `https://qvyiwmqswyertmqhqugc.supabase.co/auth/v1`; every `401` names the metadata URL.
+- **Metadata (RFC 9728), one document at three paths:** `/.well-known/oauth-protected-resource/mcp` (the RFC's form for a resource with a path), `/.well-known/oauth-protected-resource` (the root), and `/mcp/.well-known/oauth-protected-resource` (the form `packages/mcp`'s `metadataUrl()` names in every `401` today, so the challenge and the parity suite stay unchanged). `authorization_servers` stays `https://qvyiwmqswyertmqhqugc.supabase.co/auth/v1`.
 - **Tokens:** unchanged. Personal access tokens (`nett_pat_…`) and Supabase OAuth access tokens with a `client_id`, then the live-session check (D-118) and the person's grant for that client. A plain sign-in token without `client_id` is still refused.
 - **Consent page:** Supabase Auth sends people to `/oauth/consent` on its Site URL, which becomes `https://app.nettsavings.com` at the domain cutover. Nothing on the MCP host signs anyone in.
 
 ## 4. Proving parity
 
-- The HTTP tests in `packages/mcp/test/db/` move into one suite that takes a handler factory. It runs once against `createNettMcpHandler` (today's function) and once against the built `apps/mcp` app, with the same database, users, tokens, cases (`test/cases.ts`) and expected audit rows.
-- The new host is not offered to anyone until that suite is green in CI for both, and a smoke run against the deployed `mcp` project (a read tool with a read token, a write tool refused for that token, a bad token) matches the old function.
+- The HTTP tests in `packages/mcp/test/db/` move into one suite that takes a handler factory. It runs once against `createNettMcpHandler` (today's function) and once against the built `apps/mcp` app, with the same database, users, tokens, cases (`test/cases.ts`) and expected audit rows. Only the request ceiling is per host.
+- The new host goes live only after that suite is green in CI for both, and a smoke run against the deployed `mcp` project (a read tool with a read token, a write tool refused for that token, a bad token) matches the old function.
 
 ## 5. Runtime and deploys
 

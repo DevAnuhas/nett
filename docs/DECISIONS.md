@@ -1637,11 +1637,11 @@ Latent edges, unreachable today, closed anyway:
 Engineering calls inside it:
 
 - **Cookies stay host-only.** No auth cookie sets `Domain`, so a session on the app host is never sent to the website or the MCP host, which hold nothing that needs it.
-- **The old host redirects every path except `/.well-known/`.** Next.js applies redirects before `/public`, and an AASA behind a redirect fails Apple's check, which iOS caches at install.
+- **The old host redirects every path except `/.well-known/`.** Next.js applies redirects before `/public`, and an AASA behind a redirect fails Apple's check, which iOS caches at install. The old file keeps naming the old bundle until that build is deleted from the phone.
 
 ## D-151 The iPhone app becomes com.nettsavings.app, and passkeys move to app.nettsavings.com
 
-**Owner decision (10 Dec 2026).** Bundle id `com.nettsavings.app`, extensions `.widgets` and `.share`, app group and keychain group on the same prefix, Apple team `FMS4W53T57`; the same id becomes the Android package later. The passkey relying party becomes `app.nettsavings.com`. With no active users, re-enrolment costs nothing, so the old relying party, the Related Origin Requests plan (D-101..D-106) and every `nettledger.com` preparation are removed instead of carried.
+**Owner decision (10 Dec 2026).** Bundle id `com.nettsavings.app`, extensions `.widgets` and `.share`, app group and keychain group on the same prefix, Apple team `FMS4W53T57`; the same id becomes the Android package later. The passkey relying party becomes `app.nettsavings.com`. This is the re-enrolment plan D-020 asked for before any domain change, and it supersedes D-020's host and the "relying party for good" line in `docs/ios/ARCHITECTURE.md`. With no active users, re-enrolment costs nothing, so the old relying party, the Related Origin Requests idea and every `nettledger.com` preparation (never merged) are dropped instead of carried.
 
 Cost: passkeys made for `nett-ledger.vercel.app` stop working, and the new bundle is a separate app on the phone, so the old build stays installed until the new one is signed in and checked.
 
@@ -1663,7 +1663,7 @@ The `app` function authenticates people; the webhook authenticates RevenueCat wi
 
 ## D-155 Deleting an account removes the RevenueCat customer and warns about App Store billing
 
-Deleting a Nett account cannot cancel an App Store subscription: only the person can, in their Apple account. While the subscription is live, the deletion sheet says so and offers Manage subscription first. After the Nett account is gone, the server deletes the RevenueCat customer, so nothing keyed to that id is left with RevenueCat. That call is best effort; the daily sweep retries it.
+Deleting a Nett account cannot cancel an App Store subscription: only the person can, in their Apple account. While the subscription is live, the deletion sheet says so and offers Manage subscription first. After the Nett account is gone, the server deletes the RevenueCat customer, so nothing keyed to that id is left with RevenueCat. The id to delete is written first into `nett.billing_deletions` (the id and nothing else, on the system path), because the person's rows are gone by then; the hourly tick retries a failed delete from it. The storage sweep (D-119) stays about files.
 
 ## D-156 apps/mcp wraps packages/mcp, and is proved against the old function before anyone uses it
 
@@ -1671,31 +1671,32 @@ Deleting a Nett account cannot cancel an App Store subscription: only the person
 
 Engineering calls inside it:
 
-- **Raw arguments reach `callTool`.** Today every call, invalid input included, writes an audit row. If xmcp validates input before the tool runs, an invalid call would leave no trace, so the new host intercepts `tools/call` before that validation.
-- **Metadata at the RFC 9728 path for a resource with a path** (`/.well-known/oauth-protected-resource/mcp`), and at the root too. The challenge names it, so clients find it either way.
+- **Raw arguments reach `callTool`.** Today every call but `preview_bank_feed`'s (unaudited by design, D-128) writes an audit row, invalid input included. If xmcp validates input before the tool runs, an invalid call would leave no trace, so the new host intercepts `tools/call` before that validation. Nothing of `createNettMcpHandler` is copied; if xmcp cannot reach raw calls, the xmcp app mounts `createNettMcpHandler` itself as its route.
+- **The request ceiling follows Vercel's plan.** Hobby accepts 4.5 MB per request (files up to about 3.3 MB, a clear `413` above); Pro with `VERCEL_SUPPORT_LARGE_REQUEST_BODY` restores today's 8 MiB. With no MCP users before the subscription goes on sale, and Pro arriving that day (D-177), the gap costs nobody anything; chunked uploads would be machinery for no one.
+- **Metadata at three paths:** the RFC 9728 path for a resource with a path (`/.well-known/oauth-protected-resource/mcp`), the root, and the suffix form `packages/mcp` names in its `401` today, so the challenge does not change.
 - **`mcp.nettsavings.com` is the address, decided.** Parity is a gate the build must pass before it goes live, not a choice made later. Once live, it is the only address Nett shows, and the Supabase function is retired in the next release, with no redirect: MCP clients do not reliably follow one on POST, and there are no active users to move.
 
 ## D-157 Vercel builds each app only for its own changes, and production waits for the gate
 
-The website deploys from `main` when its files or its packages change. The MCP project builds from `main` the same way, but production domains are not assigned automatically: a deployment is promoted after the release gate, as the web app's are. A Node script (`scripts/vercel/should-build.ts`, run as each project's Ignored Build Step) decides from the workspace graph which apps a push touched, so a `docs/` or DECISIONS change builds nothing. Vercel's own "skip unaffected projects" counts any change outside a workspace as global, which in this repo is almost every pull request.
+The website deploys from `main` when its files or its packages change. The MCP project builds from `main` the same way, but production domains are not assigned automatically: a deployment is promoted after the release gate, as the web app's are. A Node script (`scripts/vercel/should-build.ts`, run as each project's Ignored Build Step; Vercel skips on exit 0 and builds on exit 1) decides from the workspace graph which apps a push touched, so a `docs/` or DECISIONS change builds nothing. It runs with Node because it runs before install, when only Node is certain to be there. Vercel's own "skip unaffected projects" counts any change outside a workspace as global, which in this repo is almost every pull request.
 
 ## D-158 Three kinds of mail on three addresses
 
 **Owner decision (10 Dec 2026):** Resend on the owner's account; sign-in mail through Supabase Auth's custom SMTP from `mail.nettsavings.com`; news through Resend Broadcasts from `news.nettsavings.com` (who gets it: D-176); `support@` and `hello@` forwarded by Cloudflare Email Routing.
 
-Engineering calls inside it: separate subdomains and keys, so news can never hurt sign-in delivery and the website's full-access key can never send sign-in mail; the footer's double opt-in is built on a confirmation POST, because Resend has none and a scanner must not confirm anyone. Details: [email.md](email.md#senders-on-nettsavingscom-d-158).
+Engineering calls inside it: separate subdomains and keys, so news can never hurt sign-in delivery's reputation and the news function's full-access key can never send sign-in mail; a daily news cap inside Resend's shared daily budget, so news never uses up sign-in mail's share; the footer's double opt-in is built on a confirmation POST, because Resend has none and a scanner must not confirm anyone. Details: [email.md](email.md#senders-on-nettsavingscom-d-158).
 
 ## D-171 The App Store name is "Nett Savings"
 
-**Owner decision (10 Dec 2026).** The store listing is "Nett Savings", matching the domain and the mail senders people see. The name under the icon, and the product everywhere in its own copy, stays "Nett". Supersedes the earlier store name "Nett Ledger".
+**Owner decision (10 Dec 2026).** The store listing is "Nett Savings", matching the domain and the mail senders people see. The name under the icon, and the product everywhere in its own copy, stays "Nett". Earlier planning used "Nett Ledger"; it was never published.
 
 ## D-172 The paywall comes after the account is saved
 
-**Owner decision (10 Dec 2026).** Onboarding runs welcome, banks, payday and salary, monthly payments, the reveal, then saving the account (Apple, Google or email). The next screen offers the 14-day free trial. Nothing before it needs a subscription, and "Explore the demo" never does.
+**Owner decision (10 Dec 2026).** Onboarding runs seven steps: welcome, banks, payday and salary, monthly payments, the reveal, saving the account (Apple, Google or email), then a checklist filled from the banks picked. The 14-day free trial is offered right after the account is saved. Nothing before it needs a subscription, and "Explore the demo" never does.
 
 ## D-173 Without a subscription only Settings opens, and nothing that arrives is lost
 
-**Owner decision (10 Dec 2026).** A person in `lapsed` or `none` sees the paywall in place of every screen except Settings (subscription, Restore, Manage, export, sign out, delete). Bank SMS keep being stored, so the ledger is complete when they come back. The app API and MCP refuse the rest with `subscription_required`, checked once on the server, so an old build or an agent cannot get around it. Details: [billing.md](billing.md) §4.
+**Owner decision (10 Dec 2026).** A person in `lapsed` or `none` sees the paywall in place of every screen except Settings (subscription, Restore, Manage, export, sign out, delete). Bank SMS keep being stored, so the ledger is complete when they come back. The server refuses the rest with `subscription_required` in one check (`billing.requireAccess`) that the app API, MCP and the web's actions and page data all go through, so an old build, an agent or a hand-made request cannot get around it. Saving the account in onboarding, devices and the Shortcut's setup stay open, because the account is saved before the paywall and capture must keep working. The AI pauses for a person without access, so a lapsed account costs nothing. Details: [billing.md](billing.md) §4.
 
 ## D-174 App Review uses the demo and Sign in with Apple
 
@@ -1705,15 +1706,16 @@ Engineering calls inside it: separate subdomains and keys, so news can never hur
 
 **Owner decision (10 Dec 2026).** Nett reads Sri Lankan banks only, so the App Store availability is Sri Lanka. It also keeps the listing out of the EU's trader-disclosure rules until there is a reason to sell there.
 
-## D-176 News: the footer confirms by email, onboarding's save step is ticked, and only bank codes reach Resend
+## D-176 News: the footer confirms by email, onboarding's save step is ticked, and only the address, bank codes and setup progress reach Resend
 
-**Owner decision (10 Dec 2026)**, superseding the opt-in-only part of D-158. The website footer subscribes after a confirmation email. Onboarding's save step shows a box ticked by default ("Send me tips for my banks and Nett news"), with no confirmation email because sign-in just proved the address. Subscribers get a welcome email, then tips personalised by their onboarding picks, then product news.
+**Owner decision (10 Dec 2026)**; this settles who gets the news D-158 sets up. The website footer subscribes after a confirmation email. Onboarding's save step shows a box ticked by default ("Send me tips for my banks and Nett news"), with no confirmation email because sign-in just proved the address. Subscribers get a welcome email, then tips personalised by their onboarding picks, then product news.
 
 Engineering calls inside it:
 
 - **The default is one setting** (`NEWS_OPT_IN_DEFAULT`), so it can be turned off without a code change if legal review finds a ticked box is not consent under Sri Lanka's PDPA.
 - **Nett's database is the consent record** (when, where, which wording, every unsubscribe); Resend holds the list and the sending. Unsubscribes made in Resend come back by webhook.
-- **Minimal personalisation data:** bank codes and setup progress only. Amounts, salary, payday, balances and ledger data never reach Resend.
+- **Minimal personalisation data:** the address, bank codes and setup progress only. Amounts, salary, payday, balances and ledger data never reach Resend.
+- **A `news` Edge Function** holds the full-access key, the pending footer signups and the Resend webhook, so the website holds no key and no list, and a signup reaches Resend only after it is confirmed ([email.md](email.md#news-who-gets-it-and-where-each-step-runs-d-176)).
 
 ## D-177 Paid tiers start on the day the subscription goes on sale
 

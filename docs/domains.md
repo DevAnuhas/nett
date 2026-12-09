@@ -4,22 +4,23 @@ Where each part of Nett lives on `nettsavings.com`, and the identifiers the stor
 
 ## 1. Hosts
 
-| Host                     | Serves                                                                            | Repo        | Vercel project |
-| ------------------------ | --------------------------------------------------------------------------------- | ----------- | -------------- |
-| `nettsavings.com`        | Website: marketing, blog, MCP docs, `/privacy`, `/terms`, `/support`, `/download` | `apps/site` | `site`         |
-| `www.nettsavings.com`    | `308` to the apex, same path                                                      | n/a         | `site`         |
-| `app.nettsavings.com`    | The web app, admin at `/admin` (role checked on the server)                       | `apps/web`  | `nett`         |
-| `mcp.nettsavings.com`    | The remote MCP server                                                             | `apps/mcp`  | `mcp`          |
-| `nett-ledger.vercel.app` | `308` to `app.nettsavings.com`, same path, after the cutover                      | n/a         | `nett`         |
+| Host                     | Serves                                                                               | Repo        | Vercel project |
+| ------------------------ | ------------------------------------------------------------------------------------ | ----------- | -------------- |
+| `nettsavings.com`        | Website: marketing, blog, MCP docs, `/privacy`, `/terms`, `/support`, `/download`    | `apps/site` | `site`         |
+| `www.nettsavings.com`    | `308` to the apex, same path                                                         | n/a         | `site`         |
+| `app.nettsavings.com`    | The web app, admin at `/admin` (role checked on the server)                          | `apps/web`  | `nett`         |
+| `mcp.nettsavings.com`    | The remote MCP server                                                                | `apps/mcp`  | `mcp`          |
+| `nett-ledger.vercel.app` | `308` to `app.nettsavings.com`, same path, after the cutover, except `/.well-known/` | n/a         | `nett`         |
 
-The API stays where it is: the Supabase Edge Functions `app`, `ingest` and `billing` on `qvyiwmqswyertmqhqugc.supabase.co`. Installed iPhone builds and the Shortcut talk to Supabase directly, so the move does not break them.
+The API stays where it is: the Supabase Edge Functions `app`, `ingest`, `billing` and `news` on `qvyiwmqswyertmqhqugc.supabase.co`. Installed iPhone builds and the Shortcut talk to Supabase directly, so the move does not break them.
 
 All three Vercel projects belong to the one Vercel account that owns `nett`. Functions run in `bom1`, next to the Supabase project (Mumbai).
 
 ## 2. What each host may hold
 
-- **Cookies are host-only.** No cookie sets `Domain`, so a session on `app.nettsavings.com` is never sent to the website or the MCP host. A test holds the web app's auth cookies to it.
-- **The website has no sign-in.** It reads no session, sets no auth cookie and links to the app for anything that needs an account.
+- **Cookies are host-only.** No cookie sets `Domain` (true today: `lib/supabase/server.ts` sets none), so a session on `app.nettsavings.com` is never sent to the website or the MCP host. The cutover adds a test that holds the web app's auth cookies to it.
+- **The old host keeps `/.well-known/`.** Every other path on `nett-ledger.vercel.app` redirects; its Apple app site association keeps answering for the old bundle until that build is deleted from the phone, because iOS refuses an association behind a redirect.
+- **The website has no sign-in and no data.** It reads no session, sets no auth cookie, holds no key, and links to the app for anything that needs an account. Its news form calls the `news` Edge Function ([email.md](email.md#news-who-gets-it-and-where-each-step-runs-d-176)).
 - **The MCP host** reads only the `Authorization` header (§8.3 of ARCHITECTURE.md). It serves its own RFC 9728 metadata.
 
 ## 3. Sign-in, links and passkeys after the move
@@ -54,7 +55,7 @@ The same id becomes the Android package name later. The new bundle is a differen
 
 ## 5. DNS (Cloudflare)
 
-DNS is on Cloudflare; the registrar is Spaceship. Exact values come from Vercel's and Resend's dashboards when each domain is added; the shape is:
+DNS is on Cloudflare. Exact values come from Vercel's and Resend's dashboards when each domain is added; the shape is:
 
 | Name                     | Type    | Points at                        | For                          |
 | ------------------------ | ------- | -------------------------------- | ---------------------------- |
