@@ -221,40 +221,7 @@ export interface EditTransactionInput {
 // SMS ingest
 // ------------------------------------------------------------------------------------------
 
-export interface IngestSmsInput {
-  text: string;
-  sender: string;
-  receivedAt: string;
-  via: 'shortcut' | 'web' | 'seed' | 'test';
-  deviceId?: string;
-  /**
-   * The phone's id for this one message (D-133): a UUID, reused only when it retries the same
-   * message. With one, only the same id within 31 days is a duplicate, so identical texts with
-   * different ids are separate messages. Without one, the same text within ±15 minutes is.
-   */
-  deliveryId?: string;
-}
-
-/** Deliberately minimal: the device token is write-only and must learn nothing about the ledger. */
-export interface IngestSmsResult {
-  status: 'accepted' | 'duplicate' | 'dropped';
-  /** Server-internal; not returned to devices. */
-  detail?: {
-    originalId?: string;
-    outcome?:
-      | 'estimated'
-      | 'event'
-      | 'joined'
-      | 'ignored'
-      | 'unrouted'
-      | 'failed'
-      | 'otp'
-      | 'sender_not_allowed'
-      | 'before_start';
-    transactionId?: string;
-    questionIds?: string[];
-  };
-}
+export type * from './contracts-ingest.ts';
 
 // ------------------------------------------------------------------------------------------
 // Statement import
@@ -431,11 +398,7 @@ export interface SettlePersonInput {
   accountId: string; // bank/cash/wallet where the money moved
   date?: string;
   note?: string;
-  /**
-   * The person saw the bank feed payments a `bank_feed_duplicate` refusal named and says this is a
-   * different payment, so it is recorded all the same (D-128, D-134). Never sent before that
-   * refusal was shown; without a likely duplicate it changes nothing.
-   */
+  /** As AddTransactionInput's: recorded even if the bank feed may have it (D-134). */
   confirmNotDuplicate?: boolean;
 }
 
@@ -468,11 +431,7 @@ export interface AttachReceiptInput {
   /** Paying account if known; otherwise 'Unassigned payment' until the SMS/statement line joins it. */
   accountId?: string;
   via: 'web' | 'mcp';
-  /**
-   * The person saw the bank feed payments a `bank_feed_duplicate` refusal named and says this is a
-   * different payment, so it is recorded all the same (D-128, D-134). Never sent before that
-   * refusal was shown; without a likely duplicate it changes nothing.
-   */
+  /** As AddTransactionInput's: recorded even if the bank feed may have it (D-134). */
   confirmNotDuplicate?: boolean;
 }
 

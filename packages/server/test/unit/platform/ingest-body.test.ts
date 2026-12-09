@@ -1,6 +1,6 @@
 /** The ingest endpoint's body (ARCHITECTURE.md §8.2), without a database: the optional delivery id. */
 import { describe, expect, it } from 'vitest';
-import { INGEST_LIMITS, parseIngestBody } from '../../../src/platform/ingest-http.ts';
+import { INGEST_LIMITS, parseIngestBody, resultAudit } from '../../../src/platform/ingest-http.ts';
 
 const BODY = {
   text: 'Dear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 850.00 on 17/11/26 02:34 PM has been authorised on your debit card ending #1234.',
@@ -50,5 +50,22 @@ describe('parseIngestBody', () => {
 
   it('keeps every other check before the delivery id', () => {
     expect(parseIngestBody({ ...BODY, text: '', delivery_id: 'x' })).toBe('text is required');
+  });
+});
+
+describe('resultAudit', () => {
+  it('records the result and outcome, and flags a delivery id reused for another message, never the id', () => {
+    const originalId = crypto.randomUUID();
+    expect(resultAudit({ status: 'duplicate' })).toStrictEqual({ result: 'duplicate' });
+    expect(resultAudit({ status: 'accepted', detail: { originalId, outcome: 'estimated' } })).toStrictEqual({
+      result: 'accepted',
+      outcome: 'estimated',
+    });
+    expect(
+      resultAudit({
+        status: 'accepted',
+        detail: { originalId, outcome: 'estimated', deliveryIdReused: true },
+      }),
+    ).toStrictEqual({ result: 'accepted', outcome: 'estimated', deliveryIdReused: true });
   });
 });

@@ -152,10 +152,17 @@ async function countCall(sql: Sql, actor: Actor, deviceId: string, now: Date): P
   });
 }
 
-/** What the audit row records about the result: never ids or ledger data, never the text. */
+/**
+ * What the audit row records about the result: never ids or ledger data, never the text. A delivery
+ * id reused for another message is flagged (never the id itself), so a client bug shows in Activity.
+ */
 export function resultAudit(result: IngestSmsResult): Record<string, unknown> {
   const outcome = result.detail?.outcome;
-  return outcome === undefined ? { result: result.status } : { result: result.status, outcome };
+  return {
+    result: result.status,
+    ...(outcome === undefined ? {} : { outcome }),
+    ...(result.detail?.deliveryIdReused === true ? { deliveryIdReused: true } : {}),
+  };
 }
 
 const OTP_DROPPED: IngestSmsResult = { status: 'dropped', detail: { outcome: 'otp' } };

@@ -7,7 +7,7 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createDevice } from '../../../src/access.ts';
 import type { IngestSmsInput } from '../../../src/contracts.ts';
-import { ingestSms, smsDeliveryLockKey } from '../../../src/ingest.ts';
+import { ingestSms } from '../../../src/ingest.ts';
 import { createIngestHandler } from '../../../src/platform/ingest-http.ts';
 import { createBank } from '../engine/helpers.ts';
 import { asUser, createTestUser, deleteTestUsers, testSql } from '../helpers.ts';
@@ -88,6 +88,13 @@ async function cancellations(user: TestUser): Promise<{ resolution: string; link
     select resolution::text, linked_transaction_id is not null as linked from nett.sms_events
     where owner_id = ${user.userId} and kind = 'cancelled' order by created_at, id`;
   return [...rows];
+}
+
+/** The `ingest.sms` audit rows' details, oldest first: never the text, never the id. */
+async function ingestAudits(user: TestUser): Promise<Record<string, unknown>[]> {
+  const rows = await testSql()<{ detail: Record<string, unknown> }[]>`
+    select detail from nett.audit_log where owner_id = ${user.userId} and action = 'ingest.sms' order by id`;
+  return rows.map((row) => row.detail);
 }
 
 /** One ComBank alert through the use-case, as the phone's request would run it. */
@@ -176,7 +183,7 @@ async function parkedOnAdvisoryLock(delivery: ReturnType<typeof trackedDelivery>
       where pid = ${delivery.pid()}::int and locktype = 'advisory' and not granted`;
     parked = (row?.n ?? 0) > 0;
     return parked;
-  }, 'the retry to wait on the delivery lock');
+  }, 'the second delivery to wait on an advisory lock, or end');
   return parked;
 }
 
@@ -249,6 +256,27 @@ describe('per-delivery dedupe of bank SMS', () => {
     expect(audits.map((row) => row.result)).toStrictEqual(['accepted', 'duplicate']);
   });
 
+  it('stores a reused id with another text as another message, and flags the reuse in the audit', async () => {
+    const { user, send } = await phone('delivery-reused');
+    const id = crypto.randomUUID();
+    const sent = [
+      { text: purchase('12:43 PM'), received_at: colombo('12:44:05'), delivery_id: id },
+      { text: purchase('12:50 PM'), received_at: colombo('12:51:00'), delivery_id: id },
+    ];
+    await expect(sendInOrder(send, sent)).resolves.toStrictEqual([ACCEPTED, ACCEPTED]);
+    await expect(storedCount(user)).resolves.toBe(2);
+    await expect(ingestAudits(user)).resolves.toStrictEqual([
+      { sender: 'COMBANK', via: 'shortcut', result: 'accepted', outcome: 'estimated' },
+      {
+        sender: 'COMBANK',
+        via: 'shortcut',
+        result: 'accepted',
+        outcome: 'estimated',
+        deliveryIdReused: true,
+      },
+    ]);
+  });
+
   it('still takes the same text within 15 minutes as one message when it comes without an id', async () => {
     const { user, send } = await phone('delivery-none');
     const text = purchase('12:43 PM');
@@ -313,8 +341,8 @@ describe('per-delivery dedupe of bank SMS', () => {
       ]);
     });
 
-    it('makes a retry with another text wait for the message its id came with, then answer duplicate', async () => {
-      const { user } = await phone('delivery-race');
+    it('stores a reused id with another text as its own message, even while the first is being stored', async () => {
+      const { user } = await phone('delivery-reused-race');
       const deliveryId = crypto.randomUUID();
       const first = heldDelivery(user, {
         text: purchase('12:43 PM'),
@@ -322,24 +350,40 @@ describe('per-delivery dedupe of bank SMS', () => {
         deliveryId,
       });
       await until(first.stored, 'the first message to be stored');
-      // Not the same text, so the (sender, text) lock does not serialize them: only the id's lock can.
+      // The client reused the id for another alert: a bug of its, which must never cost the alert.
+      // Both are on one card, so the second waits for the first at the card's posting lock, after
+      // it was told apart: no lock on the id ever makes it a retry.
       const second = trackedDelivery(user, {
         text: purchase('12:43 PM', '1,300.00'),
         receivedAt: colombo('12:44:06'),
         deliveryId: deliveryId.toUpperCase(),
       });
-      let parked = false;
       try {
-        parked = await parkedOnAdvisoryLock(second);
+        await parkedOnAdvisoryLock(second);
       } finally {
         first.release();
       }
-      await expect(Promise.all([first.done, second.done])).resolves.toStrictEqual(['accepted', 'duplicate']);
+      await expect(Promise.all([first.done, second.done])).resolves.toStrictEqual(['accepted', 'accepted']);
+      await expect(storedCount(user)).resolves.toBe(2);
+    });
+
+    it('makes a retry of the same message, past the text window, wait for the first and answer duplicate', async () => {
+      const { user } = await phone('delivery-retry-race');
+      const deliveryId = crypto.randomUUID();
+      const text = purchase('12:43 PM');
+      const first = heldDelivery(user, { text, receivedAt: colombo('12:44:05'), deliveryId });
+      await until(first.stored, 'the first message to be stored');
+      // 21 minutes later: only the id says it is the same message, and only a lock makes it wait.
+      const retry = trackedDelivery(user, { text, receivedAt: colombo('13:05:00'), deliveryId });
+      let parked = false;
+      try {
+        parked = await parkedOnAdvisoryLock(retry);
+      } finally {
+        first.release();
+      }
+      await expect(Promise.all([first.done, retry.done])).resolves.toStrictEqual(['accepted', 'duplicate']);
       expect(parked).toBe(true);
       await expect(storedCount(user)).resolves.toBe(1);
-      expect(smsDeliveryLockKey(user.userId, deliveryId.toUpperCase())).toBe(
-        smsDeliveryLockKey(user.userId, deliveryId),
-      );
     });
   });
 });
