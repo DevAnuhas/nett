@@ -121,7 +121,8 @@ struct MainTabViewSourceTests {
     let bar = try Self.bar()
     #expect(shell.matches(#"\.scrollEdgeEffectHidden\(true, for: \.bottom\)"#).count == 1)
     let more = try #require(shell.matches(#"struct MoreScreen:"#).first)
-    let backdrop = #"\.safeAreaBar\(|Gradient\(|\.blur\(|Material\b|\.background(?:\s*\{|\()"#
+    // A clear background that only measures the keyboard-free inset draws nothing: allowed.
+    let backdrop = #"\.safeAreaBar\(|Gradient\(|\.blur\(|Material\b|\.background(?:\s*\{(?!\s*Color\.clear\s*\.ignoresSafeArea)|\()"#
     #expect(shell.matches(backdrop).allSatisfy { $0.lowerBound > more.lowerBound })
     #expect(bar.matches(backdrop).isEmpty)
   }
