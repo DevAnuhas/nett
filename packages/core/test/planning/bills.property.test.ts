@@ -2,10 +2,11 @@
  * upcomingBills over thousands of generated series (bill-cases.ts, D-129): weekly, monthly,
  * quarterly and yearly schedules, random statement ends, missing, skipped, early and late payments,
  * read days and paydays. The lapsed walk's rules are checked as a whole, not one case at a time:
- * nothing is counted twice, a series paid within its last period always counts what it owes before
- * payday (a late bill included), and what counts does not drop from one day to the next without a payment, a stop, or an
- * unpaid date leaving the walk's two periods (engineering call 2). A failure names the seed that
- * replays it (`billCase(seed)`).
+ * nothing is counted twice, a series alive by its payments (paid within its last period, or a date
+ * paid within its own window and still within detection's tolerance after the next) always counts
+ * what it owes before payday (a late bill included), and what counts does not drop from one day to
+ * the next without a payment, a stop, or an unpaid date leaving the walk's two periods (engineering
+ * call 2). A failure names the seed that replays it (`billCase(seed)`).
  */
 import { describe, expect, it } from 'vitest';
 import { billCase, cadenceCounts, violations } from './bill-cases.ts';

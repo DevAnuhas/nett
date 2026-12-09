@@ -134,13 +134,21 @@ function paidInWindow(c: BillCase, due: string, day: string): boolean {
 }
 
 /**
- * A payment within the last period and its tolerance: the series is alive, whichever date that
- * payment was for. The tolerance is the line detection draws for a current series, so a current
- * series whose latest date passed unpaid is still followed.
+ * The series is alive on `day`: a payment within the last period, whichever date it was for, or a
+ * date on the schedule paid within its own window while `day` is still within detection's tolerance
+ * after the date that follows it. The tolerance counts from the scheduled date, as detection's line
+ * does (D-129, call 1: a lapsed series steps on from each estimate, never from its payment), so a
+ * current series whose latest date passed unpaid is still followed, and a late payment never keeps
+ * a stopped series alive across a short month.
  */
 function alive(c: BillCase, day: string): boolean {
   const tolerance = cadenceToleranceDays(c.cadence);
-  return c.payments.some((p) => p.date <= day && addDays(followingDate(p.date, c.cadence), tolerance) >= day);
+  return (
+    c.payments.some((p) => p.date <= day && followingDate(p.date, c.cadence) > day) ||
+    c.schedule.some(
+      (due) => paidInWindow(c, due, day) && addDays(followingDate(due, c.cadence), tolerance) >= day,
+    )
+  );
 }
 
 /** (a) Nothing counted twice: no date twice, no payment twice, no bill whose own payment is spending. */
