@@ -19,7 +19,7 @@ export function parseScaled(text: string, scale: number): number | null {
   return Number.isSafeInteger(n) ? n : null;
 }
 
-/** How a price or quantity field reads its text: its scale, and an example for the refusal. */
+/** How a price or quantity field reads its text: its scale, and its words for text it cannot read. */
 export interface ScaledFieldShape {
   scale: number;
   /**
