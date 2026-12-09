@@ -14,13 +14,7 @@ import type { AccountKind, Currency, Minor } from '@nett/core/types.ts';
 import type { Ctx } from './db.ts';
 import type { PlanView, SafeToSpend, SetPlanInput, SpendingQuery, SpendingReport } from './contracts.ts';
 import { NettError } from './errors.ts';
-import {
-  currentCycle,
-  decideSavings,
-  detectPaydays,
-  lockSavingsPostings,
-  savingsHeldBack,
-} from './planning/cycles.ts';
+import { currentCycle, decideSavings, detectPaydays, savingsHeldBack } from './planning/cycles.ts';
 import { applyPlanChange } from './planning/set-plan.ts';
 import { placeSummaries } from './planning/places.ts';
 import { loadOwner, loadPlanSettings, toMinor, toMinorOrNull } from './planning/rows.ts';
@@ -334,16 +328,14 @@ export async function onTransactionsPosted(
   await detectPaydays(ctx, transactionIds, opts);
 }
 
+/** The savings accounts' posting locks, which a savings answer takes before its question (D-070). */
+export { lockSavingsPostings } from './planning/cycles.ts';
+
 /**
  * Applies a payday savings decision (from answering a savings_transfer question, or set_plan
  * savings_decision). confirm: creates the estimated own-account transfer and marks the cycle
  * confirmed. skip: marks it skipped. Idempotent per cycle.
  */
-/** The savings accounts' posting locks, which a savings answer takes before its question (D-070). */
-export async function lockSavingsAccountsFirst(ctx: Ctx): Promise<void> {
-  await lockSavingsPostings(ctx);
-}
-
 export async function applySavingsDecision(
   ctx: Ctx,
   input: {

@@ -10,7 +10,7 @@ import { preselectTrustedCategories } from '../ai/category-preselection.ts';
 import { enqueueCategoryJobs } from '../ai/category-queue.ts';
 import { refreshMemoryProposals } from '../ai/memory-proposals.ts';
 import type { Ctx } from '../db.ts';
-import { applySavingsDecision, lockSavingsAccountsFirst, onTransactionsPosted } from '../planning.ts';
+import { applySavingsDecision, onTransactionsPosted } from '../planning.ts';
 import { refreshGroupKeys } from './group-keys.ts';
 
 export interface PostedOptions {
@@ -38,10 +38,8 @@ export async function afterPosted(
   if (!quiet) await enqueueCategoryJobs(ctx, ids);
 }
 
-/** The savings accounts' posting locks, before a savings answer locks its question (D-070). */
-export async function savingsPostingLocks(ctx: Ctx): Promise<void> {
-  await lockSavingsAccountsFirst(ctx);
-}
+/** The savings accounts' posting locks, which a savings answer takes before its question (D-070). */
+export { lockSavingsPostings } from '../planning.ts';
 
 /** planning.applySavingsDecision for confirm_savings / skip_savings answers. */
 export async function savingsDecision(
