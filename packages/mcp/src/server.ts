@@ -9,7 +9,12 @@
  *   server is built per request with the caller bound in, using a low-level `Server` so that every
  *   tools/call, including invalid input and scope denials, takes the audited path in call.ts.
  */
-import { Server, createMcpHandler } from '@modelcontextprotocol/server';
+import {
+  Server,
+  createMcpHandler,
+  isJSONRPCRequest,
+  parseJSONRPCMessage,
+} from '@modelcontextprotocol/server';
 import type { McpRequestContext, Tool } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { authenticate } from './auth.ts';
@@ -32,8 +37,12 @@ const previewEnvelope = z.looseObject({
   params: z.looseObject({ name: z.literal('preview_bank_feed') }),
 });
 
+function isPreview(request: unknown): boolean {
+  return previewEnvelope.safeParse(request).success;
+}
+
 type Envelope =
-  | { kind: 'parsed'; body: unknown; hasPreview: boolean }
+  | { kind: 'parsed'; body: unknown; hasPreview: boolean; recordUsage: boolean }
   | { kind: 'none' | 'over_limit' | 'unclassified' };
 
 /** Classify the JSON the SDK will receive, with its UTF-8 decoding and legacy batch rules. */
@@ -56,11 +65,20 @@ async function classifyEnvelope(req: Request, limit: number): Promise<Envelope> 
     }
     // The transport also accepts JSON-RPC request arrays on its legacy protocol.
     const message: unknown = JSON.parse(body + decoder.decode());
-    const requests = Array.isArray(message) ? message : [message];
+    const requests: unknown[] = Array.isArray(message) ? message : [message];
+    const hasPreview = requests.some((request) => isPreview(request));
+    // Parse the whole mixed batch like the SDK before counting an ordinary request. A
+    // stray response, notification or malformed message cannot add usage to a preview.
+    const recordUsage =
+      !hasPreview ||
+      requests
+        .map((request) => parseJSONRPCMessage(request))
+        .some((request) => isJSONRPCRequest(request) && !isPreview(request));
     return {
       kind: 'parsed',
       body: message,
-      hasPreview: requests.some((request: unknown) => previewEnvelope.safeParse(request).success),
+      hasPreview,
+      recordUsage,
     };
   } catch {
     return { kind: 'unclassified' };
@@ -74,13 +92,13 @@ async function classifyEnvelope(req: Request, limit: number): Promise<Envelope> 
 async function authorizeEnvelope(req: Request, token: string | null, authConfig: AuthConfig) {
   let envelope: Envelope = token === null ? { kind: 'none' } : await classifyEnvelope(req, MAX_PREVIEW_BYTES);
   const exceededPreviewLimit = envelope.kind === 'over_limit';
-  const ordinary = envelope.kind === 'none' || (envelope.kind === 'parsed' && !envelope.hasPreview);
-  let auth = await authenticate(token, { ...authConfig, readOnlyLookup: !ordinary });
+  const recordUsage = envelope.kind === 'none' || (envelope.kind === 'parsed' && envelope.recordUsage);
+  let auth = await authenticate(token, { ...authConfig, readOnlyLookup: !recordUsage });
   if (auth.ok && exceededPreviewLimit) {
     // Authenticate before buffering a large import. A second lookup for an ordinary tool is
     // still at the HTTP boundary so temporary auth failures keep their retry status and headers.
     envelope = await classifyEnvelope(req, MAX_REQUEST_BYTES);
-    if (envelope.kind === 'parsed' && !envelope.hasPreview) auth = await authenticate(token, authConfig);
+    if (envelope.kind === 'parsed' && envelope.recordUsage) auth = await authenticate(token, authConfig);
   }
   return {
     auth,

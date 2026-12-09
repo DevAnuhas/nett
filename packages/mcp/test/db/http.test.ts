@@ -126,6 +126,22 @@ function rpcRequest(
   });
 }
 
+function legacyToolBatch(token: string, calls: Record<string, unknown>[]): Request {
+  const single = rpcRequest(token, 'tools/list', {}, 'legacy');
+  return new Request(single.url, {
+    method: 'POST',
+    headers: single.headers,
+    body: JSON.stringify(
+      calls.map((params, i) => ({
+        jsonrpc: '2.0',
+        id: i + 1,
+        method: 'tools/call',
+        params,
+      })),
+    ),
+  });
+}
+
 const rpcResponse = z.looseObject({
   result: z.record(z.string(), z.unknown()).optional(),
   error: z.unknown().optional(),
@@ -601,20 +617,52 @@ describe("mcp endpoint and an OAuth client's session (D-118)", () => {
     const handler = createNettMcpHandler(keys.options);
     const owner = await person('mcp-feed-legacy-preview');
     const app = await connected(owner, 'read_write');
-    const single = rpcRequest(
-      app.token,
-      'tools/call',
-      { name: 'preview_bank_feed', arguments: {} },
-      'legacy',
-    );
     const response = await handler(
-      new Request(single.url, {
-        method: 'POST',
-        headers: single.headers,
-        body: `[${await single.text()}]`,
-      }),
+      legacyToolBatch(app.token, [{ name: 'preview_bank_feed', arguments: {} }]),
     );
     await expect(response.text()).resolves.toContain('invalid input.');
+    await expect(testSql()`
+      select last_used_at from nett.oauth_grants where owner_id = ${owner.userId} and client_id = ${app.clientId}
+    `).resolves.toMatchObject([{ last_used_at: null }]);
+  });
+
+  it('records credential usage for an ordinary tool batched with a preview', async () => {
+    const handler = createNettMcpHandler(keys.options);
+    const owner = await person('mcp-feed-mixed-preview');
+    const app = await connected(owner, 'read_write');
+    const response = await handler(
+      legacyToolBatch(app.token, [
+        { name: 'preview_bank_feed', arguments: {} },
+        { name: 'get_balances', arguments: {} },
+      ]),
+    );
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toContain('accounts');
+    await expect(testSql()`
+      select last_used_at is not null as used from nett.oauth_grants
+      where owner_id = ${owner.userId} and client_id = ${app.clientId}
+    `).resolves.toMatchObject([{ used: true }]);
+  });
+
+  it('refuses the ordinary tool in a large mixed batch if the session ends after initial auth', async () => {
+    const owner = await person('mcp-feed-mixed-signout');
+    const app = await connected(owner, 'read_write');
+    const { oauth } = keys.options;
+    const jwks = vi
+      .fn<typeof oauth.jwks>(oauth.jwks)
+      .mockImplementationOnce(oauth.jwks)
+      .mockImplementationOnce(async (header, token) => {
+        await endAllSessions(owner);
+        return oauth.jwks(header, token);
+      });
+    const handler = createNettMcpHandler({ ...keys.options, oauth: { ...oauth, jwks } });
+    const response = await handler(
+      legacyToolBatch(app.token, [
+        { name: 'preview_bank_feed', arguments: { padding: 'x'.repeat(100 * 1024) } },
+        { name: 'get_balances', arguments: {} },
+      ]),
+    );
+    expect([response.status, jwks.mock.calls.length]).toStrictEqual([401, 2]);
     await expect(testSql()`
       select last_used_at from nett.oauth_grants where owner_id = ${owner.userId} and client_id = ${app.clientId}
     `).resolves.toMatchObject([{ last_used_at: null }]);
