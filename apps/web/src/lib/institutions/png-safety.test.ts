@@ -8,29 +8,7 @@ import {
   pngSize,
   stripPngMetadata,
 } from './png-safety';
-
-const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
-
-/** A number as 4 big-endian bytes. */
-function be32(value: number): number[] {
-  const out = new Uint8Array(4);
-  new DataView(out.buffer).setUint32(0, value);
-  return [...out];
-}
-
-/** One chunk: length, type, data and a CRC (unchecked here: only the structure matters). */
-function chunk(type: string, data: readonly number[] = []): number[] {
-  return [...be32(data.length), ...new TextEncoder().encode(type), ...data, 0, 0, 0, 0];
-}
-
-/** IHDR data for a width x height RGBA picture. */
-function ihdr(width: number, height: number): number[] {
-  return [...be32(width), ...be32(height), 8, 6, 0, 0, 0];
-}
-
-function png(...parts: readonly number[][]): Uint8Array {
-  return Uint8Array.from([...SIGNATURE, ...parts.flat()]);
-}
+import { chunk, ihdr, png } from './test-png';
 
 const HEADER = chunk('IHDR', ihdr(200, 200));
 const COLOURS = chunk('sRGB', [0]);
