@@ -45,6 +45,17 @@ export async function setSavings(ctx: Ctx, input: Section<'savings'>): Promise<v
     on conflict (owner_id) do update set savings_mode = excluded.savings_mode, savings_value = excluded.savings_value,
       savings_from_account_id = excluded.savings_from_account_id,
       savings_to_account_id = excluded.savings_to_account_id, updated_at = now()`;
+  if (input.mode !== 'none' && toId !== null) await stopCountingSavings(ctx, toId);
+}
+
+/**
+ * The account savings move to is not spending money (D-129): it stops counting toward Safe to
+ * spend, unless the person set its switch themselves. Nothing here turns an account back on.
+ */
+async function stopCountingSavings(ctx: Ctx, accountId: string): Promise<void> {
+  await ctx.tx`
+    update nett.accounts set is_spendable = false
+    where id = ${accountId} and is_spendable and not spendable_chosen`;
 }
 
 export async function setReserved(ctx: Ctx, input: Section<'reserved'>): Promise<void> {

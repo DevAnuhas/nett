@@ -1,10 +1,10 @@
 'use client';
 import { Plus } from 'lucide-react';
 import { useCallback, useState, useTransition } from 'react';
-import { toast } from 'sonner';
 import { ChoiceToggle } from '@/components/plan/forms/choice-toggle';
 import { Button } from '@/components/ui/button';
 import { createAccountAction } from '@/lib/actions/accounts';
+import { problemToast, showToast } from '@/lib/feedback/toasts';
 import { accountInput } from '@/lib/onboarding/account-input';
 import type { InstitutionOption } from '@/lib/institutions/filter';
 import type { AccountKindChoice } from '@/lib/onboarding/account-input';
@@ -45,10 +45,10 @@ export function AddAccount({ institutions }: AddAccountProps) {
       startTransition(async () => {
         const result = await createAccountAction(parsed.input);
         if (!result.ok) {
-          toast(result.error.title, { description: result.error.message });
+          problemToast(result.error);
           return;
         }
-        toast(`${result.data.name} added`);
+        showToast(`${result.data.name} added`);
         setOpen(false);
       });
     },

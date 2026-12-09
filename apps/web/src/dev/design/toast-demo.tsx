@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect } from 'react';
+// sonner directly: the design page pins one toast (a fixed id, never timing out) for screenshots.
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 

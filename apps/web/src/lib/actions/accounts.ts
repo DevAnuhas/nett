@@ -1,5 +1,5 @@
 'use server';
-/** Adding money places: bank accounts, cards and wallets (onboarding and Settings). */
+/** Money places: adding bank accounts, cards and wallets (onboarding and Settings), and their spending-money switch. */
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 import { institutionFitsPlace } from '@nett/core/institutions.ts';
@@ -98,6 +98,34 @@ export async function createAccountAction(input: unknown): Promise<ActionResult<
     },
     target: (r) => ({ type: 'account', id: r.id }),
     detail: { kind: create.kind, bankCode: create.bankCode },
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+const SPENDING_MONEY = z.object({ accountId: z.uuid(), isSpendable: z.boolean() });
+
+/**
+ * Settings' "Counts toward Safe to spend" switch (D-129): whether a bank account or wallet is
+ * spending money. updateAccount refuses any other kind and records the choice as the person's, so
+ * making the account the savings destination no longer turns it off.
+ */
+export async function setSpendingMoneyAction(
+  accountId: string,
+  isSpendable: boolean,
+): Promise<ActionResult<null>> {
+  const parsed = SPENDING_MONEY.safeParse({ accountId, isSpendable });
+  if (!parsed.success) return { ok: false, error: uiError('invalid_input') };
+  const input = parsed.data;
+  const result = await mutate({
+    action: 'update_account',
+    real: async (ctx) => {
+      await accounts.updateAccount(ctx, input.accountId, { isSpendable: input.isSpendable });
+      return null;
+    },
+    fixture: () => null,
+    target: () => ({ type: 'account', id: input.accountId }),
+    detail: { isSpendable: input.isSpendable },
   });
   if (result.ok) refresh();
   return result;

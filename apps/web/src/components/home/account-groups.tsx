@@ -25,8 +25,8 @@ export function AccountGroups({ accounts, today, investments }: AccountGroupsPro
         const notCounted = notCountedText(group.leftOut);
         return (
           <div key={group.key} className="flex flex-col gap-2">
-            <NameAmountRow className="px-1 text-sm text-muted-foreground">
-              <h3 id={headingId} className="font-medium">
+            <NameAmountRow className="px-1 text-sm">
+              <h3 id={headingId} className="text-base font-semibold text-foreground">
                 {group.title}
               </h3>
               <div className="flex flex-col items-end">

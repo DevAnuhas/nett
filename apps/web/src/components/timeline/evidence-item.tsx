@@ -38,7 +38,7 @@ export function EvidenceItem({ evidence, today, timeZone }: EvidenceItemProps) {
       </p>
       {evidence.sms === undefined ? null : (
         <blockquote className="rounded-lg rounded-tl-xs bg-muted px-3.5 py-3 text-sm text-pretty">
-          <span className="mb-1 block text-xs font-medium text-subtle">{evidence.sms.sender}</span>
+          <span className="mb-1 block text-sm font-semibold text-foreground">{evidence.sms.sender}</span>
           {evidence.sms.text}
         </blockquote>
       )}

@@ -1,4 +1,4 @@
-import type { PlanView } from '@nett/server/contracts.ts';
+import type { PlanView, SafeToSpend } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
 import { SectionHeader } from '@/components/nett/section-header';
 import type { PlaceOption } from '@/lib/data/types';
@@ -7,14 +7,18 @@ import { IncomeForm } from './forms/income-form';
 import { ReservedForm } from './forms/reserved-form';
 import { SavingsForm } from './forms/savings-form';
 import { PlanSheet } from './plan-sheet';
+import { SafeToSpendRow } from './safe-to-spend-row';
 
 interface PaydaySectionProps {
   plan: PlanView;
   accounts: PlaceOption[];
+  /** Null when it could not be read: the row is left out, the settings still show. */
+  safe: SafeToSpend | null;
+  today: string;
 }
 
-/** Income, savings first, and what is set aside before Safe to spend. */
-export function PaydaySection({ plan, accounts }: PaydaySectionProps) {
+/** Safe to spend and what makes it: income, savings first, and what is set aside. */
+export function PaydaySection({ plan, accounts, safe, today }: PaydaySectionProps) {
   const names = new Map(accounts.map((a) => [a.id, a.name]));
   return (
     <section id="payday" aria-labelledby="payday-title" className="scroll-mt-6">
@@ -24,6 +28,7 @@ export function PaydaySection({ plan, accounts }: PaydaySectionProps) {
         </PlanSheet>
       </SectionHeader>
       <div className="flex flex-col divide-y rounded-lg border bg-card">
+        {safe === null ? null : <SafeToSpendRow safe={safe} today={today} />}
         {plan.incomeProfiles.map((income) => (
           <div key={income.accountId} className="flex items-start justify-between gap-3 p-4">
             <div className="flex min-w-0 flex-col gap-0.5">

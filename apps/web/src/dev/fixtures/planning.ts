@@ -4,7 +4,7 @@ import type { SafeToSpend, SpendingReport } from '@nett/server/contracts.ts';
 import { CATEGORY_IDS, FIXTURE_TODAY, lkr } from './common';
 
 export const safeToSpend: SafeToSpend = {
-  today: lkr('1,440.84'),
+  today: lkr('1,440.00'),
   overBy: null,
   cycle: {
     id: '0b3f1c2e-0004-4000-8000-000000000001',
@@ -20,23 +20,33 @@ export const safeToSpend: SafeToSpend = {
   },
   provisional: false,
   spendableBalance: lkr('145,280.50'),
-  explanation: 'Rs 52,689.50 is left for the 23 days until payday, after savings and bills.',
+  explanation:
+    'Rs 2,290 a day until 24 Dec: Rs 52,689.50 left after savings, set-asides and Rs 4,500.00 of bills, over 23 days.',
+  state: 'normal',
+  upcomingBills: lkr('4,500.00'),
 };
 
 export const safeToSpendOver: SafeToSpend = {
   ...safeToSpend,
   today: lkr('0.00'),
   overBy: lkr('1,160.00'),
-  explanation: 'You spent Rs 1,160.00 more than today’s share. Tomorrow’s number absorbs it.',
+  explanation: 'You are Rs 1,160.00 over today’s Rs 2,290; the rest of the cycle shrinks to cover it.',
+  state: 'over_today',
 };
 
-export const safeToSpendProvisional: SafeToSpend = {
-  today: lkr('4,842.68'),
+const NO_PAYDAY_LINE =
+  'No payday seen yet: once your pay lands, Nett shares it, less bills and savings, over the days to the next payday.';
+
+/** Accounts set up, no payday seen yet: no number (D-129). */
+export const safeToSpendNoPayday: SafeToSpend = {
+  today: lkr('0.00'),
   overBy: null,
   cycle: null,
   provisional: true,
   spendableBalance: lkr('145,280.50'),
-  explanation: 'No payday seen yet, so this is your spendable balance spread over 30 days.',
+  explanation: NO_PAYDAY_LINE,
+  state: 'no_payday',
+  upcomingBills: lkr('0.00'),
 };
 
 const spendingGroups: SpendingReport['groups'] = [
@@ -116,7 +126,10 @@ export const safeToSpendEmpty: SafeToSpend = {
   cycle: null,
   provisional: true,
   spendableBalance: lkr('0.00'),
-  explanation: 'Add an account and Nett works out what you can spend each day.',
+  explanation:
+    'Add the account your pay lands in: once Nett sees a payday, it shares that pay, less bills and savings, over the days to the next one.',
+  state: 'no_payday',
+  upcomingBills: lkr('0.00'),
 };
 
 export const spendingEmpty: SpendingReport = {

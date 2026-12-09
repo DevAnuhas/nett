@@ -1,13 +1,14 @@
 'use client';
 import { Info } from 'lucide-react';
 import { useCallback, useId, useState } from 'react';
+import { MoneyProse } from '@/components/nett/money-prose';
 import { Button } from '@/components/ui/button';
 import { useHydrated } from '@/lib/use-hydrated';
 
 interface HeroFactsProps {
   /** 'Rs 146,493 left · 24 days to 26 Dec' */
   facts: string;
-  /** Revealed on request: 'After savings and set-asides.' */
+  /** Revealed on request: the one-line explanation of the number. */
   detail: string;
 }
 
@@ -25,7 +26,10 @@ export function HeroFacts({ facts, detail }: HeroFactsProps) {
   return (
     <div className="flex flex-col">
       <p className="flex items-center gap-0.5 text-muted-foreground">
-        <span className="nett-amount">{facts}</span>
+        {/* Wraps between words; each amount stays whole. */}
+        <span className="tabular-nums">
+          <MoneyProse text={facts} />
+        </span>
         <Button
           variant="ghost"
           size="icon"
@@ -41,7 +45,7 @@ export function HeroFacts({ facts, detail }: HeroFactsProps) {
         </Button>
       </p>
       <p id={detailId} hidden={!open} className="text-sm text-muted-foreground">
-        {detail}
+        <MoneyProse text={detail} />
       </p>
     </div>
   );

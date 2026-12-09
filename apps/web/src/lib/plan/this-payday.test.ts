@@ -36,7 +36,9 @@ function safe(savings: NonNullable<SafeToSpend['cycle']>['savings'], id: string 
     },
     provisional: false,
     spendableBalance: lkr(14_528_050),
-    explanation: 'Rs 52,689.50 is left for the 21 days until payday, after savings and bills.',
+    explanation: 'Rs 2,468 a day until 24 Dec: Rs 51,839.50 left after savings and set-asides, over 21 days.',
+    state: 'normal',
+    upcomingBills: lkr(0),
   };
 }
 
@@ -70,7 +72,7 @@ describe('savingsProposal', () => {
       safe({ proposed: lkr(0), status: 'proposed' }),
       safe(null),
       safe(PROPOSED, null),
-      { ...safe(PROPOSED), cycle: null, provisional: true },
+      { ...safe(PROPOSED), cycle: null, provisional: true, state: 'no_payday' as const },
     ];
     expect(cases.map((c) => savingsProposal(c, PLAN, NAMES))).toStrictEqual(cases.map(() => null));
   });
