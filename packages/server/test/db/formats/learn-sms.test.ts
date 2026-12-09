@@ -284,11 +284,11 @@ describe('bound SMS senders', () => {
     ]);
   });
 
-  it('drops a bound sender’s security message unstored, as it drops a code', async () => {
+  it('drops a bound sender’s security message unstored, as security, so Capture health counts it', async () => {
     const { user } = await boundUser('sms-bound-security', users);
     await expect(sms(user, SECURITY_SMS, PURCHASE_RECEIVED)).resolves.toStrictEqual({
       status: 'dropped',
-      detail: { outcome: 'otp' },
+      detail: { outcome: 'security' },
     });
     await expect(smsCounts(user)).resolves.toMatchObject({ originals: 0 });
   });
