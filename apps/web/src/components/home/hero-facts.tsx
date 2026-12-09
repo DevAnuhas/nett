@@ -25,7 +25,8 @@ export function HeroFacts({ facts, detail }: HeroFactsProps) {
   return (
     <div className="flex flex-col">
       <p className="flex items-center gap-0.5 text-muted-foreground">
-        <span className="nett-amount">{facts}</span>
+        {/* Wraps between words; each amount stays whole (a no-break space after "Rs"). */}
+        <span className="tabular-nums">{facts}</span>
         <Button
           variant="ghost"
           size="icon"

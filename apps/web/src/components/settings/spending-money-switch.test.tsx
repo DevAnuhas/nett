@@ -7,6 +7,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
+import { deferred } from '@/lib/testing/deferred';
 import { SpendingMoneySwitch } from './spending-money-switch';
 
 const ID = '0b3f1c2e-0030-4000-8000-0000000000b1';
@@ -62,6 +63,56 @@ describe('<SpendingMoneySwitch>', () => {
       <SpendingMoneySwitch accountId={ID} accountName="Sample savings" checked={false} onChange={onChange} />,
     );
     expect(control().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('keeps keyboard focus on the switch, enabled, while the change saves', async () => {
+    const saving = deferred<ActionResult<null>>();
+    const onChange = vi.fn<(id: string, isSpendable: boolean) => Promise<ActionResult<null>>>(
+      async () => saving.promise,
+    );
+    render(<SpendingMoneySwitch accountId={ID} accountName="Sample savings" checked onChange={onChange} />);
+    control().focus();
+    await act(async () => {
+      await userEvent.setup().keyboard(' ');
+    });
+    expect([control().hasAttribute('disabled'), control().getAttribute('aria-busy')]).toStrictEqual([
+      false,
+      'true',
+    ]);
+    expect(document.activeElement).toBe(control());
+    await act(async () => {
+      saving.resolve({ ok: true, data: null });
+    });
+    expect(control().getAttribute('aria-busy')).toBe('false');
+    expect(document.activeElement).toBe(control());
+  });
+
+  it('takes no second change until the first is answered', async () => {
+    const saving = deferred<ActionResult<null>>();
+    const onChange = vi.fn<(id: string, isSpendable: boolean) => Promise<ActionResult<null>>>(
+      async () => saving.promise,
+    );
+    render(<SpendingMoneySwitch accountId={ID} accountName="Sample savings" checked onChange={onChange} />);
+    const user = userEvent.setup();
+    control().focus();
+    await act(async () => {
+      await user.keyboard(' ');
+      await user.keyboard(' ');
+    });
+    expect(onChange.mock.calls).toStrictEqual([[ID, false]]);
+    expect(control().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('ties a refusal to the switch, so a screen reader reads the reason with it', async () => {
+    render(
+      <SpendingMoneySwitch accountId={ID} accountName="Sample savings" checked onChange={action(REFUSED)} />,
+    );
+    await act(async () => {
+      await userEvent.setup().click(control());
+    });
+    const reason = screen.getByRole('alert');
+    expect(control().getAttribute('aria-describedby')?.split(' ')).toContain(reason.id);
+    expect(control().getAttribute('aria-invalid')).toBe('true');
   });
 
   it('goes back and says why when the change is refused', async () => {

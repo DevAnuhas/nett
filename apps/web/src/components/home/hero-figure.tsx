@@ -1,4 +1,5 @@
 import { Amount } from '@/components/nett/amount';
+import { heroAmountSize } from '@/lib/home/subline';
 import type { SafeToSpendCard } from '@/lib/home/subline';
 import { HeroFacts } from './hero-facts';
 
@@ -7,7 +8,7 @@ export function HeroFigure({ card }: { card: Extract<SafeToSpendCard, { kind: 'f
   return (
     <>
       {/* Whole rupees: the server cuts the figure down (D-129), so the ".00" says nothing. */}
-      <Amount size="hero" whole value={card.today} className="-ml-0.5" />
+      <Amount size={heroAmountSize(card.today)} whole value={card.today} className="-ml-0.5" />
       {card.overBy === null ? null : (
         <p className="font-medium text-attention">
           <Amount value={card.overBy} tone="attention" /> over today’s share

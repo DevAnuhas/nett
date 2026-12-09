@@ -3,7 +3,8 @@ import { amountParts, amountTone } from '@/lib/format/amount';
 import type { AmountToneOption, SignMode } from '@/lib/format/amount';
 import { cn } from '@/lib/utils';
 
-export type AmountSize = 'hero' | '3xl' | 'xl' | 'lg' | 'base' | 'sm';
+/** The hero in three steps (full, then smaller for long figures), and the plain sizes. */
+export type AmountSize = 'hero' | 'hero-md' | 'hero-sm' | '3xl' | 'xl' | 'lg' | 'base' | 'sm';
 
 interface AmountProps {
   value: Money;
@@ -22,6 +23,8 @@ interface AmountProps {
 
 const SIZE_CLASS: Record<AmountSize, string> = {
   hero: 'text-hero font-semibold',
+  'hero-md': 'text-[2.5rem] leading-none tracking-[-0.03em] font-semibold',
+  'hero-sm': 'text-[2rem] leading-none tracking-[-0.025em] font-semibold',
   '3xl': 'text-3xl font-semibold',
   xl: 'text-xl font-semibold',
   lg: 'text-lg font-medium',
@@ -58,9 +61,9 @@ export function Amount({
   let status = '';
   if (voided) status = ', void';
   else if (estimated) status = ', estimated';
-  if (size === 'hero') {
+  if (size === 'hero' || size === 'hero-md' || size === 'hero-sm') {
     return (
-      <span className={classes} data-estimated={estimated} data-void={voided}>
+      <span className={classes} data-estimated={estimated} data-void={voided} data-size={size}>
         <span>{parts.sign}</span>
         <span className="mr-[0.08em] align-[0.42em] text-[0.42em] font-medium tracking-normal text-muted-foreground">
           {parts.symbol.trim()}

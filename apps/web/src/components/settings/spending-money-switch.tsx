@@ -16,10 +16,12 @@ interface SpendingMoneySwitchProps {
 /**
  * Whether a bank account or wallet is spending money (D-129): only those count toward Safe to
  * spend. The iPhone app's words ("Counts toward Safe to spend"). The switch moves at once and goes
- * back, with the reason, when the change is refused.
+ * back, with the reason (tied to it), when the change is refused. It stays enabled while it saves,
+ * so keyboard focus stays on it, and takes no second change until the first is answered.
  */
 export function SpendingMoneySwitch({ accountId, accountName, checked, onChange }: SpendingMoneySwitchProps) {
   const id = useId();
+  const errorId = useId();
   const hydrated = useHydrated();
   const [on, setOn] = useState(checked);
   // A new setting from the server (Plan switching a savings account off, another device) wins.
@@ -32,6 +34,8 @@ export function SpendingMoneySwitch({ accountId, accountName, checked, onChange 
   const [error, setError] = useState<string | null>(null);
   const handleChange = useCallback(
     (next: boolean) => {
+      // One change at a time; the switch stays enabled (and keeps keyboard focus) while it saves.
+      if (pending) return;
       setOn(next);
       setError(null);
       startTransition(async () => {
@@ -42,7 +46,7 @@ export function SpendingMoneySwitch({ accountId, accountName, checked, onChange 
         }
       });
     },
-    [accountId, onChange],
+    [accountId, onChange, pending],
   );
   return (
     <div className="flex flex-col gap-1">
@@ -55,12 +59,14 @@ export function SpendingMoneySwitch({ accountId, accountName, checked, onChange 
           size="lg"
           checked={on}
           onCheckedChange={handleChange}
-          disabled={!hydrated || pending}
+          disabled={!hydrated}
           aria-busy={!hydrated || pending}
+          aria-invalid={error !== null}
+          aria-describedby={error === null ? undefined : errorId}
         />
       </div>
       {error === null ? null : (
-        <p role="alert" className="text-sm font-medium text-attention">
+        <p id={errorId} role="alert" className="text-sm font-medium text-attention">
           {error}
         </p>
       )}
