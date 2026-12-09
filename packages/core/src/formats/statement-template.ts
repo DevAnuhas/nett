@@ -5,7 +5,7 @@
  * key, index, label or marker that does not fit refuses the whole proposal, never a repair.
  * Pure, never throws.
  */
-import { isCurrency } from '../money.ts';
+import { normalizeCurrencyCode } from '../parsers/shared/amount.ts';
 import type { CsvDelimiter } from '../parsers/shared/csv.ts';
 import type { DateFormat, RowOrder } from './dates.ts';
 import type { StatementSample } from './sample.ts';
@@ -239,35 +239,86 @@ function sampleCells(sample: StatementSample): string[] {
   return sample.rows.flatMap((row) => row.map((c) => normLabel(c)).filter((c) => c !== ''));
 }
 
-/** Words a value cell may hold beside its masked digits: a range (as apply.ts PERIOD_SPLIT), a marker. */
-const VALUE_WORD = /^(?:to|until|dr|cr|rs)$/iu;
-/** Every ISO 4217 code this runtime knows: 'REF', 'POS' or 'ATM' is a word, never a currency. */
-const CURRENCIES: ReadonlySet<string> = new Set(Intl.supportedValuesOf('currency'));
+/** Words a value may hold beside its masked digits: a range (as apply.ts PERIOD_SPLIT), a marker. */
+const VALUE_WORD = /^(?:to|until|dr|cr|rs\.?)$/iu;
 /** What separates the parts of a value: spaces, punctuation, and the dashes of a range. */
 const VALUE_SEPARATORS = /[#@\s.,:;/\-–—+()'’]+/gu;
-/** Where a label ends in a cell that also prints its value ('Opening Balance: …'). */
-const LABEL_END = /[:：]|[#@]/u;
+/** An amount with its separators ('#,###.##', '##.##'): never a bare number ('##', '##########'). */
+const AMOUNT_SHAPE = /^[-+(]?(?:#{1,3}(?:,#{3})+(?:\.#+)?|#+\.#+)\)?$/u;
+/** A date ('##/##/####', '##-@@@-####', '####-##-##'). */
+const DATE_SHAPE = /^#{1,4}[/.-](?:#{1,2}|@{3,9})[/.-]#{2,4}$/u;
+/** ISO 4217 codes that are also English words: a currency only beside a currency label. */
+const WORD_CODES: ReadonlySet<string> = new Set([
+  'ALL',
+  'BOB',
+  'CAD',
+  'COP',
+  'CUP',
+  'GEL',
+  'MAD',
+  'MOP',
+  'PEN',
+  'RUB',
+  'TOP',
+  'TRY',
+]);
 
-function isCurrencyCode(word: string): boolean {
-  return CURRENCIES.has(word);
+let isoCodes: ReadonlySet<string> | null = null;
+
+/** Every ISO 4217 code this runtime knows, built the first time learning needs it, never at load. */
+function isoCurrencies(): ReadonlySet<string> {
+  isoCodes ??= new Set(Intl.supportedValuesOf('currency'));
+  return isoCodes;
 }
 
-/** A masked value ('#,###.## Dr', 'LKR #,###.##', '##/##/#### – ##/##/####') or a bare currency code. */
-function isValueCell(cell: string): boolean {
+/** A label that names the currency ('Currency', 'Currency:'). */
+function isCurrencyLabel(cell: string): boolean {
+  return normLabel(cell).startsWith('currency');
+}
+
+/**
+ * A currency as the reader takes one. Anywhere, an upper-case ISO code that is not also a word
+ * ('LKR', 'USD'; never 'REF', 'POS' or 'TOP'); beside a currency label, also 'lkr', 'Rs' and the
+ * word-like codes.
+ */
+function isCurrencyText(text: string, besideCurrencyLabel: boolean): boolean {
+  const code = normalizeCurrencyCode(text);
+  if (code === null || !isoCurrencies().has(code)) return false;
+  return besideCurrencyLabel || (text.trim() === code && !WORD_CODES.has(code));
+}
+
+/** A masked value ('#,###.## Dr', 'LKR #,###.##', '##/##/#### – ##/##/####') or a currency. */
+function isValueCell(cell: string, besideCurrencyLabel = false): boolean {
   const text = cell.trim();
-  if (isCurrencyCode(text)) return true;
+  if (isCurrencyText(text, besideCurrencyLabel)) return true;
   if (!text.includes('#')) return false;
   const words = text.replaceAll(VALUE_SEPARATORS, ' ').trim();
-  return words === '' || words.split(' ').every((w) => VALUE_WORD.test(w) || isCurrencyCode(w));
+  return words === '' || words.split(' ').every((w) => VALUE_WORD.test(w) || isCurrencyText(w, false));
 }
 
-/** A label and its value in one cell: 'Opening Balance: #,###.##', 'Currency: LKR'. */
+/** An amount or a date (a range of dates too), with its markers and currency: never a bare number. */
+function isShapedValue(value: string): boolean {
+  const parts = value
+    .trim()
+    .split(/\s+/u)
+    .filter((p) => !VALUE_WORD.test(p) && !isCurrencyText(p, false) && !/^[-–—]$/u.test(p));
+  return parts.length > 0 && parts.every((p) => AMOUNT_SHAPE.test(p) || DATE_SHAPE.test(p));
+}
+
+/**
+ * A label and its value in one cell. With a colon, the colon ends the label ('Currency: LKR',
+ * 'Account Number: ##########'). Without one, only an amount or a date may follow the label: an
+ * address ending in a number, or a name before an email address, labels nothing.
+ */
 function isLabelledValue(cell: string): boolean {
-  const at = cell.search(LABEL_END);
-  if (at <= 0) return false;
-  const name = cell.slice(0, at);
-  const value = cell.slice(at).replace(/^[\s:：]+/u, '');
-  return /\p{L}/u.test(name) && value !== '' && isValueCell(value);
+  const colon = cell.search(/[:：]/u);
+  if (colon > 0) {
+    const name = cell.slice(0, colon);
+    const value = cell.slice(colon + 1).trim();
+    return /\p{L}/u.test(name) && value !== '' && isValueCell(value, isCurrencyLabel(name));
+  }
+  const at = cell.search(/[#@]/u);
+  return at > 0 && /\p{L}/u.test(cell.slice(0, at)) && isShapedValue(cell.slice(at));
 }
 
 function labelCells(cells: readonly string[]): string[] {
@@ -280,15 +331,39 @@ function nextFilled(rows: readonly (readonly string[])[], i: number): readonly s
 }
 
 /**
+ * A row of labels over a row of their values (the block cells.ts reads): the columns of `row` whose
+ * label has a value under it in the next filled row, when two or more do. A single line over a
+ * number (a name over a phone number) is no such row.
+ */
+function labelRowColumns(row: readonly string[], below: readonly string[]): ReadonlySet<number> {
+  const over = row.flatMap((cell, c) =>
+    cell.trim() !== '' && !isValueCell(cell) && isValueCell(below[c] ?? '', isCurrencyLabel(cell)) ? [c] : [],
+  );
+  return new Set(over.length >= 2 ? over : []);
+}
+
+/** The columns whose cells are values, never text: the date, money, balance and value date. */
+function structuralColumns(cols: {
+  date: number;
+  money: readonly number[];
+  balance: number | null;
+  valueDate: number | null;
+}): ReadonlySet<number> {
+  return new Set([cols.date, ...cols.money, cols.balance, cols.valueDate].filter((c) => c !== null));
+}
+
+/**
  * The cells a label or end marker may come from (a template stores layout, never data): every
- * header cell, and a cell of a summary row, one that is not a payment, when it labels a value: the
- * value beside it in the row, after it in the same cell, or under it in the next filled row. A row
- * with no value (the bank's name, the person's name and address) gives none, and below the header a
- * description cell counts only beside a value in its row (never a description carried over).
+ * header cell, and a cell of a row that is not a payment when it labels a value: one beside it in
+ * the row, after its colon (or an amount or date after it) in the same cell, or under it in a row
+ * of labels over values. A row with no value (the bank's name, the person's name and address) gives
+ * none. Below the header, a cell of any text column (not the date, money, balance or value date)
+ * labels only a value beside it ('BALANCE B/F' and its balance), never one in its own text or under
+ * it: that is a description carried over, whichever column the answer called the description.
  */
 function layoutCells(
   sample: StatementSample,
-  at: { header: number; date: number; money: readonly number[]; description: readonly number[] },
+  at: { header: number; date: number; money: readonly number[]; structural: ReadonlySet<number> },
 ): string[] {
   return sample.rows.flatMap((row, i) => {
     if (i === at.header) return labelCells(row);
@@ -297,16 +372,13 @@ function layoutCells(
       row[at.date]?.includes('#') === true &&
       at.money.some((c) => row[c]?.includes('#') === true);
     if (payment) return [];
-    const valueInRow = row.some((c) => isValueCell(c));
-    const below = nextFilled(sample.rows, i);
+    const currencyRow = row.some((c) => isCurrencyLabel(c));
+    const valueInRow = row.some((c) => isValueCell(c, currencyRow));
+    const overValues = labelRowColumns(row, nextFilled(sample.rows, i));
     return row.flatMap((cell, c) => {
-      if (cell.trim() === '' || isValueCell(cell)) return [];
-      // Below the header a description cell labels only a value beside it ('BALANCE B/F' and its
-      // balance), never one in its own text or under it: that is a description carried over.
-      const description = i > at.header && at.description.includes(c);
-      const labels = description
-        ? valueInRow
-        : valueInRow || isLabelledValue(cell) || isValueCell(below[c] ?? '');
+      if (cell.trim() === '' || isValueCell(cell, currencyRow)) return [];
+      const text = i > at.header && !at.structural.has(c);
+      const labels = text ? valueInRow : valueInRow || isLabelledValue(cell) || overValues.has(c);
       return labels ? labelCells([cell]) : [];
     });
   });
@@ -423,7 +495,12 @@ function build(
   if (valueDate !== null && used.includes(valueDate)) refuse('value date column has another meaning');
   const cells = {
     all: sampleCells(sample),
-    layout: layoutCells(sample, { header: out.header_row, date, money, description }),
+    layout: layoutCells(sample, {
+      header: out.header_row,
+      date,
+      money,
+      structural: structuralColumns({ date, money, balance, valueDate }),
+    }),
   };
   const labels: TemplateLabels = {
     opening: label(out.labels.opening, cells, 'opening'),
@@ -438,7 +515,7 @@ function build(
   let currency: StatementTemplate['currency'] = { kind: 'account' };
   if (out.currency_code !== null) {
     const code = out.currency_code.trim().toUpperCase();
-    if (!isCurrency(code)) refuse('currency_code');
+    if (!isoCurrencies().has(code)) refuse('currency_code');
     currency = { kind: 'code', code };
   } else if (labels.currency !== null) {
     currency = { kind: 'label' };

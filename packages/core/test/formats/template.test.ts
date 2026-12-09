@@ -230,6 +230,45 @@ describe('resolveStatementTemplate', () => {
     expect(refused(withOpening('Mr A Sample'), named)).toBe('opening label is not a heading or summary cell');
   });
 
+  it.each([
+    [
+      'an address line ending in a number',
+      '"Galle Road, Colombo 03"',
+      'Galle Road, Colombo',
+      'Account Statement',
+    ],
+    ['a name before an email address', 'A SAMPLE a.sample@example.com', 'A SAMPLE', 'Account Statement'],
+    ['a name line above a line that is only a number', 'Mr A Sample', 'Mr A Sample', '0771234567'],
+    [
+      'a name beside a currency code that is also a word',
+      'Mr A Sample,TOP',
+      'Mr A Sample',
+      'Account Statement',
+    ],
+  ])('takes no label from %s', (_name, line, labelled, next) => {
+    // Two lines above the table become `line` and `next`: the rows, and so the header's index, stay.
+    const csv = SAMPLE_BANK_CSV.replace('Lanka Sample Bank PLC\nAccount Statement', `${line}\n${next}`);
+    expect(refused(withOpening(labelled), csv)).toBe('opening label is not a heading or summary cell');
+  });
+
+  it('takes no end marker from a description carried over in a text column the answer did not name', () => {
+    const carried = SAMPLE_BANK_CSV.replace(',,REF 000111,,,', ',,TRANSFER TO K SAMPLE 1000444555,,,');
+    const answer = {
+      ...SAMPLE_BANK_LAYOUT,
+      value_date_column: null,
+      description_columns: [1],
+      end_markers: ['TRANSFER TO K SAMPLE'],
+    };
+    expect(refused(answer, carried)).toBe('end marker label is not a heading or summary cell');
+  });
+
+  it('reads a currency beside its label as the reader does (lkr, Rs), and refuses a code that is not ISO', () => {
+    expect(resolve(SAMPLE_BANK_LAYOUT, SAMPLE_BANK_CSV.replace('Currency:,LKR', 'Currency:,lkr')).ok).toBe(
+      true,
+    );
+    expect(refused({ ...SAMPLE_BANK_LAYOUT, currency_code: 'XYZ' })).toBe('currency_code');
+  });
+
   it('refuses a label that holds a masked month', () => {
     expect(refused(withOpening('Balance as at @@@'))).toBe('opening label');
   });
