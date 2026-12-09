@@ -3,7 +3,8 @@
  * bundle script, `deno check`, the deploy and the synthetic journeys read (`scripts/functions.ts`
  * prints it), so a function added there can't miss a step. `functionProblems` is the CI guard
  * (`scripts/ci/edge-functions.ts`): every listed function has its source and its bundle as entry
- * point, every function's source is listed, and no script names the functions by hand. Pure.
+ * point, every function's source is listed, and no script names the functions by hand or builds a
+ * list of its own by scanning the function folders. Pure.
  */
 
 export interface EdgeFunction {
@@ -44,7 +45,12 @@ export interface FunctionWiring {
   sources: readonly string[];
   /** The scripts that act on every function, by path, with their text. */
   consumers: readonly { path: string; text: string }[];
+  /** Every other script, by path, with its text: none may build a list of its own. */
+  scripts: readonly { path: string; text: string }[];
 }
+
+/** A glob over the function folders: a second list of the functions, built by scanning. */
+const FOLDER_SCAN = /supabase\/functions\/\*/u;
 
 /** The script every consumer must read the list from. */
 export const LIST_SCRIPT = 'scripts/functions.ts';
@@ -85,6 +91,11 @@ export function functionProblems(wiring: FunctionWiring): string[] {
     if (!text.includes(LIST_SCRIPT)) problems.push(`${path}: doesn't read the functions from ${LIST_SCRIPT}`);
     for (const line of text.split('\n')) {
       if (namedIn(line, names).size >= 2) problems.push(`${path}: names functions by hand: ${line.trim()}`);
+    }
+  }
+  for (const { path, text } of wiring.scripts) {
+    if (FOLDER_SCAN.test(text)) {
+      problems.push(`${path}: lists the functions by scanning their folders; read ${LIST_SCRIPT}`);
     }
   }
   return problems;

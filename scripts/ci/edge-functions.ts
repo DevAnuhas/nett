@@ -24,6 +24,15 @@ async function hasIndex(dir: string): Promise<boolean> {
   }
 }
 
+/** Every shell and TypeScript script under scripts/, with its text. */
+async function everyScript(): Promise<{ path: string; text: string }[]> {
+  const files = await readdir(new URL('scripts/', ROOT), { recursive: true, encoding: 'utf8' });
+  const paths = files.filter((f) => /\.(?:sh|ts)$/u.test(f)).map((f) => `scripts/${f.replaceAll('\\', '/')}`);
+  return Promise.all(
+    paths.map(async (path) => ({ path, text: await readFile(new URL(path, ROOT), 'utf8') })),
+  );
+}
+
 async function main(): Promise<number> {
   const config = parseJsonc(await readFile(new URL('supabase/config.jsonc', ROOT), 'utf8'));
   const entries = await readdir(new URL('supabase/functions/', ROOT), { withFileTypes: true });
@@ -44,6 +53,7 @@ async function main(): Promise<number> {
     functions: edgeFunctions(config),
     sources: withIndex.filter((d): d is string => d !== null),
     consumers,
+    scripts: await everyScript(),
   });
   for (const problem of problems) process.stderr.write(`${problem}\n`);
   if (problems.length > 0) return 1;
