@@ -10,6 +10,8 @@ import { currencyOf } from './places.ts';
 import type { PlaceRow, Places } from './places.ts';
 import { toDate, toMinor } from './rows.ts';
 
+export { holdOverlappingFeedImport } from './feed-import.ts';
+
 /** The cleared balance after writing did not equal the closing balance: the savepoint is rolled back. */
 export class ClosingMismatchError extends Error {
   readonly ledgerClosing: number;

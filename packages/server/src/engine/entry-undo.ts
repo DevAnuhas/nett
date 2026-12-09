@@ -37,8 +37,13 @@ export async function loadEntryState(ctx: Ctx, transactionId: string): Promise<E
       l.clear_state as "clearState", l.statement_row_id as "statementRowId", a.kind
     from nett.ledger_lines l join nett.accounts a on a.id = l.account_id
     where l.transaction_id = ${transactionId}`;
-  const evidence = await ctx.tx<{ id: string; role: string }[]>`
-    select id, role from nett.evidence where transaction_id = ${transactionId}`;
+  const evidence = await ctx.tx<{ id: string; role: string; settled: boolean }[]>`
+    select e.id, e.role, coalesce(o.parse->>'settledBy' = ${transactionId}::text, false) as settled
+    from nett.evidence e left join nett.originals o on o.id = e.original_id
+    where e.transaction_id = ${transactionId}`;
+  const feed = await ctx.tx<{ link: string }[]>`
+    select source_id::text || ':' || event_key as link from nett.bank_feed_events
+    where transaction_id = ${transactionId}`;
   const links = await ctx.tx<{ id: string }[]>`
     select id from nett.transaction_links
     where from_transaction_id = ${transactionId} or to_transaction_id = ${transactionId}`;
@@ -63,7 +68,10 @@ export async function loadEntryState(ctx: Ctx, transactionId: string): Promise<E
       clearState: l.clearState,
       statementRowId: l.statementRowId,
     })),
-    evidence,
+    evidence: evidence.map((e) =>
+      e.settled ? { id: e.id, role: e.role, settled: true } : { id: e.id, role: e.role },
+    ),
+    feedLinks: feed.map((f) => f.link),
     linkIds: links.map((l) => l.id),
     questions,
     countId: count?.id ?? null,

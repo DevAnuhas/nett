@@ -6,7 +6,7 @@
  */
 import type { z } from 'zod';
 import type { ProposalConflict } from '@nett/server/contracts-ai.ts';
-import { aiUnavailableReason, NettError } from '@nett/server/errors.ts';
+import { aiUnavailableReason, feedDuplicateDetail, NettError } from '@nett/server/errors.ts';
 import type { AiUnavailableReason } from '@nett/server/errors.ts';
 import { json } from '@nett/server/platform/http.ts';
 
@@ -37,8 +37,13 @@ export interface ApiError {
   /** Seconds until a refused call can succeed (429): sent as `Retry-After`. */
   retryAfter?: number;
   reason?: AiUnavailableReason;
-  refusal?: ProposalConflict;
+  refusal?: ApiRefusal;
+  /** With `bank_feed_duplicate`: the existing payments the entry may duplicate (D-128). */
+  transactionIds?: string[];
 }
+
+/** A conflict's named refusal: a proposal's or Undo's, or a likely bank feed duplicate (D-128). */
+export type ApiRefusal = ProposalConflict | 'bank_feed_duplicate';
 
 export const UNAVAILABLE_MESSAGE = 'Nett could not check your sign-in just now. Try again in a few seconds.';
 
@@ -127,6 +132,9 @@ export function toApiError(error: unknown): ApiError {
     if (code === 'ai_unavailable') {
       return { code, message: error.message, reason: aiUnavailableReason(error) ?? 'outage' };
     }
+    // A likely bank feed duplicate: added fields only, so an app that knows neither shows the message.
+    const duplicate = feedDuplicateDetail(error);
+    if (duplicate !== null) return { code, message: error.message, ...duplicate };
     const refusal =
       code === 'conflict' ? PROPOSAL_CONFLICTS.find((item) => item === error.detail?.refusal) : undefined;
     return {

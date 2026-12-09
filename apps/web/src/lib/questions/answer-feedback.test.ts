@@ -1,6 +1,13 @@
 import { formatMoney } from '@nett/core/money.ts';
 import { describe, expect, it } from 'vitest';
-import { answerFeedback, cashCountLabel, undoFeedback, undoRuleConsequence } from './answer-feedback.ts';
+import {
+  answerFeedback,
+  cashCountLabel,
+  moveAnywayPayload,
+  refusedCard,
+  undoFeedback,
+  undoRuleConsequence,
+} from './answer-feedback.ts';
 
 const BASE = { questionId: 'q', transactionId: 't', rule: null, autoResolvedQuestionIds: [] };
 
@@ -75,5 +82,29 @@ describe('undoRuleConsequence', () => {
     expect(undoRuleConsequence('SAMPLE CAFE is Eating out', 3)).toBe(
       'SAMPLE CAFE is Eating out. The 3 transactions it filed go back to Questions. This cannot be redone.',
     );
+  });
+});
+
+describe('a savings move the bank feed may already have made', () => {
+  const duplicate = { code: 'conflict', refusal: 'bank_feed_duplicate' };
+
+  it('sends the same option again with confirmNotDuplicate, and nothing for other refusals', () => {
+    expect(moveAnywayPayload(duplicate, { optionId: 'a' })).toStrictEqual({
+      optionId: 'a',
+      confirmNotDuplicate: true,
+    });
+    expect(moveAnywayPayload({ refusal: 'stale' }, { optionId: 'a' })).toBeNull();
+    expect(moveAnywayPayload({}, { optionId: 'a' })).toBeNull();
+  });
+
+  it('never offers it for a custom answer, which moves no savings', () => {
+    const custom = { custom: { type: 'categorize' as const, categoryId: 'c' }, saveAsRule: true };
+    expect(moveAnywayPayload(duplicate, custom)).toBeNull();
+  });
+
+  it('brings the card back for the person to decide, and keeps one answered elsewhere gone', () => {
+    expect(refusedCard(duplicate, true)).toBe('restore');
+    expect(refusedCard({ code: 'conflict' }, false)).toBe('settled');
+    expect(refusedCard({ code: 'unexpected' }, false)).toBe('restore');
   });
 });

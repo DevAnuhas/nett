@@ -6,6 +6,12 @@
  */
 import type { z } from 'zod';
 import { accounts, ai, entries, goals, imports, planning, review, transactions } from '@nett/server';
+import {
+  applyBankFeed,
+  getBankFeedStatus,
+  listBankFeedHolds,
+  previewBankFeed,
+} from '@nett/server/bank-feed.ts';
 import type { Actor, AiPorts, Ctx, Sql } from '@nett/server';
 import type { AccountKind, QuestionAnswer } from '@nett/core/types.ts';
 import { decodeBase64 } from './base64.ts';
@@ -20,6 +26,12 @@ export interface UseCases {
   review: Pick<typeof review, 'getReviewQueue' | 'answerQuestion' | 'answerGroup' | 'addRule' | 'undoRule'>;
   goals: Pick<typeof goals, 'getGoals' | 'getHoldings'>;
   imports: Pick<typeof imports, 'getImportStatus' | 'getImport' | 'importStatement'>;
+  bankFeed: {
+    applyBankFeed: typeof applyBankFeed;
+    getBankFeedStatus: typeof getBankFeedStatus;
+    listBankFeedHolds: typeof listBankFeedHolds;
+    previewBankFeed: typeof previewBankFeed;
+  };
   entries: Pick<typeof entries, 'addTransaction' | 'recordCashCount' | 'attachReceipt' | 'settlePerson'>;
   ai: Pick<
     typeof ai,
@@ -39,6 +51,7 @@ export const defaultUseCases: UseCases = {
   review,
   goals,
   imports,
+  bankFeed: { applyBankFeed, getBankFeedStatus, listBankFeedHolds, previewBankFeed },
   entries,
   ai,
 };
@@ -131,6 +144,26 @@ type OwnTools = 'explain_question' | 'answer_proposal';
 type Registry = { [N in ToolName]: N extends OwnTools ? OwnToolDef<N> : CtxToolDef<N> };
 
 export const TOOLS: Registry = {
+  preview_bank_feed: {
+    name: 'preview_bank_feed',
+    scope: TOOL_SCOPES.preview_bank_feed,
+    input: effectiveSchemas.preview_bank_feed,
+    run: async (ctx, input, uc) => ({ ...(await uc.bankFeed.previewBankFeed(ctx, input)) }),
+  },
+  apply_bank_feed: {
+    name: 'apply_bank_feed',
+    scope: TOOL_SCOPES.apply_bank_feed,
+    input: effectiveSchemas.apply_bank_feed,
+    run: async (ctx, input, uc) => ({ ...(await uc.bankFeed.applyBankFeed(ctx, input)) }),
+    target: (output) => idOf(output, 'batchId', 'bank_feed_batch'),
+  },
+  get_bank_feed_status: {
+    name: 'get_bank_feed_status',
+    scope: TOOL_SCOPES.get_bank_feed_status,
+    input: effectiveSchemas.get_bank_feed_status,
+    run: async (ctx, input, uc) => ({ ...(await uc.bankFeed.getBankFeedStatus(ctx, input.batchId)) }),
+    target: (output) => idOf(output, 'batchId', 'bank_feed_batch'),
+  },
   get_balances: {
     name: 'get_balances',
     scope: TOOL_SCOPES.get_balances,
@@ -164,7 +197,12 @@ export const TOOLS: Registry = {
     name: 'get_review_queue',
     scope: TOOL_SCOPES.get_review_queue,
     input: effectiveSchemas.get_review_queue,
-    run: async (ctx, input, uc) => ({ ...(await uc.review.getReviewQueue(ctx, { limit: input.limit })) }),
+    run: async (ctx, input, uc) => {
+      const queue = await uc.review.getReviewQueue(ctx, { limit: input.limit });
+      if (input.includeBankFeed !== true) return { ...queue };
+      const bankFeedHolds = await uc.bankFeed.listBankFeedHolds(ctx, input.limit);
+      return { ...queue, bankFeedHolds };
+    },
   },
   get_people_balances: {
     name: 'get_people_balances',
@@ -226,6 +264,7 @@ export const TOOLS: Registry = {
               optionId: input.optionId ?? '',
               saveAsRule: input.saveAsRule,
               cashCountedMinor: input.cashCountedMinor,
+              confirmNotDuplicate: input.confirmNotDuplicate,
             }
           : { custom: input.custom, saveAsRule: input.saveAsRule };
       return { ...(await uc.review.answerQuestion(ctx, { questionId: input.questionId, answer })) };
@@ -414,6 +453,9 @@ function erase<N extends ToolName>(def: ToolDef<N>): PreparedTool {
 }
 
 const PREPARED: Record<ToolName, PreparedTool> = {
+  preview_bank_feed: erase(TOOLS.preview_bank_feed),
+  apply_bank_feed: erase(TOOLS.apply_bank_feed),
+  get_bank_feed_status: erase(TOOLS.get_bank_feed_status),
   get_balances: erase(TOOLS.get_balances),
   list_transactions: erase(TOOLS.list_transactions),
   get_spending: erase(TOOLS.get_spending),

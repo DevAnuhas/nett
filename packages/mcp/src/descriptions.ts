@@ -31,13 +31,28 @@ export interface ToolText {
 }
 
 export const TOOL_TEXT: Record<ToolName, ToolText> = {
+  preview_bank_feed: {
+    title: 'Preview bank feed',
+    description:
+      'Returns a read-only proposal for up to 40 normalized observations on one Nett account, using signed integer minor units and an inclusive requested booking window of at most 31 days. Use distinct opaque occurrence IDs. Supply an eventId only from a versioned normalizer that gives the same movement the same opaque UUID in every capture, and never change a normalizer in place: a new eventId for a known movement posts it again. Rows that share a bank reference each need their own eventId. Review every action and hold reason. A stable booked event with no possible match in the ledger can post a missing estimated movement. A possible match, including two same-day rows that sum to an existing payment, holds. Leave unknown booking dates absent and supply an actual purchase or effective date. Coverage and the optional anchor do not verify balances. Use the same read+write grant for preview and apply.',
+  },
+  apply_bank_feed: {
+    title: 'Apply bank feed',
+    description:
+      'Returns a durable receipt for the exact reviewed batch and previewFingerprint. Use the same read+write grant that previewed it. Safe links preserve existing facts. A create action posts an unverified movement and returns its transaction ID. Held rows add no movement. The statement checkpoint does not advance. An uncertain response requires get_bank_feed_status with the same batchId. Exact replay is safe. A stale proposal or changed capture requires fresh review.',
+  },
+  get_bank_feed_status: {
+    title: 'Check bank feed status',
+    description:
+      'Returns the committed receipt for an owner-scoped batchId or not_recorded. Check this after a lost apply response. not_recorded can also mean an apply is still in flight. Keep the same batchId and replay only the exact approved input and fingerprint. A conflict requires a fresh preview.',
+  },
   get_balances: {
     title: 'Balances and places',
     description: `Current balance of every money place (bank accounts, cards, cash, wallets, investments) and how far each is verified against bank statements, plus the ids of categories, income sources and people for other tools.
 
 Returns {accounts:[{id, kind, name, currency, bankCode, numberMasked, systemRole, isSpendable, archived, balances:[Money], verification:{verifiedAsOf, verifiedBalance, pendingCount, estimatedSince, balanceKnown}|null}], categories:[{id, name}], incomeSources:[{id, name}], people:[{id, name}]}.
 "Verified to the cent up to verifiedAsOf"; pendingCount lines after it are estimates since estimatedSince.
-balanceKnown false: nothing anchors the account yet (no statement, no starting balance), so balances is only the SMS movement since estimatedSince, not what it holds; never report it as a balance, and say a statement import will give the real figure. Safe to spend leaves such accounts out.
+balanceKnown false: nothing anchors the account yet (no statement, no starting balance). The value is the movement Nett has recorded since estimatedSince. Say that an opening balance or statement is needed to report what it holds. Safe to spend leaves such accounts out.
 Use for "how much do I have", "what is my ComBank balance", and to look up ids (accountId, categoryId, incomeAccountId, personId).`,
   },
   list_transactions: {
@@ -63,7 +78,8 @@ Use for "where did my money go this month" and "am I over my eating-out cap". gr
 Groups come first: two or more open "what was it?" questions about the same merchant (or the same description on one account), money in the same direction, one kind and one currency. One answer files them all and saves a rule. Answer each group with resolve_group (pass its key), then the singles with resolve_question.
 
 Input: limit 1-50 (default 20; groups and singles together, groups first, but while there are groups, min(10, singles, limit - 1) slots stay for singles, so a long history never hides every single question).
-Returns {groups:[{key (pass to resolve_group), label (merchant or description), kind, count (2 or more), total: Money (sum of the amounts, absolute), firstDate, lastDate, options:[{id, label, hint, action, rulable}], bestOptionId (Nett's best guess), representativeQuestionId, sample:[up to 3 of its transactions, newest first, same shape as list_transactions items]}], singles:[{id, kind, prompt (one plain line with amount and date), detail, options, bestOptionId, amount: Money|null, urgent, transaction|null, createdAt}] (urgent first, then oldest), progress:{taught (groups answered in this backlog), total (taught + open groups)}|null (null when there is no group)}.
+Returns {groups:[{key (pass to resolve_group), label (merchant or description), kind, count (2 or more), total: Money (sum of the amounts, absolute), firstDate, lastDate, options:[{id, label, hint, action, rulable}], bestOptionId (Nett's best guess), representativeQuestionId, sample:[up to 3 of its transactions, newest first, same shape as list_transactions items]}], singles:[{id, kind, prompt (one plain line with amount and date), detail, options, bestOptionId, amount: Money|null, urgent, transaction|null, createdAt}] (urgent first, then oldest), progress:{taught (groups answered in this backlog), total (taught + open groups)}|null (null when there is no group), heldMessages?:[{originalId, accountId, receivedAt, amount: Money|null (signed), date, reason "bank_feed_overlap", message}] (only when there are any: up to the 20 newest bank SMS of the last 31 days that Nett kept without adding a payment because the bank feed may already have it; one leaves the list once a feed posting or a manual add records its amount and day, and its merchant when it names one)}.
+includeBankFeed: true also returns bankFeedHolds, the recent bank feed batches with held rows.
 Ask the user unless the evidence settles it beyond doubt.`,
   },
   get_people_balances: {
@@ -114,6 +130,7 @@ Read only: an agent cannot change or delete what Nett remembers. The user does t
 
 Inputs: amount (positive Money), direction out (spent/paid) or in (received), description, date (YYYY-MM-DD in the user's time zone: today, the default, or earlier; a later day is refused), accountId (default for out: the Cash wallet; required for in). Classify with one of: categoryId (an expense category), incomeAccountId (in), personId (money to or from a person: they then owe the user, or the user owes them), split (a shared bill: categoryId for the user's share, myWeight, shares [{personId, weight}]). Optional projectId, merchant, note. Without a classification Nett files it as Uncategorised and asks.
 Bank/card entries stay estimates until a statement row confirms them; cash entries are final.
+A bank/card entry that may already be in the bank feed is refused as a conflict whose error carries refusal "bank_feed_duplicate" and transactionIds (the existing payments; the message names the first). Show the user those payments; only if they confirm this is a different payment, send the same entry again with confirmNotDuplicate: true.
 Returns {transaction: {id, kind, state, description, amount: Money, account, counterpartLabel, lines:[…], …}}.
 Example: {"amount":{"minor":85000,"currency":"LKR"},"direction":"out","description":"Lunch","categoryId":"<Eating out id>"}`,
   },
@@ -123,6 +140,7 @@ Example: {"amount":{"minor":85000,"currency":"LKR"},"direction":"out","descripti
 - optionId: one of the question's options (for a cash_count question also give cashCountedMinor, the cash counted in minor units);
 - custom: a classification that is not among the options: {"type":"categorize","categoryId"} | {"type":"person","personId"} | {"type":"split","categoryId","myWeight","shares":[{"personId","weight"}]} | {"type":"transfer","toAccountId"} (to another of the user's own accounts) | {"type":"income","incomeAccountId"} | {"type":"asset_sale"} (money in from selling something, e.g. a car: recorded as an asset sale, never income, never a rule) | {"type":"void","reason"} (it never happened).
 saveAsRule (default true for rulable options): remember this answer for the same merchant/description from now on; it can auto-resolve other open questions.
+Confirming payday savings the bank feed may already have moved is refused (conflict; the error carries refusal "bank_feed_duplicate" and transactionIds); only if the user says it is a different transfer, answer again with confirmNotDuplicate: true.
 Returns {questionId, transactionId|null, rule:{id, summary}|null (undo with undo_rule), autoResolvedQuestionIds}. A question that is already answered gives an error.
 Only answer what the user decided or what the evidence settles beyond doubt.`,
   },
@@ -190,7 +208,7 @@ Example: {"personId":"…","amount":{"minor":100000,"currency":"LKR"},"direction
 - holding: holding {id?, kind mmf (unitsMicro = units x 1,000,000) | fixed_deposit (principalMinor, rateBps, startDate, maturityDate, reminderDays?) | manual_asset (manualValueMinor, valuedOn?), name, accountId?, closed?}.
 - holding_price: holdingId, priceMicro (price per unit in major units x 1,000,000: Rs 35.4567 = 35456700), asOf YYYY-MM-DD, source (default agent).
 - project: project {id?, name, budgetMinor?, status active|done|archived}.
-- savings_decision: cycleId, decision confirm|skip, amountMinor? (payday savings transfer).
+- savings_decision: cycleId, decision confirm|skip, amountMinor? (payday savings transfer), confirmNotDuplicate? (only after a bank_feed_duplicate refusal the user has seen and said is a different transfer).
 Unknown fields are rejected. Returns {plan:{savings, reserved, defaultCycleDays, incomeProfiles, caps, sharedBills, projects}}.
 Example: {"section":"cap","categoryId":"<Eating out id>","capMinor":2500000}`,
   },

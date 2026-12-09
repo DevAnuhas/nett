@@ -17,6 +17,9 @@ import type { Currency, Minor, Money, SystemRole } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { maybeOne } from '../db.ts';
 import { NettError } from '../errors.ts';
+import { guardBankLegs } from '../engine/feed-duplicates.ts';
+import type { DuplicateWords } from '../engine/feed-duplicates.ts';
+import { lockPostingPlace, STATEMENT_KINDS } from '../engine/places.ts';
 import { planningHooks } from './hooks.ts';
 import { insertTransaction, sourceFor } from './ledger.ts';
 import { assertUuid, loadOwner, loadPlaces, loadPlanSettings, toMinor, toMinorOrNull } from './rows.ts';
@@ -183,8 +186,13 @@ interface OpenCycle {
   endsOn: string;
 }
 
-async function openCycle(ctx: Ctx, owner: Owner, plan: PlanSettings, open: OpenCycle): Promise<void> {
-  const { candidate, income, endsOn } = open;
+async function openCycle(
+  ctx: Ctx,
+  owner: Owner,
+  plan: PlanSettings,
+  open: OpenCycle & { notify: boolean },
+): Promise<void> {
+  const { candidate, income, endsOn, notify } = open;
   const startsOn = candidate.purchase_date;
   // Salary came before the previous cycle's planned end: that cycle ends the day before.
   await ctx.tx`
@@ -212,9 +220,11 @@ async function openCycle(ctx: Ctx, owner: Owner, plan: PlanSettings, open: OpenC
   const hooks = planningHooks();
   const questionId = await hooks.raiseQuestion(ctx, savingsTransferQuestion(question), {
     transactionId: candidate.transaction_id,
+    push: notify,
   });
-  // Not asked: the income is dated before the first day Nett counts.
-  if (questionId === null) return;
+  // Not asked: the income is dated before the first day Nett counts. Quiet (a bank feed posting):
+  // the cycle opens and the question waits in the queue, with no alert.
+  if (questionId === null || !notify) return;
   await hooks.enqueueNotification(ctx, paydayNotification({ ...question, questionId }));
 }
 
@@ -222,7 +232,11 @@ async function openCycle(ctx: Ctx, owner: Owner, plan: PlanSettings, open: OpenC
  * §5.8 "Income landing". Cheap when nothing is income (one indexed query); idempotent (a
  * transaction opens at most one cycle, and no cycle opens within 10 days of another).
  */
-export async function detectPaydays(ctx: Ctx, transactionIds: readonly string[]): Promise<void> {
+export async function detectPaydays(
+  ctx: Ctx,
+  transactionIds: readonly string[],
+  opts: { notify?: boolean } = {},
+): Promise<void> {
   if (transactionIds.length === 0) return;
   for (const id of transactionIds) assertUuid(id, 'transaction');
   const candidates = await incomeCandidates(ctx, transactionIds);
@@ -259,7 +273,7 @@ export async function detectPaydays(ctx: Ctx, transactionIds: readonly string[])
       defaultCycleDays: plan.defaultCycleDays,
     });
     // oxlint-disable-next-line eslint/no-await-in-loop -- each cycle depends on the ones opened before it
-    await openCycle(ctx, owner, plan, { candidate, income, endsOn });
+    await openCycle(ctx, owner, plan, { candidate, income, endsOn, notify: opts.notify !== false });
     starts.push(candidate.purchase_date);
     opened.add(candidate.transaction_id);
   }
@@ -273,6 +287,8 @@ export interface SavingsDecision {
   cycleId: string;
   decision: 'confirm' | 'skip';
   amountMinor?: number;
+  /** Move it even if the bank feed may already have it: the person confirmed (D-128). */
+  confirmNotDuplicate?: boolean;
 }
 
 async function lockCycle(ctx: Ctx, cycleId: string): Promise<Cycle> {
@@ -315,14 +331,42 @@ async function savingsAccounts(
 }
 
 /**
+ * What a savings confirmation the bank feed may already have says (`bank_feed_duplicate`). Every
+ * client gets these words, so they suggest only what any client can do; each offers its own way
+ * past a different transfer (the web's Move anyway, MCP's confirmNotDuplicate).
+ */
+export const SAVINGS_FEED_DUPLICATE: DuplicateWords = (found) =>
+  `This transfer may already be in the bank feed: ${found}. If that is this transfer, skip the savings.`;
+
+/**
+ * The plan's bank and card savings accounts' posting locks, in id order, before the cycle row and
+ * before an answer's income transaction: a posting holds its account's lock when payday detection
+ * updates cycles, and an SMS or import holds it while it locks that income line (D-070).
+ */
+export async function lockSavingsPostings(ctx: Ctx): Promise<void> {
+  await lockSavingsAccounts(ctx, await loadPlanSettings(ctx));
+}
+
+async function lockSavingsAccounts(ctx: Ctx, plan: PlanSettings): Promise<void> {
+  const ids = [plan.savingsFromAccountId, plan.savingsToAccountId].filter((id) => id !== null);
+  const places = await loadPlaces(ctx, ids);
+  for (const place of [...places.values()].toSorted((a, b) => a.id.localeCompare(b.id))) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- shared posting locks are acquired in stable order
+    await lockPostingPlace(ctx, place);
+  }
+}
+
+/**
  * confirm → an estimated own-account transfer from → to (both lines pending until statements
  * clear them), cycle confirmed; skip → cycle skipped. Repeating a decision returns the same result;
- * skipping after the money moved is a conflict (void the transfer instead).
+ * skipping after the money moved is a conflict (void the transfer instead). Confirming takes the
+ * accounts' posting locks and the bank feed check like every other posting path.
  */
 export async function decideSavings(
   ctx: Ctx,
   input: SavingsDecision,
 ): Promise<{ transactionId: string | null }> {
+  if (input.decision === 'confirm') await lockSavingsAccounts(ctx, await loadPlanSettings(ctx));
   const cycle = await lockCycle(ctx, input.cycleId);
   if (input.decision === 'skip') {
     if (cycle.savingsStatus === 'confirmed') {
@@ -341,6 +385,18 @@ export async function decideSavings(
   const plan = await loadPlanSettings(ctx);
   const { from, to } = await savingsAccounts(ctx, plan, cycle.income.currency);
   const { today } = await loadOwner(ctx);
+  const { currency } = cycle.income;
+  const legs = [
+    { place: from, amount: { minor: -amount, currency } },
+    { place: to, amount: { minor: amount, currency } },
+  ].flatMap(({ place, amount: money }) =>
+    STATEMENT_KINDS.has(place.kind) ? [{ accountId: place.id, amount: money }] : [],
+  );
+  await guardBankLegs(
+    ctx,
+    { date: today, description: `Savings: ${from.name} to ${to.name}`, legs },
+    { words: SAVINGS_FEED_DUPLICATE, confirmNotDuplicate: input.confirmNotDuplicate === true },
+  );
   const transactionId = await insertTransaction(ctx, {
     kind: 'transfer',
     state: 'estimated',

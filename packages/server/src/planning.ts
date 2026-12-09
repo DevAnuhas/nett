@@ -287,9 +287,16 @@ export async function setPlan(ctx: Ctx, input: SetPlanInput): Promise<PlanView> 
  * Detects income landing -> opens a new pay cycle and proposes the savings transfer
  * (savings_transfer question). Must be idempotent and cheap.
  */
-export async function onTransactionsPosted(ctx: Ctx, transactionIds: string[]): Promise<void> {
-  await detectPaydays(ctx, transactionIds);
+export async function onTransactionsPosted(
+  ctx: Ctx,
+  transactionIds: string[],
+  opts: { notify?: boolean } = {},
+): Promise<void> {
+  await detectPaydays(ctx, transactionIds, opts);
 }
+
+/** The savings accounts' posting locks, which a savings answer takes before its question (D-070). */
+export { lockSavingsPostings } from './planning/cycles.ts';
 
 /**
  * Applies a payday savings decision (from answering a savings_transfer question, or set_plan
@@ -298,7 +305,12 @@ export async function onTransactionsPosted(ctx: Ctx, transactionIds: string[]): 
  */
 export async function applySavingsDecision(
   ctx: Ctx,
-  input: { cycleId: string; decision: 'confirm' | 'skip'; amountMinor?: number },
+  input: {
+    cycleId: string;
+    decision: 'confirm' | 'skip';
+    amountMinor?: number;
+    confirmNotDuplicate?: boolean;
+  },
 ): Promise<{ transactionId: string | null }> {
   if (input.decision !== 'confirm' && input.decision !== 'skip') {
     throw new NettError('invalid_input', 'decision must be confirm or skip');

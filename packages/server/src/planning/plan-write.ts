@@ -149,6 +149,7 @@ export async function setSavingsDecision(ctx: Ctx, input: Section<'savings_decis
     cycleId: input.cycleId,
     decision: input.decision,
     amountMinor: input.amountMinor,
+    confirmNotDuplicate: input.confirmNotDuplicate === true,
   });
   await resolveQuestionsByKey(ctx, savingsQuestionKey(input.cycleId), 'auto_resolved');
 }
