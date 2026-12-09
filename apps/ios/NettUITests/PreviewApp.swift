@@ -162,15 +162,26 @@ extension XCUIApplication {
   }
 
   /// Scrolls until `element` exists (a Form or List builds only the rows on screen: at the
-  /// largest text on a small phone a field starts off-screen), then until it can be tapped.
+  /// largest text on a small phone a field starts off-screen), then until it can be tapped. It
+  /// looks further down first, then back up: a row above the one a test scrolled to is gone from
+  /// the hierarchy too (10 Dec 2026: Add account's Bank row, above the card ending field).
   @discardableResult
   func scrollTo(_ element: XCUIElement, swipes: Int = 6) -> Bool {
-    var left = swipes
-    while !element.waitForExistence(timeout: 2), left > 0 {
-      swipeUp()
-      left -= 1
+    if !find(element, swipes: swipes, by: { self.swipeUp() }) {
+      find(element, swipes: swipes * 2, by: { self.swipeDown() })
     }
     reveal(element)
+    return element.exists
+  }
+
+  /// Swipes with `swipe` until `element` exists, at most `swipes` times.
+  @discardableResult
+  private func find(_ element: XCUIElement, swipes: Int, by swipe: () -> Void) -> Bool {
+    var left = swipes
+    while !element.waitForExistence(timeout: 2), left > 0 {
+      swipe()
+      left -= 1
+    }
     return element.exists
   }
 
@@ -195,11 +206,12 @@ extension XCUIApplication {
   /// Where `focus` taps, as a fraction of the field's frame: across the middle, near the bottom.
   static let fieldTapPoint = CGVector(dx: 0.5, dy: 0.85)
 
-  /// Scrolls until `element` can be tapped (at most `swipes` times).
+  /// Scrolls until `element` can be tapped (at most `swipes` times), toward it: up when it is below
+  /// the middle of the screen, down when above.
   func reveal(_ element: XCUIElement, swipes: Int = 4) {
     var left = swipes
-    while !element.isHittable, left > 0 {
-      swipeUp()
+    while element.exists, !element.isHittable, left > 0 {
+      if element.frame.midY > frame.midY { swipeUp() } else { swipeDown() }
       left -= 1
     }
   }

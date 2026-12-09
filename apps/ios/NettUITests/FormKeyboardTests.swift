@@ -27,8 +27,7 @@ final class FormKeyboardTests: XCTestCase {
     let app = PreviewApp.addAccountWithCardEnding("4821")
 
     let balance = app.buttons["add-account-starting-balance"]
-    XCTAssertTrue(balance.waitForExistence(timeout: 5))
-    app.reveal(balance)
+    XCTAssertTrue(app.scrollTo(balance), "no starting balance row")
     balance.tap()
     for key in ["1", "2", "5", "0", "0"] where app.buttons[key].waitForExistence(timeout: 3) {
       app.buttons[key].tap()
@@ -44,7 +43,7 @@ final class FormKeyboardTests: XCTestCase {
   func testBackFromTheBankPickerKeepsThePrimaryReachable() {
     let app = PreviewApp.addAccountWithCardEnding("4821")
     let bank = app.buttons["add-account-institution"]
-    app.reveal(bank)
+    XCTAssertTrue(app.scrollTo(bank), "no bank row")
     bank.tap()
     settle(0.8)
     app.tapBack()
