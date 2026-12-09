@@ -98,6 +98,11 @@ export interface HeldExplanation {
   nextStep: string;
   /** Label for the one button that does the next step. */
   action: string;
+  /**
+   * A layout Nett learned read this file and it failed a check: while learning is on, the screen
+   * also offers to learn the layout again (show the mismatch and ask).
+   */
+  relearn?: boolean;
 }
 
 function m(value: Money): string {
@@ -127,6 +132,17 @@ function plainHeld(
       facts: [],
       nextStep: 'Import a statement that ends after the verified date.',
       action: 'Import a newer statement',
+    };
+  }
+  if (reason?.kind === 'account_not_named') {
+    return {
+      amount: null,
+      title: 'Held: which account is this?',
+      why: reason.message,
+      facts: [],
+      nextStep: 'Import the file again. Nett will ask which of your accounts it is for.',
+      action: 'Import and choose the account',
+      relearn: false,
     };
   }
   if (reason?.kind === 'unknown_account') {
@@ -172,10 +188,49 @@ function plainHeld(
   return null;
 }
 
+/**
+ * A file read by a layout Nett learned that failed a check (D-131). The row and the difference
+ * come from the self-check when there is one; the words never blame the bank, because Nett's
+ * reading of the columns may be what is wrong.
+ */
+function learnedHeld(
+  result: ImportResult,
+  reason: { message: string; line: number | null },
+): HeldExplanation {
+  const failure = result.selfCheck?.failure;
+  const facts: HeldFact[] =
+    failure === undefined
+      ? []
+      : [
+          {
+            label: failure.kind === 'closing' ? 'The rows add up to' : 'The rows above add up to',
+            value: failure.expected,
+          },
+          {
+            label: failure.kind === 'closing' ? 'The statement closes at' : 'The statement prints',
+            value: failure.printed,
+          },
+          { label: 'Difference', value: failure.difference, emphasis: true },
+        ];
+  return {
+    amount: failure?.difference ?? null,
+    title: titleFor(failure?.difference ?? null, 'Held: this file doesn’t check out'),
+    why: reason.message,
+    facts,
+    nextStep:
+      reason.line === null
+        ? 'Check the file. If it is right, Nett read its layout wrong: learn the layout again, or add these payments by hand.'
+        : `Look at row ${reason.line} of the file. If it is right, Nett read its layout wrong: learn the layout again, or add these payments by hand.`,
+    action: 'Import another file',
+    relearn: true,
+  };
+}
+
 export function heldExplanation(result: ImportResult, today: string): HeldExplanation {
   const reason = result.heldReason;
   const failure = result.selfCheck?.failure;
   const account = result.account?.name ?? 'this account';
+  if (reason?.kind === 'format_check_failed') return learnedHeld(result, reason);
 
   if (failure?.kind === 'row_balance') {
     return {

@@ -14,6 +14,7 @@
  *
  * Category classification uses the Decisions API. Both endpoints share request and usage handling.
  */
+import { readLayoutOutput } from '@nett/core/formats/statement-template.ts';
 import type {
   AiModelPort,
   AiPorts,
@@ -23,6 +24,13 @@ import type {
   ModelAnswer,
   ModelUsage,
 } from '../contracts-ai-model.ts';
+import type { FormatModelPort, StatementLayoutOutput, StatementLayoutRequest } from '../contracts-formats.ts';
+import { FORMAT_SETTINGS, formatLearningOn } from '../formats/config.ts';
+import {
+  STATEMENT_LAYOUT_INSTRUCTIONS,
+  STATEMENT_LAYOUT_SCHEMA,
+  STATEMENT_LAYOUT_SCHEMA_NAME,
+} from '../formats/schema.ts';
 import { decisionsBody, decodeCategoryDecision, OPENAI_DECISIONS_URL } from './category-decision.ts';
 import { AI_POLICY, CATEGORY_SETTINGS, DECISION_PRICES, EXPLAIN_SETTINGS, MODEL_PRICES } from './config.ts';
 import type { ExplainSettings, ModelPrices } from './config.ts';
@@ -300,6 +308,58 @@ function explanation(
   };
 }
 
+/** The learning call's body (D-131): its instructions, the masked request, the strict schema. */
+export function statementLayoutBody(
+  request: StatementLayoutRequest,
+  settings: Pick<ExplainSettings, 'model' | 'maxOutputTokens'> = FORMAT_SETTINGS,
+): Json {
+  return {
+    model: settings.model,
+    store: false,
+    service_tier: 'default',
+    instructions: STATEMENT_LAYOUT_INSTRUCTIONS,
+    input: [{ role: 'user', content: [{ type: 'input_text', text: JSON.stringify(request) }] }],
+    text: {
+      format: {
+        type: 'json_schema',
+        name: STATEMENT_LAYOUT_SCHEMA_NAME,
+        strict: true,
+        schema: STATEMENT_LAYOUT_SCHEMA,
+      },
+    },
+    max_output_tokens: settings.maxOutputTokens,
+  };
+}
+
+function decodeLayout(text: string, usage: ModelUsage): StatementLayoutOutput {
+  const parsed = parseJson(text);
+  if (!parsed.ok) return fail({ outcome: 'invalid_output', errorCode: 'not_json', usage });
+  try {
+    return readLayoutOutput(parsed.value);
+  } catch {
+    return fail({ outcome: 'invalid_output', errorCode: 'output_shape', usage });
+  }
+}
+
+function statementLayout(request: StatementLayoutRequest): OpenAiRequest<StatementLayoutOutput> {
+  return {
+    url: OPENAI_RESPONSES_URL,
+    settings: FORMAT_SETTINGS,
+    body: statementLayoutBody(request),
+    decode(body, usage, estimate) {
+      if (usage.outputTokens === 0) return invalidWithEstimate('invalid_usage', estimate);
+      return decodeLayout(outputText(body, usage), usage);
+    },
+  };
+}
+
+/** The learning port (D-131). Only `openAiPorts` hands it out, and only while learning is on. */
+export function openAiFormats(options: OpenAiOptions): FormatModelPort {
+  return {
+    learnStatementLayout: async (request, signal) => send(options, statementLayout(request), signal),
+  };
+}
+
 /** The adapter as the port. */
 export function openAiModel(options: OpenAiOptions): AiModelPort {
   return {
@@ -333,5 +393,9 @@ export function openAiPorts(
   if (!liveModelAllowed(model, AI_POLICY.disclosureApproved, MODEL_PRICES)) return null;
   if (!liveModelAllowed(CATEGORY_SETTINGS.model, AI_POLICY.disclosureApproved, DECISION_PRICES)) return null;
   if (apiKey === null || apiKey.trim() === '') return null;
-  return { model: openAiModel({ ...options, apiKey: apiKey.trim() }) };
+  const live = { ...options, apiKey: apiKey.trim() };
+  // Learning formats sends statement and message text: never while its disclosure is unapproved.
+  return formatLearningOn()
+    ? { model: openAiModel(live), formats: openAiFormats(live) }
+    : { model: openAiModel(live) };
 }

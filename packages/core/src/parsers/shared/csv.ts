@@ -1,9 +1,12 @@
+/** The field separators Nett reads: comma (RFC 4180), semicolon and tab (some banks' exports). */
+export type CsvDelimiter = ',' | ';' | '\t';
+
 /**
- * Minimal RFC 4180 CSV reader: quoted fields, doubled quotes, commas and line breaks inside
+ * Minimal RFC 4180 CSV reader: quoted fields, doubled quotes, delimiters and line breaks inside
  * quotes, CRLF / LF / CR line ends. Blank lines come back as `['']` so callers can see the
  * structure of header blocks. Never throws: an unterminated quote runs to the end of the input.
  */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, delimiter: CsvDelimiter = ','): string[][] {
   const records: string[][] = [];
   let record: string[] = [];
   let field = '';
@@ -41,7 +44,7 @@ export function parseCsv(text: string): string[][] {
     if (ch === '"') {
       inQuotes = true;
       i += 1;
-    } else if (ch === ',') {
+    } else if (ch === delimiter) {
       endField();
       i += 1;
     } else if (ch === '\r' || ch === '\n') {

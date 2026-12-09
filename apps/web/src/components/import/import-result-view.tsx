@@ -1,3 +1,4 @@
+import { formats } from '@nett/server';
 import { ErrorState } from '@/components/nett/error-state';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { loadImport } from '@/lib/data/imports';
@@ -31,7 +32,9 @@ export async function ImportResultView({ params, searchParams }: ImportResultVie
       {result.status === 'reconciled' || result.status === 'duplicate_file' ? (
         <ReconciledResult result={result} today={viewer.today} />
       ) : null}
-      {result.status === 'held' ? <HeldResult result={result} today={viewer.today} /> : null}
+      {result.status === 'held' ? (
+        <HeldResult result={result} today={viewer.today} learningOn={formats.formatLearningOn()} />
+      ) : null}
       {result.status === 'failed' ? <FailedResult /> : null}
     </div>
   );
