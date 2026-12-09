@@ -1831,6 +1831,16 @@ Engineering calls inside it:
 
 **Owner decision (10 Dec 2026).** Without Supabase's paid custom domain, Google shows the project's `supabase.co` host during Google sign-in. Accepted for launch; revisit after it.
 
+## D-179 TestFlight builds come from one hand-started workflow behind an approval, and App Store Connect setup is code
+
+The repository is public, so the App Store Connect key lives only in the `testflight` environment, and **the environment is the guard**: it deploys from `main` only (selected branch, not "protected branches"), asks the owner to approve each run before a job can read a secret, and lets no administrator bypass it. A run on another branch uses that branch's copy of the workflow, so the file cannot be the guard; a test keeps the file on `main` honest (started by hand, one job behind the environment, GitHub-hosted runners only, no expressions inside scripts). Signing is automatic through the key (cloud-managed certificates), so no certificate or profile is stored anywhere. Build numbers come from App Store Connect (one more than its highest) and runs never overlap; a run right after another can still pick a number Apple has not finished receiving, and Apple then refuses that upload loudly. The workflow refuses to sign anything but `com.nettsavings.app`.
+
+Bundle ids, capabilities, the subscription group and product, its Sri Lanka-only availability and the internal TestFlight group are set by `scripts/appstore/setup.ts` from `config.ts`: a dry run by default, idempotent, and it reports what differs instead of overwriting it. The app record, the price, the free trial, the app's availability, age rating and App Privacy stay on App Store Connect's website, where the API has no endpoint or the choice is the owner's. Details: [appstore/README.md](appstore/README.md).
+
+**The approval is the owner's, by rule as well as by setting.** The required reviewer is the owner's account, and the agents that build Nett act through that same account, so GitHub cannot tell an agent's approval from his. Self-approval must stay possible for a one-person team, so the rule is written instead: no agent ever approves a `testflight` deployment; the owner approves each run in GitHub himself.
+
+Cost: the first run checks the two things that cannot be tested before the key exists (signing without a development certificate on the runner, and APNs production in the exported build).
+
 ## D-180 One hourly `jobs` function for the work that needs a vendor's key, and one queue for what deletion leaves behind
 
 Billing, news and sign-in each have hourly work that calls a vendor with a secret key: re-reading missed renewals, syncing news contacts and sending welcome and tip emails, and removing what a deleted account left with RevenueCat, Resend and Apple. The web's hourly tick (`/api/cron/tick`) cannot do it without spreading those keys to the web app, and `nett.call_app` only reaches the web. So:
