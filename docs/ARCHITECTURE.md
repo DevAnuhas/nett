@@ -41,7 +41,7 @@ Pinned artefacts referenced below:
 ```
 apps/web/                     Next.js 16 App Router PWA (UI, server actions, route handlers), app.nettsavings.com
 apps/site/                    Next.js website on nettsavings.com (marketing, blog, MCP docs, legal); no sign-in, no data
-apps/mcp/                     MCP on mcp.nettsavings.com: xmcp, one thin file per tool over packages/mcp (docs/mcp-server.md)
+apps/mcp/                     MCP on mcp.nettsavings.com: an xmcp app serving packages/mcp's handler unchanged (docs/mcp-server.md, D-167)
 packages/core/                Pure domain logic. No IO.
   src/types.ts  money.ts      [orchestrator]  pinned contracts
   src/parsers/**              [parsers]       bank plug-ins + fixtures + merchant normaliser
