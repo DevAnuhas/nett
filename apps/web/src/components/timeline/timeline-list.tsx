@@ -21,7 +21,7 @@ export function TimelineList({ items, query, today, ownPlaces }: TimelineListPro
     <div className="flex flex-col gap-6">
       {groupByDay(items).map((group) => (
         <section key={group.date} aria-labelledby={`day-${group.date}`} className="flex flex-col gap-2">
-          <h2 id={`day-${group.date}`} className="px-1 text-sm font-medium text-muted-foreground">
+          <h2 id={`day-${group.date}`} className="px-1 text-base font-semibold text-foreground">
             {dayHeading(group.date, today)}
           </h2>
           <List aria-labelledby={`day-${group.date}`}>
