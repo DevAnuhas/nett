@@ -85,9 +85,13 @@ struct AmountTextTests {
     #expect(ink.height < full.size.height, "one line")
     #expect(ink.width <= width)
     #expect(ink.height < fullInk.height, "smaller glyphs")
+    // Shrunk, not cut: the same glyphs at a smaller size keep roughly the same shape. The system
+    // font loosens its tracking at small sizes (optical sizing), so the shrunk line measures about
+    // 10% wider for its height (CI, 9 Dec 2026: 10.67 vs 9.72). A truncated line would keep
+    // full-height glyphs in half the width: about half the ratio.
     let ratio = ink.width / ink.height
     let whole = fullInk.width / fullInk.height
-    #expect(abs(ratio - whole) / whole < 0.05, "every glyph, shrunk evenly: \(ratio) vs \(whole)")
+    #expect(abs(ratio - whole) / whole < 0.2, "every glyph, shrunk evenly: \(ratio) vs \(whole)")
   }
 
   @Test("a caller's own floor (the hero's, a widget's) stands: it never shrinks past it")
