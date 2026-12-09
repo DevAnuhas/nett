@@ -26,9 +26,10 @@ final class FormKeyboardTests: XCTestCase {
   func testBackFromTheStartingBalanceKeepsThePrimaryReachable() {
     let app = PreviewApp.addAccountWithCardEnding("4821")
 
+    // The number pad stays up: the page opens from a form whose pad is showing, as in the report.
     let balance = app.buttons["add-account-starting-balance"]
-    XCTAssertTrue(app.scrollTo(balance), "no starting balance row")
-    balance.tap()
+    XCTAssertTrue(
+      app.tapWhereVisible(balance, above: PrimaryAction.button(app)), "no starting balance row above the button")
     for key in ["1", "2", "5", "0", "0"] where app.buttons[key].waitForExistence(timeout: 3) {
       app.buttons[key].tap()
     }

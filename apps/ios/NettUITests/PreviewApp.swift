@@ -206,6 +206,37 @@ extension XCUIApplication {
   /// Where `focus` taps, as a fraction of the field's frame: across the middle, near the bottom.
   static let fieldTapPoint = CGVector(dx: 0.5, dy: 0.85)
 
+  /// Drags the content up in the screen's upper part until part of `element` shows between the
+  /// navigation bar and `obstruction`, then taps that part. On a small phone at the largest text the
+  /// number pad, its bar and the form's button leave the form about 190 pt at the top (10 Dec
+  /// 2026): a swipe from the middle of the screen lands on the button and scrolls nothing, and a
+  /// plain `tap()` on a row the button covers would press the button. Upward only: dragging down at
+  /// the top of a sheet dismisses it.
+  func tapWhereVisible(_ element: XCUIElement, above obstruction: XCUIElement, drags: Int = 20) -> Bool {
+    for _ in 0...drags {
+      if element.exists, let point = visiblePoint(of: element, above: obstruction) {
+        point.tap()
+        return true
+      }
+      let from = coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
+      from.press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.14)))
+    }
+    return false
+  }
+
+  /// The middle of the part of `element` that shows below the navigation bars and above
+  /// `obstruction`, when at least a fingertip of it shows.
+  private func visiblePoint(of element: XCUIElement, above obstruction: XCUIElement) -> XCUICoordinate? {
+    let bars = navigationBars.allElementsBoundByIndex.map(\.frame.maxY).filter { $0 < frame.midY }
+    let top = bars.max() ?? frame.minY
+    let bottom = obstruction.exists ? obstruction.frame.minY : frame.maxY
+    let shownTop = max(element.frame.minY, top)
+    let shownBottom = min(element.frame.maxY, bottom)
+    guard shownBottom - shownTop >= 24 else { return nil }
+    return coordinate(withNormalizedOffset: .zero)
+      .withOffset(CGVector(dx: element.frame.midX, dy: (shownTop + shownBottom) / 2))
+  }
+
   /// Scrolls until `element` can be tapped (at most `swipes` times), toward it: up when it is below
   /// the middle of the screen, down when above.
   func reveal(_ element: XCUIElement, swipes: Int = 4) {
