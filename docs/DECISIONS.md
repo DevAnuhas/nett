@@ -1513,12 +1513,16 @@ See the [iPhone push runbook](ios/PUSH.md) for rollout and disarming.
 
 - **Both limits, the smaller wins.** `available = min(pay left, spending money − upcoming bills)`, shared over the days to the next payday and truncated toward zero. Pay left is income less savings (proposed or confirmed), the plan's set-asides ("Reserved each cycle"), upcoming bills and what was spent before today. Both sides are taken at the start of today, so today's spending comes off today's share once and the existing "over today" line still works.
 - **Upcoming bills** are confirmed recurring charges ([recurring](recurring.md)) with an estimate from today up to the day before the next payday. A weekly charge counts once per week in that window. Nothing unconfirmed counts, and nor does a series detection no longer sees. A charge due on payday itself is left to the new pay.
-- **A late bill counts until it is paid** (delegated decision, below), never from before the cycle started:
+- **A late bill counts until it is paid** (delegated decisions, below), even when it was due before this payday: it was never paid from the last pay.
   - **A day or so late** (within the 1 to 3 days detection allows): detection still expects the series. Its latest passed estimate counts beside the ones to come.
-  - **Later than that:** detection no longer expects the series (it has lapsed). For a series the person confirmed, it keeps the estimate the series missed (`lateSince`), and only that one charge counts, never the series' later ones. It counts until a payment for it posts, or until the date the following charge was due has passed with still no payment. Then the series reads as stopped and nothing counts, so a cancelled subscription does not count forever.
+  - **Later than that:** detection no longer expects the series (it has lapsed). For a series the person confirmed, it keeps the estimate the series missed (`lateSince`). Safe to spend walks the series on from there, each paid date stepping on from its payment when that was late, or from its own date when early.
+    - **A late statement is not a missed payment:** detection reads only cleared statement rows. If every missed date was paid by SMS, by hand or through a feed, the series is current again and its coming estimates count as usual.
+    - **The first date still unpaid** counts, never the ones after it, until a payment for it posts or the date the following charge was due has passed. Then the series reads as stopped and nothing counts, so a cancelled subscription does not count forever.
   - **Unconfirmed patterns** never count; a lapsed one is not even suggested.
-  - **Known limit:** a payment is matched to its bill by merchant and exact amount. A bill paid at a new price is not matched, so for a missed charge it is counted both as the bill and as spending, until the following estimate's date at most.
-- **A bill is counted once, whenever it is paid.** A purchase this cycle with the same merchant and amount, from the cadence's tolerance before an estimate up to today, is that bill's payment, and each purchase pays one bill.
+  - **Known limits:**
+    - A payment is matched to its bill by merchant and exact amount. A bill paid at a new price is not matched, so for a missed charge it is counted both as the bill and as spending, until the following estimate's date at most.
+    - The walk steps a month on from a date (a 31st becomes the 28th or 30th) rather than following detection's own anchor and month-end schedule. A series anchored on the 31st that missed 28 Feb reads as stopped after 28 Mar instead of 31 Mar.
+- **A bill is counted once, whenever it is paid.** A purchase with the same merchant and amount, from the cadence's tolerance before an estimate up to today (before the following charge's own window), is that bill's payment, and each purchase pays one bill. That includes a bill paid a day or two before payday: it was the last pay's spending, so it is not counted again as a bill in the new cycle.
   - **Paid before today:** it is in spending already, so the bill no longer counts.
   - **Paid today:** the bill still counts today, and that payment's transactions (`paidTodayIds`) are taken out of today's spending. Their whole outflow goes back on the spending-money side, split or project-tagged alike, because the bill counts it whole. Tomorrow it is simply spending. This holds when detection has already seen today's payment too (a statement covering today, imported today): the charge's latest evidence is that transaction.
   - **Why:** without this, a bill paid on its due date came off today's share as well and read as "over today" (found in review).
@@ -1539,9 +1543,10 @@ See the [iPhone push runbook](ios/PUSH.md) for rollout and disarming.
 
   The reverse writes no activity row of its own.
 
-- **Today's spending is put back once, and only as spending.** The start-of-day balance puts back each of today's transactions per transaction (`spendingMoneyAtStartOfDay`), over the places that make up spending money:
-  - **Net no more than what it spent:** its net over those places goes back whole. A purchase goes back whole, and money moved between counted places, such as an ATM withdrawal from the bank into cash, nets to its fee.
+- **Today's spending is put back once, and only as spending.** The start-of-day figure is the spending money now plus each of today's transactions' effect on it, cut to what it spent (`spendingMoneyAtStartOfDay`):
+  - **Net no more than what it spent:** its effect goes back whole. A purchase goes back whole, and money moved between counted places, such as an ATM withdrawal from the bank into cash, nets to its fee.
   - **A larger net is cut to what it spent:** a transfer to savings puts back its fee, not the money moved, and a payment split with a friend puts back only the person's own share.
+  - **A card counts only for what it owes:** a payment into a card counts up to the debt it cleared, and a purchase on it up to the debt it made. A payment that puts a card into credit is money leaving spending money, like a transfer to savings: only its fee goes back.
 - **Unknown is not zero.** Until one spending bank account or wallet has a known balance (a statement or a typed starting balance, B1), the spending-money side is skipped and the pay alone sets the number. The cash wallet alone does not count, because it reads zero until it is counted. Otherwise a new user with SMS-only accounts would read "used up".
 - **Whole rupees, cut down (the owner, 9 December: "cents on an estimate is false precision").** The daily share and today's figure are whole currency units. They are cut down toward zero, never rounded to the nearest. That is an interpretation: a share rounded up could promise money that is not there. Core does it once (`truncateToWholeMajor`, by the currency's exponent, so it is right for JPY and KWD too). The contract carries the cut value, so the web and the iPhone show the same number. "Over by" stays exact: it is real spending measured against the whole share. The other amounts in the explanation (what is left, the bills) stay exact too. If the owner meant the nearest rupee, only `truncateToWholeMajor`'s callers change.
 - **No payday, no placeholder.** Before a payday, Home shows one line and no number, not even a dash (it read as a broken skeleton bar). Someone who has added any bank account, card or wallet is never asked to add one, even when Nett knows it only from SMS; the old check asked anyone without a known balance. Only someone with no account gets a different line, and Home's "Add an account" button with it.
@@ -1552,6 +1557,8 @@ See the [iPhone push runbook](ios/PUSH.md) for rollout and disarming.
 1. Installed iPhone builds keep the 30-day figure before a payday until the iPhone reads `state` (below).
 2. The figure is cut down to whole units, never rounded up.
 3. A late, unpaid confirmed bill counts until it is paid; a series that misses a second time is treated as stopped (above). This changed the code: at first a late bill was left out, and then it counted only within detection's 1 to 3 days.
+   - A series whose statement is late but whose missed dates were paid by SMS, by hand or through a feed is current again, and its coming bills count.
+   - A bill missed before payday and still unpaid keeps counting after payday.
 4. Once payday is late, what is left is today's limit.
 5. The migration switches today's savings destinations off once, unless the person set the switch, and records each one.
 
