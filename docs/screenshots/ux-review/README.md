@@ -48,7 +48,7 @@ Two separate problems:
    - The dotted "estimated" styling doesn't save it: the app states a precise figure that is wrong.
    - Fix: until the first statement, show the movement instead of a balance. Example: "−Rs 52,977.49 since 5 Sep · balance after your first statement".
    - Keep Safe to spend out of the hero ("—" plus the reason) while no account has a verified anchor.
-   - This needs a flag from the server (balance known vs only deltas): `AccountSummary` and `SafeToSpend`. Structural, so I didn't change it. UI sites: `apps/web/src/components/home/account-row.tsx:38` and `apps/web/src/components/home/safe-to-spend-hero.tsx:15`.
+   - This needs a flag from the server (balance known vs only deltas). Safe to spend has its half since D-129: it never reads a balance it doesn't know (until a spending account has a known balance, the pay alone sets the figure), and before a payday it shows no figure, only why (`SafeToSpend.state`, `apps/web/src/components/home/hero-no-payday.tsx`). `AccountSummary` still has no such flag: `apps/web/src/components/home/account-row.tsx`.
 
 ## Should-fix
 
