@@ -141,9 +141,9 @@ function gateJob(check: string, work: string): RegExp {
 }
 
 /** A work job: runs only when the change check says the app is touched. */
-function workJob(id: string): RegExp {
+function workJob(id: string, needs = 'changes'): RegExp {
   return new RegExp(
-    `^ {2}${id}:\\n(?: {4}name: [^\\n]+\\n)? {4}needs: changes\\n {4}if: needs\\.changes\\.outputs\\.ios == 'true'\\n`,
+    `^ {2}${id}:\\n(?: {4}name: [^\\n]+\\n)? {4}needs: ${needs}\\n {4}if: needs\\.changes\\.outputs\\.ios == 'true'\\n`,
     'mu',
   );
 }
@@ -165,7 +165,10 @@ describe('the workflow', () => {
 
   it('runs the work only for an app change, and never lets a work job pass by ignoring its failure', async () => {
     const yml = await repoText('.github/workflows/ios.yml');
-    expect([workJob('generated-checks').test(yml), workJob('build').test(yml)]).toStrictEqual([true, true]);
+    expect([
+      workJob('generated-checks').test(yml),
+      workJob('build', String.raw`\[changes, generated-checks\]`).test(yml),
+    ]).toStrictEqual([true, true]);
     expect(yml).not.toMatch(/continue-on-error/u);
   });
 });
