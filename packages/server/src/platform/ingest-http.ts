@@ -154,7 +154,8 @@ async function countCall(sql: Sql, actor: Actor, deviceId: string, now: Date): P
 
 /**
  * What the audit row records about the result: never ids or ledger data, never the text. A delivery
- * id reused for another message is flagged (never the id itself), so a client bug shows in Activity.
+ * id reused for another message is flagged (never the id itself). The flag is for whoever reads the
+ * audit log: Activity does not show audit details.
  */
 export function resultAudit(result: IngestSmsResult): Record<string, unknown> {
   const outcome = result.detail?.outcome;

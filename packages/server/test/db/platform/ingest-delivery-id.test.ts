@@ -1,8 +1,10 @@
 /**
  * Per-delivery dedupe (D-133) through the real endpoint and ingest: with a delivery id, only the
- * same id within 31 days is a retry, so identical alerts with different ids are separate messages;
- * without one, the same text within ±15 minutes stays one message, as before ids. Each test makes
- * its own owner and phone. Synthetic ComBank texts only.
+ * same id with the same sender and text within 31 days is a retry, so identical alerts with
+ * different ids are separate messages, and an id reused with another text is stored and flagged in
+ * the audit log; without one, the same text within ±15 minutes stays one message, as before ids;
+ * and the same text with and without an id within ±15 minutes is one message. Each test makes its
+ * own owner and phone. Synthetic ComBank texts only.
  */
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createDevice } from '../../../src/access.ts';
