@@ -39,7 +39,13 @@ type MonthlyItem =
   | { kind: 'savings'; label: string; percentBp: number }; // 1..10000
 ```
 
-Amounts are integer minor units through `money.ts` (typed with the shared parser, D-058), each at most 100,000,000.00. A picture that fails validation is refused whole, never trimmed. "Last working day" paydays are not in version 1: Sri Lanka's bank and Poya holidays would need a calendar Nett does not keep.
+Amounts are integer minor units through `money.ts` (typed with the shared parser, D-058), each more than 0 and at most 100,000,000.00. A picture that fails validation is refused whole, never trimmed. "Last working day" paydays are not in version 1: Sri Lanka's bank and Poya holidays would need a calendar Nett does not keep.
+
+The check is `parsePicture(input, catalog)`. It answers `{ ok: true, picture }` or `{ ok: false, problems }`, listing every problem as a path (`monthly.2.label`, `''` for the picture itself) and one code from `PICTURE_PROBLEMS`, which each app words for itself and the server answers as `invalid_input`. The picture it returns is a fresh copy holding only the shape's keys.
+
+- **The catalog comes in as data** (`INSTITUTIONS` on the server, the same rows on a device), because the catalog module reads the parser registry, which never ships to the browser; only its banks and wallets can be picked (D-194).
+- **Strict:** a key the shape lacks is refused, and so is a list longer than its limit, without reading its items (D-194).
+- **Labels** lose the Unicode White_Space around them, then hold 1 to 40 code points and no control character or lone surrogate, counted the way Postgres and Swift count (D-195).
 
 ## 3. The reveal: one pure estimate
 
@@ -56,9 +62,11 @@ daysLeft    = nextPayday − today
 assumedSpent = leftover ≤ 0 ? 0 : leftover − daily × daysLeft   (the even share of the days already gone, plus the rounding)
 ```
 
-It assumes the person has spent evenly since payday, so it spreads the month's leftover over the whole cycle, not over the days left (proposed, owner to confirm: D-182). It returns `{ daily, leftover, cycleDays, nextPayday, assumedSpent }`. A negative leftover shows 0 and says the month's payments are more than the salary; a savings amount above the salary is refused at step 4. With no salary it shows nothing and asks for it.
+It assumes the person has spent evenly since payday, so it spreads the month's leftover over the whole cycle, not over the days left (proposed, owner to confirm: D-182). It returns `{ state: 'estimate', daily, leftover, cycleDays, lastPayday, nextPayday, daysLeft, assumedSpent }`, amounts as `Money` and days as `YYYY-MM-DD`. A negative leftover shows 0 and says the month's payments are more than the salary; a savings amount above the salary is refused at step 4. With no salary it returns `{ state: 'no_salary' }`: it shows nothing and asks for it. `today` is the moment; its calendar date in `timeZone` is today, and a zone it does not know reads as Asia/Colombo, as everywhere in planning.
 
-**The same numbers on both apps:** the iPhone app ports the function to Swift, and both run one shared vectors file, `packages/core/fixtures/onboarding-estimate.json`, with an export script like the sender vectors'. A vector change fails whichever side was not updated. The vectors include payday 29, 30 and 31 in February of a leap and a common year (Swift's `DateComponents` rolls 31 February into March unless clamped), today being payday, the day before payday, a negative leftover, savings at 100 %, and the largest amounts. The time zone is the device's before sign-up; the save stores it on the profile when the profile has none, so the server computes the same dates.
+**The same numbers on both apps:** the iPhone app ports the function to Swift, and both run one shared vectors file, `packages/core/fixtures/onboarding-estimate.json`, with an export script like the sender vectors'. A vector change fails whichever side was not updated. The vectors include payday 29, 30 and 31 in February of a leap and a common year (Swift's `DateComponents` rolls 31 February into March unless clamped), payday 31 in a 30-day month, today being payday, the days either side of it, a negative leftover, savings at 100 % and fixed at the whole salary, the largest amounts, and moments either side of midnight in Colombo read in Colombo, UTC and zones behind and ahead of both. The time zone is the device's before sign-up; the save stores it on the profile when the profile has none, so the server computes the same dates.
+
+**How the vectors are made.** They are written by hand in `packages/core/src/onboarding-vectors.ts`, each figure worked out on paper, so the test checks the function against them and never against itself. Each is `{ why, picture, today, timeZone, expected }`: `today` an ISO 8601 UTC instant with milliseconds (`2027-04-24T18:30:00.000Z`), `expected` exactly the function's result. `bun scripts/export-onboarding-vectors.ts` writes the JSON and refuses a vector the function or `parsePicture` disagrees with; `--check` says whether the file drifted. `bun run test` fails when the file differs from what the script writes or when a case this section promises is missing (`packages/core/test/onboarding-vectors.test.ts`). To change a vector: edit the TypeScript, run the script, commit both.
 
 ## 4. Saving the picture (step 6)
 

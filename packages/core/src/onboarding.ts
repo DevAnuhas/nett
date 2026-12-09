@@ -95,7 +95,7 @@ const AMOUNT_KEYS = ['minor', 'currency'] as const;
 const PAYMENT_KEYS = ['kind', 'label', 'amount'] as const;
 /** A savings item's keys, and those read from an item whose kind is unknown. */
 const ITEM_KEYS = ['kind', 'label', 'amount', 'percentBp'] as const;
-/** One Unicode White_Space character: Swift reads the same property (`Unicode.Scalar.Properties.isWhitespace`). */
+/** One Unicode White_Space character: Swift reads the same property (`Unicode.Scalar.Properties.isWhitespace`, D-195). */
 const WHITE_SPACE = /^\p{White_Space}$/u;
 /** Controls (tab, newline, NUL, DEL, C1) and lone surrogates: nothing a one-line label holds, or Postgres stores. */
 const BAD_CHARACTER = /[\p{Cc}\p{Cs}]/u;
@@ -263,7 +263,7 @@ function readLabel(value: unknown, path: string, problems: Problems): string | u
     return undefined;
   }
   // Code points on purpose, not graphemes: what Postgres's char_length and Swift's unicodeScalars.count
-  // count, so the server, the database and both apps agree on every label (D-194).
+  // count, so the server, the database and both apps agree on every label (D-195).
   // oxlint-disable-next-line typescript/no-misused-spread -- see above
   if ([...label].length > MAX_LABEL_LENGTH) {
     problems.add(path, 'too_long');

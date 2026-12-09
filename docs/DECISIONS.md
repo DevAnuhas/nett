@@ -1888,3 +1888,23 @@ Apple's revocation (App Store 5.1.1(v)) needs a refresh token, and Supabase keep
 ## D-187 "Hide my email" is its own account at launch
 
 **Proposed; owner to confirm.** An Apple relay address is a different address, and Supabase links accounts only on the same verified email, so a relay sign-in and a real-address sign-in are two accounts. Manual linking would add an account-merging flow before launch for a rare case; Settings shows which address an account uses instead.
+
+## D-194 The picture check runs on the device too, so it takes the catalog as data
+
+The reveal and the check of what a person typed run in the browser before sign-up (D-181), but `institutions.ts` reads the parser registry, which never ships to the browser. So `onboarding.ts` imports none of it: `parsePicture(input, catalog)` takes the catalog's rows (`INSTITUTIONS` on the server, the same rows as data on the web page and in the iPhone app's own catalog) and accepts only their banks and wallets. An unknown code and a card network's get the same answer (`not_bank_or_wallet`), so a device holding only the bank and wallet rows answers exactly as the server does.
+
+- **Strict, and every problem at once.** A key the shape lacks is refused rather than dropped, so a misspelt field never saves as missing. The answer lists every problem with its path and a code from `PICTURE_PROBLEMS`, so each app can point at the field. A list longer than its limit is refused without reading its items, which bounds the work on anything the server receives.
+- **Amounts are more than 0.** A monthly payment of nothing is no payment, and it would sit in the plan as a reserved item that reserves nothing.
+- **Savings and salary are compared only when both are valid,** so a bad salary is reported once, as the salary's problem. A fixed savings amount with no salary is allowed: the reveal asks for the salary instead.
+
+Cost: callers pass one more argument, and a device needs the catalog's codes and kinds, which it already has for the tiles.
+
+## D-195 Labels are trimmed and counted the way Postgres and Swift count
+
+A label is checked in three places (the browser, the server, the iPhone app) and stored in a fourth (Postgres), so its rules use only what all four read the same way:
+
+- **Trimmed of Unicode White_Space** at both ends (`\p{White_Space}` in JavaScript, `Unicode.Scalar.Properties.isWhitespace` in Swift), not each language's own idea of a space: JavaScript's `trim` drops U+FEFF and Swift's does not. The trim scans in from each end; a trim regex such as `/\s+$/` backtracks quadratically, and a long padded label took 24 seconds to check.
+- **1 to 40 code points** after trimming: what Postgres's `char_length` and Swift's `unicodeScalars.count` count. Graphemes would match what a person sees, but each platform segments them with its own Unicode tables, which change between versions; JavaScript's `length` counts UTF-16 units, so an emoji would count twice.
+- **No control characters or lone surrogates** (`\p{Cc}`, `\p{Cs}`): a label is one line, and Postgres refuses NUL in text, so the save would fail at its last step.
+
+Cost: a label of emoji built from several code points each (a family, a flag) is refused before 40 symbols show on screen.
