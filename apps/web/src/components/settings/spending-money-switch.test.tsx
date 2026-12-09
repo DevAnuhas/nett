@@ -53,6 +53,17 @@ describe('<SpendingMoneySwitch>', () => {
     expect(control().getAttribute('aria-checked')).toBe('true');
   });
 
+  it('follows a new setting from the server, such as Plan switching a savings account off', () => {
+    const onChange = action({ ok: true, data: null });
+    const { rerender } = render(
+      <SpendingMoneySwitch accountId={ID} accountName="Sample savings" checked onChange={onChange} />,
+    );
+    rerender(
+      <SpendingMoneySwitch accountId={ID} accountName="Sample savings" checked={false} onChange={onChange} />,
+    );
+    expect(control().getAttribute('aria-checked')).toBe('false');
+  });
+
   it('goes back and says why when the change is refused', async () => {
     const onChange = action(REFUSED);
     render(<SpendingMoneySwitch accountId={ID} accountName="Sample savings" checked onChange={onChange} />);

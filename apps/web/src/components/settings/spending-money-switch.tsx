@@ -22,6 +22,12 @@ export function SpendingMoneySwitch({ accountId, accountName, checked, onChange 
   const id = useId();
   const hydrated = useHydrated();
   const [on, setOn] = useState(checked);
+  // A new setting from the server (Plan switching a savings account off, another device) wins.
+  const [shown, setShown] = useState(checked);
+  if (checked !== shown) {
+    setShown(checked);
+    setOn(checked);
+  }
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const handleChange = useCallback(

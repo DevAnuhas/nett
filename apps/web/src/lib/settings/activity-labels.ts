@@ -144,6 +144,11 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ['app.recurring_decision', 'You reviewed a recurring charge'],
   ['system.apns_canary_claim', 'Nett started your iPhone notification test'],
   ['system.apns_canary_result', 'Nett recorded the iPhone notification test result'],
+  // Written by migration 20261209070000's switch-off (D-129), not by any TypeScript.
+  [
+    'system.spending_money_off',
+    'Nett stopped counting an account toward Safe to spend, as savings move into it',
+  ],
   ['ingest.sms', 'Phone sent a bank SMS'],
   ['ingest.test', 'Phone sent a test alert'],
   ...prefixed('mcp', AGENT),
