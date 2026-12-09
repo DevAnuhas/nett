@@ -59,6 +59,7 @@ const ALWAYS_OPEN: Readonly<Record<AlwaysOpenCall, true>> = {
   'subscription.refresh': true,
   'news.consent': true,
   'onboarding.save': true,
+  'auth.apple_code': true,
   'profile.update': true,
   devices: true,
   'shortcut.setup': true,

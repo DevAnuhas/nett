@@ -131,6 +131,7 @@ describe('the always-open calls, as data', () => {
     expect([...ALWAYS_OPEN_CALLS].toSorted()).toStrictEqual(
       [
         'account.delete',
+        'auth.apple_code',
         'devices',
         'export',
         'news.consent',

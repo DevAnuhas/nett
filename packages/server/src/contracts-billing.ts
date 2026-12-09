@@ -23,8 +23,9 @@ export interface SubscriptionView {
 /**
  * What stays open whatever the subscription's state (billing.md §4, D-173): reading the profile and
  * the subscription; refresh; the news switch (withdrawing consent is never paywalled); onboarding's
- * save (the account is saved before the paywall, D-172); profile and Track from; devices, the
- * Shortcut's setup and push tokens (capture keeps working); export; sign out; deleting the account.
+ * save (the account is saved before the paywall, D-172); sending Apple's sign-in code (so deletion
+ * can revoke Apple); profile and Track from; devices, the Shortcut's setup and push tokens (capture
+ * keeps working); export; sign out; deleting the account.
  */
 export type AlwaysOpenCall =
   | 'profile.read'
@@ -32,6 +33,7 @@ export type AlwaysOpenCall =
   | 'subscription.refresh'
   | 'news.consent'
   | 'onboarding.save'
+  | 'auth.apple_code'
   | 'profile.update'
   | 'devices'
   | 'shortcut.setup'

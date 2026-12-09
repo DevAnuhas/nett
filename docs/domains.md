@@ -25,15 +25,17 @@ All three Vercel projects belong to the one Vercel account that owns `nett`. Fun
 
 ## 3. Sign-in, links and passkeys after the move
 
-| Setting                    | Value                                                                               |
-| -------------------------- | ----------------------------------------------------------------------------------- |
-| Supabase Auth Site URL     | `https://app.nettsavings.com`                                                       |
-| Redirect allow-list        | `https://app.nettsavings.com/**`, `nett://auth/callback`                            |
-| OAuth consent page         | `/oauth/consent` on the Site URL                                                    |
-| Passkey relying party id   | `app.nettsavings.com`, origin `https://app.nettsavings.com`                         |
-| iPhone associated domains  | `applinks:app.nettsavings.com`, `webcredentials:app.nettsavings.com`                |
-| Apple app site association | Served by the web app on `app.nettsavings.com` for `FMS4W53T57.com.nettsavings.app` |
-| Functions' `NETT_APP_URL`  | `https://app.nettsavings.com`                                                       |
+| Setting                    | Value                                                                                                                                                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Supabase Auth Site URL     | `https://app.nettsavings.com`                                                                                                                                                                                                                           |
+| Redirect allow-list        | `https://app.nettsavings.com/**`, `nett://auth/callback`                                                                                                                                                                                                |
+| OAuth consent page         | `/oauth/consent` on the Site URL                                                                                                                                                                                                                        |
+| Passkey relying party id   | `app.nettsavings.com`, origin `https://app.nettsavings.com`                                                                                                                                                                                             |
+| Sign in with Apple (web)   | Services ID `com.nettsavings.app.web`, website domain `qvyiwmqswyertmqhqugc.supabase.co`, return URL `https://qvyiwmqswyertmqhqugc.supabase.co/auth/v1/callback`; Supabase's Apple provider lists `com.nettsavings.app.web`, then `com.nettsavings.app` |
+| Google sign-in             | Web client: origin `https://app.nettsavings.com`, redirect the Supabase callback above; iOS client for `com.nettsavings.app`; both ids in Supabase's Google provider, the web client first                                                              |
+| iPhone associated domains  | `applinks:app.nettsavings.com`, `webcredentials:app.nettsavings.com`                                                                                                                                                                                    |
+| Apple app site association | Served by the web app on `app.nettsavings.com` for `FMS4W53T57.com.nettsavings.app`                                                                                                                                                                     |
+| Functions' `NETT_APP_URL`  | `https://app.nettsavings.com`                                                                                                                                                                                                                           |
 
 - **Passkeys are enrolled again.** A passkey is bound to its relying party id, so passkeys made for `nett-ledger.vercel.app` stop working. There are no active users, so nobody is locked out; after the move the shell offers a passkey after the first code or link sign-in, as it does today.
 - **The `nettledger.com` preparation is removed everywhere it exists:** the hosts in the iPhone app's configuration and entitlements, their tests and docs.
