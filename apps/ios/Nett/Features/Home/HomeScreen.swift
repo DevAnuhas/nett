@@ -262,34 +262,7 @@ private struct HomeList: View {
       }
     }
     ForEach(content.accountGroups) { group in
-      Section {
-        ForEach(group.rows) { row in
-          Button {
-            router.open(.account(id: row.id))
-          } label: {
-            HomeAccountRowView(row: row)
-          }
-          .buttonStyle(.plain)
-          if row.offersImport {
-            Button("Import a statement to see the balance") { router.open(.importFile) }
-              .font(.subheadline)
-              .tint(Color.palette.accent)
-          }
-        }
-      } header: {
-        HStack(alignment: .firstTextBaseline) {
-          Text(group.title)
-          Spacer()
-          VStack(alignment: .trailing, spacing: 0) {
-            ForEach(group.totals, id: \.currency) { total in
-              MoneyText(money: total).accessibilityLabel("Total \(total.spokenDescription)")
-            }
-          }
-          .textCase(nil)
-        }
-      } footer: {
-        if let note = group.leftOutNote { Text(note) }
-      }
+      HomeAccountGroupSection(group: group)
     }
   }
 
@@ -301,9 +274,11 @@ private struct HomeList: View {
         router.open(.spending)
       } label: {
         HomeLinkLabel {
-          Text("Spent").foregroundStyle(Color.palette.textPrimary)
-          Spacer(minLength: 8)
-          MoneyText(money: cycle.spent).font(.title3.weight(.semibold))
+          NameAmountRow {
+            Text("Spent").foregroundStyle(Color.palette.textPrimary)
+          } amount: {
+            MoneyText(money: cycle.spent).font(.title3.weight(.semibold))
+          }
         }
       }
       if let remaining = cycle.remaining {
@@ -311,9 +286,11 @@ private struct HomeList: View {
           router.open(.plan)
         } label: {
           HomeLinkLabel {
-            Text("Left this cycle").foregroundStyle(Color.palette.textPrimary)
-            Spacer(minLength: 8)
-            MoneyText(money: remaining)
+            NameAmountRow {
+              Text("Left this cycle").foregroundStyle(Color.palette.textPrimary)
+            } amount: {
+              MoneyText(money: remaining)
+            }
           }
         }
       }

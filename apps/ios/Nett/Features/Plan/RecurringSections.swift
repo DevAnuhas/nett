@@ -80,10 +80,12 @@ private struct RecurringChargeHeading: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       Text(charge.merchant).font(.headline)
-      HStack {
-        MoneyText(money: charge.amount)
+      // The amount stays whole; the cadence goes under it when the line can't hold both.
+      Group {
         if RecurringCadence.known.contains(charge.cadence) {
-          Text(charge.cadence.rawValue.capitalized)
+          AmountPhrase(charge.cadence.rawValue.capitalized) { MoneyText(money: charge.amount) }
+        } else {
+          MoneyText(money: charge.amount)
         }
       }
       .font(.subheadline)

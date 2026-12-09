@@ -42,14 +42,12 @@ private struct SpendingContent: View {
       }
       if let report = model.report {
         Section {
-          HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(model.totalTitle).foregroundStyle(Color.palette.textMuted)
-              if let text = model.periodText {
-                Text(text).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-              }
+          NameAmountRow {
+            Text(model.totalTitle).foregroundStyle(Color.palette.textMuted)
+            if let text = model.periodText {
+              Text(text).font(.subheadline).foregroundStyle(Color.palette.textMuted)
             }
-            Spacer()
+          } amount: {
             MoneyText(money: report.total).font(.title.weight(.semibold))
           }
           .accessibilityElement(children: .combine)
@@ -79,14 +77,12 @@ private struct SpendingContent: View {
         if model.showsProjectsApart {
           Section {
             ForEach(model.projects) { project in
-              HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                  Text(project.name)
-                  if let budget = project.budget {
-                    Text("Budget \(budget.formatted)").font(.subheadline).foregroundStyle(Color.palette.textMuted)
-                  }
+              NameAmountRow {
+                Text(project.name)
+                if let budget = project.budget {
+                  AmountSentence("Budget \(budget.formatted)").font(.subheadline).foregroundStyle(Color.palette.textMuted)
                 }
-                Spacer()
+              } amount: {
                 MoneyText(money: project.spent)
               }
               .accessibilityElement(children: .combine)
@@ -153,9 +149,9 @@ private struct SpendingRowView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .firstTextBaseline) {
+      NameAmountRow {
         Text(row.label)
-        Spacer(minLength: 8)
+      } amount: {
         MoneyText(money: row.total)
       }
       Text(row.countText).font(.subheadline).foregroundStyle(Color.palette.textMuted)
@@ -163,8 +159,7 @@ private struct SpendingRowView: View {
         ProgressView(value: Double(cap.percent), total: 100)
           .tint(cap.over ? Color.palette.warning : Color.palette.accent)
           .accessibilityHidden(true)
-        Text(cap.text)
-          .speakingAmounts(of: cap.text)
+        AmountSentence(cap.text)
           .font(.subheadline)
           .fontWeight(cap.over ? .semibold : .regular)
           .foregroundStyle(cap.over ? Color.palette.warning : Color.palette.textMuted)

@@ -3,8 +3,9 @@ import SwiftUI
 
 /// Settings → Accounts and Home's rows on the web (`components/settings/accounts-section.tsx`,
 /// `components/home/account-groups.tsx`): money places in Everyday and Savings & investments, each
-/// with a quiet total, a freshness chip on every balance (D-040), and Add account. Rows are Home's
-/// own (`HomeAccountRowView` over `HomeAccounts.groups`), so both screens say the same thing.
+/// with a quiet total, a freshness chip on every balance (D-040), and Add account. Groups, rows and
+/// totals are Home's own (`HomeAccountGroupSection` over `HomeAccounts.groups`), so both screens say
+/// the same thing.
 struct AccountsScreen: View {
   @Environment(AppServices.self) private var services
 
@@ -16,7 +17,6 @@ struct AccountsScreen: View {
 }
 
 private struct AccountsList: View {
-  @Environment(Router.self) private var router
   @State private var model: AccountsModel
   @State private var addingAccount = false
 
@@ -32,35 +32,7 @@ private struct AccountsList: View {
           .foregroundStyle(Color.palette.textMuted)
       }
       ForEach(model.groups) { group in
-        Section {
-          ForEach(group.rows) { row in
-            Button {
-              router.open(.account(id: row.id))
-            } label: {
-              HomeAccountRowView(row: row)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens the account")
-            if row.offersImport {
-              Button("Import a statement to see the balance") { router.open(.importFile) }
-                .font(.subheadline)
-                .tint(Color.palette.accent)
-                .frame(minHeight: 44)
-            }
-          }
-        } header: {
-          HStack(alignment: .firstTextBaseline) {
-            Text(group.title)
-            Spacer()
-            VStack(alignment: .trailing, spacing: 0) {
-              ForEach(group.totals, id: \.currency) { total in
-                MoneyText(money: total).accessibilityLabel("Total \(total.spokenDescription)")
-              }
-            }
-          }
-        } footer: {
-          if let note = group.leftOutNote { Text(note) }
-        }
+        HomeAccountGroupSection(group: group)
       }
     }
     .overlay {

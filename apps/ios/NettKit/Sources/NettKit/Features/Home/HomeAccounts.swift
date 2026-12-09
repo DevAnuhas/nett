@@ -10,7 +10,8 @@ public struct FreshnessChip: Hashable, Sendable {
     case verified
     /// Lines after the last statement: "Estimated since 2 Dec".
     case estimated
-    /// A statement place never reconciled: "No statement yet".
+    /// A balance no statement has reconciled (a typed starting balance): "No statement yet". Not
+    /// shown when the balance is unknown: the figure slot's "Balance unknown" already says it.
     case unverified
     /// Any date more than 7 days back: amber with a clock. Old, not wrong.
     case stale
@@ -36,6 +37,40 @@ public enum PlaceFigure: Hashable, Sendable {
   case movement([Money], since: String)
   /// Known only from SMS and nothing has moved yet.
   case nothingTracked
+}
+
+extension PlaceFigure {
+  /// The figure slot of a place whose balance no statement anchors (owner and web owner, 9 Dec 2026).
+  /// Its movement goes on a muted line of its own under the name ("−Rs 17,287.80 since 4 Dec"), so
+  /// it never reads as a negative balance.
+  public static let unknownBalanceLabel = "Balance unknown"
+  /// The line under the name when nothing has moved since tracking began.
+  public static let nothingTrackedLabel = "Nothing tracked yet"
+
+  /// The balances the figure slot shows; nil when the balance is unknown (`unknownBalanceLabel`).
+  public var knownBalances: [Money]? {
+    switch self {
+    case .balance(let balances, _): balances
+    case .movement, .nothingTracked: nil
+    }
+  }
+
+  public var isBalanceKnown: Bool { knownBalances != nil }
+
+  /// What VoiceOver reads for the figure: "142,500 rupees and 50 cents, estimated", "Balance
+  /// unknown, minus 4,520 rupees since 13 Nov", "Balance unknown, nothing tracked yet".
+  public var spoken: String {
+    switch self {
+    case .balance(let balances, let estimated):
+      let amounts = balances.map(\.spokenDescription).joined(separator: ", ")
+      return estimated ? "\(amounts), estimated" : amounts
+    case .movement(let movements, let since) where !movements.isEmpty:
+      let amounts = movements.map { MoneyFormatter.spokenDescription($0, sign: .always) }.joined(separator: ", ")
+      return "\(Self.unknownBalanceLabel), \(amounts) \(since)"
+    case .movement, .nothingTracked:
+      return "\(Self.unknownBalanceLabel), \(Self.nothingTrackedLabel.lowercased())"
+    }
+  }
 }
 
 /// What Home shows for an investment place (D-038): its holdings' value, not the ledger cost.
@@ -82,8 +117,17 @@ public struct HomeAccountRow: Hashable, Sendable, Identifiable {
   public var detail: String?
   public var figure: PlaceFigure
   public var chips: [FreshnessChip]
-  /// Known only from SMS: offer "Import a statement to see the balance".
+  /// Known only from SMS: the row carries its own small "Import a statement" action.
   public var offersImport: Bool
+
+  /// The row's own action when `offersImport` (proposed, 9 Dec 2026): it opens the importer, as the
+  /// separate "Import a statement to see the balance" row did.
+  public static let importLabel = "Import a statement"
+
+  /// What VoiceOver reads after the name: the figure, what kind of place it is, and its chips.
+  public var spokenValue: String {
+    ([figure.spoken, detail].compactMap(\.self) + chips.map(\.label)).joined(separator: ", ")
+  }
 }
 
 /// Everyday money or Savings & investments, with a quiet total.
@@ -98,16 +142,19 @@ public struct HomeAccountGroup: Hashable, Sendable, Identifiable {
   /// Per currency, in currency order; adds up exactly what the rows show. Cards count as what they
   /// owe (their balance is negative). Places whose balance is unknown are left out.
   public var totals: [Money]
+  /// How many places the totals leave out (their balance is unknown).
   public var leftOut: Int
 
   public var id: Key { key }
 
-  /// "1 account without a statement is not in this total." Nil when none was left out.
-  public var leftOutNote: String? {
+  /// What the total leaves out, said in the header under it (owner, 9 Dec 2026: no footnote):
+  /// "1 account not counted", "2 accounts not counted". Nil when every place is counted. Wording
+  /// proposed; the owner confirms it.
+  public var notCountedText: String? {
     switch leftOut {
-    case 0: nil
-    case 1: "1 account without a statement is not in this total."
-    default: "\(leftOut) accounts without a statement are not in this total."
+    case ...0: nil
+    case 1: "1 account not counted"
+    default: "\(leftOut) accounts not counted"
     }
   }
 }
@@ -210,13 +257,15 @@ public enum HomeAccounts {
 
   static func verificationChips(_ verification: AccountVerification, today: LocalDate) -> [FreshnessChip] {
     var chips: [FreshnessChip] = []
+    // No "No statement yet" chip where the balance is unknown: the figure slot's "Balance unknown"
+    // already says it, and the chip repeated it on every such place (owner, 9 Dec 2026).
     if let asOf = verification.verifiedAsOf {
       // An old statement still verifies the past, but the figure has drifted since: amber.
       chips.append(
         FreshnessChip(
           DayText.isStale(asOf, today: today) ? .stale : .verified,
           "Verified to \(DayText.shortDate(asOf, today: today))"))
-    } else {
+    } else if verification.balanceKnown {
       chips.append(FreshnessChip(.unverified, "No statement yet"))
     }
     // Known only from SMS: the movement line says since when, so a second date would repeat it.

@@ -75,10 +75,12 @@ private struct FigureBlock: View {
           .lineLimit(1)
           .foregroundStyle(state.isStale ? Color.palette.textMuted : Color.palette.textPrimary)
         if let overBy = snapshot.overBy {
-          Text(HeroText.overBy(overBy))
-            .speakingAmounts(of: HeroText.overBy(overBy))
+          // A widget can't stack a long line under another: one line, shrinking to fit, so the
+          // amount is never split from its currency or cut short.
+          AmountSentence(HeroText.overBy(overBy))
             .font(.caption2.weight(.medium))
-            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .foregroundStyle(Color.palette.danger)
             .privacySensitive()
         }

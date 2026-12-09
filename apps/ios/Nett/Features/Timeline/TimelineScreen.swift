@@ -260,20 +260,16 @@ private struct TimelineDatesSheet: View {
 }
 
 /// One timeline row: state mark, title, subtitle, open-question marker, signed amount, chevron.
-/// Wraps to a stacked layout at accessibility text sizes so nothing truncates the amount.
+/// The amount stays whole on one line (`NameAmountRow`): it moves under the title when they can't
+/// share a line, and always at accessibility text sizes.
 struct TimelineRowView: View {
   let row: TimelineModel.Row
-  @Environment(\.dynamicTypeSize) private var typeSize
 
   private var item: TransactionListItem { row.item }
 
   var body: some View {
-    let layout =
-      typeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-      : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
     HStack(alignment: .center, spacing: 8) {
-      layout {
+      NameAmountRow(spacing: 12) {
         HStack(alignment: .top, spacing: 10) {
           TimelineStateMark(state: item.state)
           VStack(alignment: .leading, spacing: 2) {
@@ -293,13 +289,11 @@ struct TimelineRowView: View {
             }
           }
         }
-        if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-        VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
-          MoneyText(money: item.amount, sign: .always, byDirection: true)
-            .strikethrough(item.state == .void)
-          if let original = item.original, original.currency != item.amount.currency {
-            MoneyText(money: original).font(.caption)
-          }
+      } amount: {
+        MoneyText(money: item.amount, sign: .always, byDirection: true)
+          .strikethrough(item.state == .void)
+        if let original = item.original, original.currency != item.amount.currency {
+          MoneyText(money: original).font(.caption)
         }
       }
       Image(systemName: "chevron.forward")
