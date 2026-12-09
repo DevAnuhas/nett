@@ -70,7 +70,8 @@ export function savingsHeldBack(cycle: Cycle): Minor {
 
 /**
  * The cycle Safe to spend runs on: the latest one that has started, while today is inside it or
- * the next payday is merely late (up to one default cycle length). Older → none (provisional).
+ * the next payday is merely late (up to one default cycle length). Older → none: Safe to spend
+ * shows no number, and says no recent payday (anyCycleStarted).
  */
 export async function currentCycle(
   ctx: Ctx,
@@ -89,6 +90,13 @@ export async function currentCycle(
   const status = cycleStatus(cycle, today, graceDays);
   if (status === 'stale' || status === 'future') return null;
   return { cycle, overdue: status === 'overdue' };
+}
+
+/** Whether any cycle has started by today: a payday was seen, even if too long ago to run on. */
+export async function anyCycleStarted(ctx: Ctx, today: string): Promise<boolean> {
+  const [row] = await ctx.tx<{ seen: boolean }[]>`
+    select exists (select 1 from nett.pay_cycles where starts_on <= ${today}) as seen`;
+  return row?.seen === true;
 }
 
 /** Complete cycles (ended before today), newest first. */

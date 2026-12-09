@@ -1,10 +1,10 @@
 'use client';
 import { useCallback, useState, useTransition } from 'react';
-import { toast } from 'sonner';
 import type { AgentTokenView, CreatedSecret } from '@nett/server/contracts.ts';
 import { TextField } from '@/components/nett/text-field';
 import { Button } from '@/components/ui/button';
 import { createAgentTokenAction } from '@/lib/actions/settings';
+import { problemToast } from '@/lib/feedback/toasts';
 import { DEFAULT_TOKEN_EXPIRY, expiryDays } from '@/lib/settings/token-expiry';
 import type { TokenExpiry } from '@/lib/settings/token-expiry';
 import { useFormSubmit } from '@/lib/use-form-submit';
@@ -34,7 +34,7 @@ export function AgentTokenForm({
           expiresInDays: expiryDays(expiry),
         });
         if (!result.ok) {
-          toast(result.error.title, { description: result.error.message });
+          problemToast(result.error);
           return;
         }
         onCreated(result.data);

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { MINUS } from '@nett/core/money.ts';
+import { wholeRuns } from '@/lib/testing/whole-runs';
 import { MoneyProse } from './money-prose';
 
 describe('<MoneyProse>', () => {
@@ -17,13 +18,12 @@ describe('<MoneyProse>', () => {
       </p>,
     );
     expect(container.textContent).toBe(text);
-    const kept = [...container.querySelectorAll('span.whitespace-nowrap')].map((el) => el.textContent);
-    expect(kept).toStrictEqual(['Rs 35.4554', `${MINUS}Rs 12,345,678.90`]);
+    expect(wholeRuns(container)).toStrictEqual(['Rs 35.4554', `${MINUS}Rs 12,345,678.90`]);
   });
 
   it('renders the same amount twice in one sentence twice', () => {
     const { container } = render(<MoneyProse text="Rs 1.00 then Rs 1.00" />);
-    expect(container.querySelectorAll('span.whitespace-nowrap')).toHaveLength(2);
+    expect(wholeRuns(container)).toHaveLength(2);
     expect(container.textContent).toBe('Rs 1.00 then Rs 1.00');
   });
 

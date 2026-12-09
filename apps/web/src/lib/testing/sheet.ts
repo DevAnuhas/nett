@@ -16,14 +16,42 @@ export function stubViewport(wide: boolean): void {
 }
 
 /**
- * Ends the closing animation of every sheet still on the page, as a browser does when it finishes.
- * happy-dom runs no CSS animations, and the phone sheet (vaul) closes with one, so without this its
- * content stays mounted and its close focus handling never runs. The desktop dialog has none.
+ * Ends the closing animation of every sheet, picker drawer or confirmation still on the page, as a
+ * browser does when it finishes. happy-dom runs no CSS animations, and the phone sheet (vaul) closes
+ * with one, so without this its content stays mounted, the rest of the page stays hidden from
+ * assistive tech (and from role queries), and its close focus handling never runs. The desktop
+ * dialog has none.
  */
 function endCloseAnimations(): void {
-  for (const sheet of document.querySelectorAll<HTMLElement>('[role="alertdialog"][data-state="closed"]')) {
+  for (const sheet of document.querySelectorAll<HTMLElement>(
+    ':is([role="dialog"], [role="alertdialog"])[data-state="closed"]',
+  )) {
     fireEvent.animationEnd(sheet, { animationName: getComputedStyle(sheet).animationName });
   }
+}
+
+/**
+ * Lets every closing sheet or picker drawer leave the page, as it does when its animation ends: for
+ * a phone picker that closes inside a sheet that stays open.
+ */
+export async function finishClosing(): Promise<void> {
+  await act(async () => {
+    endCloseAnimations();
+  });
+}
+
+/**
+ * Lets Radix give focus back after a sheet, dialog or confirmation leaves the page: its FocusScope
+ * does that a task later (its own setTimeout(0)). Await it before checking where focus went, and in
+ * an afterEach after cleanup(), so that late focus move never lands in the next test.
+ */
+export async function focusReturned(): Promise<void> {
+  await act(async () => {
+    // oxlint-disable-next-line promise/avoid-new -- one task later, after Radix's own setTimeout(0)
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  });
 }
 
 /**
@@ -36,10 +64,5 @@ export async function sheetsClosed(): Promise<void> {
     endCloseAnimations();
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
-  await act(async () => {
-    // oxlint-disable-next-line promise/avoid-new -- one task later, after Radix's own setTimeout(0)
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
-  });
+  await focusReturned();
 }

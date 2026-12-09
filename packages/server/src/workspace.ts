@@ -117,6 +117,8 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
   statement_rows: { reset: 'wiped', what: SOURCES },
   // Learned statement layouts (D-131): layout only, learned from the files they came with.
   learned_formats: { reset: 'wiped', what: SOURCES },
+  // A bank’s SMS sender, bound by the person to an account (D-132).
+  sms_senders: { reset: 'wiped', what: SOURCES },
   bank_feed_sources: { reset: 'wiped', what: SOURCES },
   bank_feed_events: { reset: 'wiped', what: SOURCES },
   bank_feed_batches: { reset: 'wiped', what: SOURCES },

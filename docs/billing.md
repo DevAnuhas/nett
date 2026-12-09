@@ -51,7 +51,7 @@ One row per owner and entitlement. Today there is one entitlement, `nett`.
 
 ### `nett.billing_events`
 
-One row per webhook event id, so a retried delivery is answered without doing the work twice: the event id, its type, its environment, when it arrived and what came of it (`applied`, `duplicate`, `ignored` with a reason). No payload, price, country or store transaction id is kept. Rows older than 90 days are deleted by the hourly tick.
+One row per authenticated webhook event id, so a retried delivery is answered without doing the work twice: the event id, its type, its environment, when it arrived and its state (`processing`, `applied`, or `ignored` with a reason). A retry of a finished event is answered from its row and stores nothing new. Refused calls (a wrong `Authorization`) and RevenueCat's test events are never stored, so nobody outside can fill the table. No payload, price, country or store transaction id is kept. Rows older than 90 days are deleted by the hourly jobs (§5).
 
 ## 4. Access: one pure rule
 
@@ -73,9 +73,9 @@ One row per webhook event id, so a retried delivery is answered without doing th
   - The apps show the paywall in place of every screen except Settings, where the person can see the subscription, Restore Purchases, Manage subscription, export their data, sign out and delete the account.
   - Bank SMS and the Shortcut keep being stored and processed (`ingest` does not check access), so nothing is lost while the subscription is off and the person comes back to a complete ledger. The AI is paused for them (no model calls), so a lapsed account costs nothing; what arrives is filed by rules and questions, and the questions wait for their return.
   - **One check on the server, `billing.requireAccess`,** refuses everything else with `subscription_required`: the app API (HTTP `402`), MCP (`Error (subscription_required): …`) and the web's Server Actions, route handlers and page data alike. An old build, an agent or a hand-made request cannot get around the paywall.
-  - **Always open, whatever the state:** reading the profile and the subscription view; `refresh`; onboarding's save (the account is saved before the paywall, D-172); profile and Track from settings; devices, the Shortcut's setup and push tokens (capture keeps working); export; sign out; account deletion.
+  - **Always open, whatever the state:** reading the profile and the subscription view; `refresh`; the news switch in Settings (withdrawing consent is never paywalled); onboarding's save (the account is saved before the paywall, D-172); profile and Track from settings; devices, the Shortcut's setup and push tokens (capture keeps working); export; sign out; account deletion.
   - The web app shows the same Settings-only state and points to the iPhone app to subscribe, with no price and no purchase link.
-- **A renewal the webhook missed.** When a row says active but `expires_at` has passed while `will_renew` is true, `requireAccess` reads RevenueCat again (at most once an hour per person) before refusing, so a lost renewal event never locks anyone out.
+- **A renewal the webhook missed.** The hourly jobs read RevenueCat again for every row that says active but whose `expires_at` has passed while `will_renew` is true, so a lost renewal event locks nobody out for longer than an hour, and the app's `refresh` fixes it at once. `requireAccess` itself never calls RevenueCat: it only reads the row.
 
 ## 5. The webhook
 
@@ -95,22 +95,24 @@ A new Edge Function, `billing`, in the same Supabase project as `app` and `inges
 4. **Ignore what is not a person.** An app user id that is not a lowercase UUID of an existing user, or is the demo workspace's (an anonymous RevenueCat id, a deleted account), is `200 {"status":"ignored"}`, so RevenueCat does not retry it forever.
 5. **Read the truth, don't trust the event.** For each user the event names (both sides of a `TRANSFER`), the server reads the customer's subscriptions and entitlements from RevenueCat's v2 API (`GET /v2/projects/{project}/customers/{id}/…`, `REVENUECAT_SECRET_KEY`) and replaces the person's row from that answer. Events can arrive late, twice or out of order; reading the current state makes the order irrelevant. RevenueCat delivers at least once, retries five times over about 80 minutes and waits 60 seconds for an answer.
 6. **Say if it failed.** RevenueCat unreachable or answering an error: `503`, and the event's row is removed, so RevenueCat's retry does the work again.
-7. **Answer nothing personal; audit per person.** The response is a status word, never entitlement data. An event that changed a person's row writes one audit row (`billing.webhook`) under that person, with the outcome and never the payload. Refusals, duplicates, ignored and test events are counted in `nett.billing_events` only, so nobody can fill the audit log from outside.
+7. **Answer nothing personal; audit per person.** The response is a status word, never entitlement data. An event that changed a person's row writes one audit row (`billing.webhook`) under that person, with the outcome and never the payload. Ignored events keep only their `billing_events` row; refusals and test events leave nothing.
 
 `TEST` events (RevenueCat's "Send test event") are answered `200 {"status":"test"}` after step 1, with nothing stored.
 
+**The hourly jobs.** Billing's scheduled work runs in the `jobs` Edge Function (D-180), which pg_cron calls hourly through pg_net: re-read the missed renewals above, delete queued RevenueCat customers (§6), prune old events. Every RevenueCat call Nett makes runs in the Supabase functions, so the secret key lives in one place.
+
 ## 6. The API
 
-| Caller           | Call                                   | Does                                                                                                       |
-| ---------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Web              | `billing.getAccess(ctx)`               | The state of §4, `expiresAt`, `willRenew`, `store`                                                         |
-| iPhone app       | `GET /v1/subscription`                 | The same view                                                                                              |
-| iPhone app       | `POST /v1/subscription/refresh`        | Reads RevenueCat for this person now, then answers like `GET`. At most 10 an hour                          |
-| Account deletion | inside `accountDeletion.deleteAccount` | Deletes the RevenueCat customer after the Nett account, best effort; retried from `nett.billing_deletions` |
+| Caller           | Call                                   | Does                                                                                             |
+| ---------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Web              | `billing.getAccess(ctx)`               | The state of §4, `expiresAt`, `willRenew`, `store`                                               |
+| iPhone app       | `GET /v1/subscription`                 | The same view                                                                                    |
+| iPhone app       | `POST /v1/subscription/refresh`        | Reads RevenueCat for this person now, then answers like `GET`. At most 10 an hour                |
+| Account deletion | inside `accountDeletion.deleteAccount` | Queues the RevenueCat customer's deletion (`nett.deletion_followups`); the hourly jobs delete it |
 
 - After a purchase or a restore the app calls `refresh`, so access never waits on a webhook. The webhook is what keeps every other device right.
 - The view is the same shape everywhere (`contracts-billing.ts`), and the app API's fixture ships with its NettKit contract case in the same pull request.
-- **The deletion retry keeps only an id.** Before the auth user is deleted, the use-case writes the lowercase user id into `nett.billing_deletions` on the system path (no owner, no other column). After the account is gone it asks RevenueCat to delete the customer; on success the row goes, on failure the hourly tick retries it. This is its own job, not the storage sweep (D-119 stays about files).
+- **The deletion queues the RevenueCat customer, and the hourly jobs delete it.** Before the auth user is deleted, the use-case writes a `revenuecat_customer` follow-up with the lowercase user id into `nett.deletion_followups` on the system path (D-180). The hourly jobs ask RevenueCat to delete the customer, remove the row on success and retry on failure. The storage sweep (D-119) stays about files, and the web, the app API and the use-case never hold the RevenueCat key.
 - Deleting the account does not stop the App Store billing the person: only they can, in their Apple account. When the state is `trial`, `active` or `grace` and the store is `app_store`, the deletion sheet says so and offers Manage subscription first.
 
 ## 7. Android later
@@ -119,10 +121,10 @@ Nothing in the table, the rule or the webhook is Apple's: Play purchases arrive 
 
 ## 8. Secrets and settings
 
-| Name                      | Where     | What                                                    |
-| ------------------------- | --------- | ------------------------------------------------------- |
-| `REVENUECAT_WEBHOOK_AUTH` | functions | The webhook's `Authorization` value, random, 32+ bytes  |
-| `REVENUECAT_SECRET_KEY`   | functions | A v2 secret key that may read customers and delete them |
-| RevenueCat public key     | iPhone    | Public by design, like the Supabase publishable key     |
+| Name                      | Where                                       | What                                                                                        |
+| ------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `REVENUECAT_WEBHOOK_AUTH` | functions                                   | The webhook's `Authorization` value, random, 32+ bytes                                      |
+| `REVENUECAT_SECRET_KEY`   | functions (`billing` and `app` only use it) | A v2 secret key that may read customers and delete them. Never in the web app or `apps/mcp` |
+| RevenueCat public key     | iPhone                                      | Public by design, like the Supabase publishable key                                         |
 
 Neither secret is ever logged, put in a client or used in a test: tests pass a RevenueCat double.

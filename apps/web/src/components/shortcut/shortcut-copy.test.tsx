@@ -58,6 +58,15 @@ describe('what the Shortcut guide promises', () => {
     expect(text).not.toMatch(/leave Confirm Before Run off/iu);
   });
 
+  it('says each step in numbered words, with no drawing of the Shortcuts app', () => {
+    // The owner's rule: no illustration Nett draws itself. Real screenshots may come later.
+    const { container } = render(<MessageAutomation />);
+    const steps = container.querySelector('ol');
+    expect(steps?.className.split(' ')).toContain('list-decimal');
+    expect(steps?.querySelectorAll(':scope > li')).toHaveLength(5);
+    expect(steps?.querySelector('svg')).toBeNull();
+  });
+
   it('keeps the iOS 26 automation behind a collapsed “On iOS 26?” button', async () => {
     const user = userEvent.setup();
     render(<MessageAutomation />);

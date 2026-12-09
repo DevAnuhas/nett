@@ -199,7 +199,7 @@ Nett's own domain is `nettsavings.com`, and mail is sent through Resend on the o
 | Confirmation           | The website's `/news/confirm` page → `news` function `POST /news/confirm` | The GET shows a button and reveals nothing; the POST subscribes: records consent, creates the Resend contact                                    |
 | Onboarding's save step | The use-case that saves the account (web and app API)                     | Records consent with the account (box ticked by default, `NEWS_OPT_IN_DEFAULT`); no confirmation email, because sign-in just proved the address |
 | Settings switch        | The same use-cases                                                        | Records consent or its withdrawal                                                                                                               |
-| Sync to Resend         | `news` function, on the hourly tick                                       | Creates or updates contacts from the consent records: the address, bank codes, setup progress                                                   |
+| Sync to Resend         | The hourly jobs (`jobs` function, D-180)                                  | Creates or updates contacts from the consent records: the address, bank codes, setup progress                                                   |
 | Welcome and tips       | `news` function                                                           | Welcome after the save step, then tips by bank picks and what is left to set up                                                                 |
 | Unsubscribe in Resend  | Resend webhook → `news` function (signature checked)                      | Records the withdrawal, so Settings never shows a stale switch                                                                                  |
 
@@ -221,7 +221,7 @@ The answers are the same for a new and an already-subscribed address. CORS allow
 
 ### One daily budget
 
-Resend's free plan allows 100 emails a day across everything, sign-in mail included; that, not Supabase's hourly limit (30 an hour, so up to 720 a day), is the real ceiling. So the `news` function counts its own sends and stops at 40 a day (`NEWS_DAILY_CAP`), leaving at least 60 for sign-in. Over the cap, the footer says to try again tomorrow and welcome and tip emails wait for the next day. A paid Resend plan (D-177) lifts both.
+Resend's free plan allows 100 transactional emails a day, sign-in mail and the news function's confirmations, welcome and tips included (Broadcasts are counted separately); that, not Supabase's hourly limit (30 an hour, so up to 720 a day), is the real ceiling. So the `news` function counts its own sends and stops at 40 a day (`NEWS_DAILY_CAP`), leaving at least 60 for sign-in. Over the cap, the footer says to try again tomorrow and welcome and tip emails wait for the next day. A paid Resend plan (D-177) lifts both.
 
 ### DNS
 

@@ -58,30 +58,43 @@ interface QuestionsProps {
   leaves: Leaves;
   /** Holds the decision open, to look at the card while it runs. */
   hold?: Promise<null>;
+  /** Holds the first decision only; `hold` holds every later one. */
+  firstHold?: Promise<null>;
+  /** Whether the page has its own heading (focus's last resort). */
+  pageHeading?: boolean;
 }
 
 /** The Questions page as it draws the section: drawn only while it has cards. */
-function Questions({ cards, result, results = NO_RESULTS, leaves, hold }: QuestionsProps) {
+function Questions({
+  cards,
+  result,
+  results = NO_RESULTS,
+  leaves,
+  hold,
+  firstHold,
+  pageHeading = true,
+}: QuestionsProps) {
   const [shown, setShown] = useState(cards);
   const [refreshed, setRefreshed] = useState<string | null>(null);
   const calls = useRef(0);
   const decide = useCallback(
     async (input: RecurringDecision) => {
-      await hold;
-      const answer = results[calls.current] ?? result;
+      const call = calls.current;
       calls.current += 1;
+      await (call === 0 && firstHold !== undefined ? firstHold : hold);
+      const answer = results[call] ?? result;
       if (answer.ok && leaves === 'before') {
         setShown((now) => now.filter((c) => c.seriesId !== input.seriesId));
       }
       if (answer.ok && leaves === 'after') setRefreshed(input.seriesId);
       return answer;
     },
-    [hold, leaves, result, results],
+    [firstHold, hold, leaves, result, results],
   );
   const visible = refreshed === null ? shown : shown.filter((c) => c.seriesId !== refreshed);
   return (
     <>
-      <h1 tabIndex={-1}>Questions</h1>
+      {pageHeading ? <h1 tabIndex={-1}>Questions</h1> : null}
       {visible.length === 0 ? null : (
         <section aria-labelledby="recurring-suggestions">
           <SectionHeader id="recurring-suggestions" title="Possible recurring charges" focusable />
@@ -222,5 +235,39 @@ describe('<RecurringCard>', () => {
       await hold.promise;
     });
     expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('gives focus back once: a later success that leaves focus on the page does not pull it back', async () => {
+    // A card alone, on a page with no heading, still on the page after it is decided: a success then
+    // has nowhere to send focus. The earlier failure's request was spent when that failure ended.
+    const failing = deferred<null>();
+    const succeeding = deferred<null>();
+    render(
+      <Questions
+        cards={ONE}
+        result={OK}
+        results={FAIL_THEN_OK}
+        leaves="later"
+        firstHold={failing.promise}
+        hold={succeeding.promise}
+        pageHeading={false}
+      />,
+    );
+    const dismiss = within(cardFor('SAMPLE STREAMING')).getByRole('button', { name: 'Dismiss' });
+    dismiss.focus();
+    await decideOn('SAMPLE STREAMING', 'Dismiss');
+    dropFocusToPage();
+    await act(async () => {
+      failing.resolve(null);
+      await failing.promise;
+    });
+    expect(document.activeElement).toBe(dismiss);
+    await decideOn('SAMPLE STREAMING', 'Confirm recurring');
+    dropFocusToPage();
+    await act(async () => {
+      succeeding.resolve(null);
+      await succeeding.promise;
+    });
+    expect(document.activeElement).toBe(document.body);
   });
 });

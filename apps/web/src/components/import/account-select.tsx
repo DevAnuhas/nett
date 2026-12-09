@@ -9,16 +9,19 @@ export interface AccountChoice {
 
 /**
  * "Which account is this statement for?": the person's bank and card accounts, or, with none, where
- * to add one. Shared by learning a layout and by a file that does not name its account.
+ * to add one. Shared by learning a layout, by a file that does not name its account, and (with its
+ * own label) by a bank's SMS sender in Settings.
  */
 export function AccountSelect({
   accounts,
   value,
   onValueChange,
+  label = 'Which account is this statement for?',
 }: {
   accounts: readonly AccountChoice[];
   value: string | null;
   onValueChange: (id: string) => void;
+  label?: string;
 }) {
   const options = useMemo(() => accounts.map((a) => ({ value: a.id, label: a.name })), [accounts]);
   if (accounts.length === 0) {
@@ -26,7 +29,7 @@ export function AccountSelect({
   }
   return (
     <Select
-      label="Which account is this statement for?"
+      label={label}
       options={options}
       value={value}
       onValueChange={onValueChange}

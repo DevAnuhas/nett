@@ -11,7 +11,7 @@
 | The audited call path (`call.ts`): scope denial, invalid input, audit  | `xmcp.config.ts`: endpoint, body limit, CORS            |
 | Token checks (`auth.ts`): personal access tokens, OAuth, session check | The Vercel project `mcp`, region `bom1`                 |
 
-No tool logic, input rule or audit write is copied or rewritten. A tool file only names its tool:
+No tool logic, input rule or audit write is copied or rewritten. A tool file only names its tool, in a few lines:
 
 ```ts
 // apps/mcp/src/tools/get_balances.ts
@@ -27,16 +27,16 @@ export default tool.handler;
 
 Every point is checked by the parity suite (§4) against both hosts:
 
-- **Every `tools/call` takes `callTool`'s path**, including unknown tools, scope denials and invalid input, with the same `Error (<code>): …` text, structured error and audit row. The one exception is today's too: `preview_bank_feed` writes no audit row by design (D-128), so its invalid input and its 96 KiB refusal stay unaudited on both hosts. If xmcp validates input before the handler runs, `apps/mcp` must intercept `tools/call` before that validation (xmcp's MCP middleware) and hand the raw arguments to `callTool`.
+- **Every `tools/call` takes `callTool`'s path**, including unknown tools, scope denials and invalid input, with the same `Error (<code>): …` text, structured error and audit row. The one exception is today's too: `preview_bank_feed` writes no audit row by design (ARCHITECTURE.md §9), so its invalid input and its 96 KiB refusal stay unaudited on both hosts. If xmcp validates input before the handler runs, `apps/mcp` must intercept `tools/call` before that validation (xmcp's MCP middleware) and hand the raw arguments to `callTool`.
 - `tools/list`: the same names, titles, descriptions, JSON input schemas and annotations.
 - **Auth answers:** `401` with `WWW-Authenticate: Bearer resource_metadata="…"` (plus `error`, `error_description` when a token was presented), and `503` with `Retry-After` and no challenge when the key set or the session check cannot answer. Both come from `packages/mcp` (`unauthorized`, `unavailable`).
 - **Limits:** `preview_bank_feed` only within 96 KiB; usage recorded the same way for preview-only requests. The request ceiling is the host's (below).
 - **CORS:** the same allowed and exposed headers. `www-authenticate` and `retry-after` are exposed, so browser clients can read the challenge.
 - **Both protocol eras:** the 2026-07-28 revision natively and 2025 clients through the stateless fallback, as `createNettMcpHandler` does today.
 
-**Nothing is copied.** The envelope classification, the preview limit, the read-only usage lookup and the protocol handling live in `createNettMcpHandler`, not in `callTool`. `apps/mcp` uses them through additive exports from `packages/mcp`, never a copy. If xmcp cannot hand raw `tools/call` requests to `callTool`, or cannot serve both protocol eras, the fallback is to mount `createNettMcpHandler` itself as the `/mcp` route of the xmcp app (xmcp then provides the app, its middleware and the Vercel build). The builder reports the facts and the launch thread picks, before any tool logic is written twice.
+**Nothing is copied.** The envelope classification, the preview limit, the read-only usage lookup and the protocol handling live in `createNettMcpHandler`, not in `callTool`. `apps/mcp` uses them through additive exports from `packages/mcp`, never a copy. If xmcp cannot hand raw `tools/call` requests to `callTool`, or cannot serve both protocol eras, the fallback is to mount `createNettMcpHandler` itself as the `/mcp` route of the xmcp app (xmcp then provides the app, its middleware and the Vercel build). The fallback is decided: it applies as soon as the spike shows xmcp cannot do either, before any tool logic is written twice.
 
-**The request ceiling (Vercel).** Vercel Functions accept request bodies up to 4.5 MB on the Hobby plan; 20 MiB needs the Pro plan, 4 GB function memory and `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1`. So:
+**The request ceiling (Vercel).** Vercel Functions accept request bodies up to 4.5 MB on the Hobby plan; 20 MiB (a public beta) needs the Pro plan, fluid compute, 4 GB function memory and `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1`. So:
 
 | When             | New host takes           | Files (base64 inside the request) |
 | ---------------- | ------------------------ | --------------------------------- |

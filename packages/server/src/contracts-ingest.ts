@@ -32,6 +32,8 @@ export interface IngestSmsResult {
       | 'unrouted'
       | 'failed'
       | 'otp'
+      // A bound sender's security message (D-132): dropped unstored, counted on Capture health.
+      | 'security'
       | 'sender_not_allowed'
       | 'before_start';
     transactionId?: string;
