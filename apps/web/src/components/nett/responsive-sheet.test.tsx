@@ -76,4 +76,23 @@ describe('<ResponsiveSheet>', () => {
       expect(document.activeElement).toBe(opener);
     });
   });
+
+  it('keeps an amount in its description on one line', async () => {
+    viewport(true);
+    await act(async () => {
+      render(
+        <ResponsiveSheet
+          open
+          onOpenChange={ignore}
+          title="Settle up with Ama"
+          description="Ama owes you Rs 12,345,678.90."
+        >
+          <button type="button">Record</button>
+        </ResponsiveSheet>,
+      );
+    });
+    const dialog = await screen.findByRole('dialog', { name: 'Settle up with Ama' });
+    const kept = [...dialog.querySelectorAll('.whitespace-nowrap')].map((el) => el.textContent);
+    expect(kept).toContain('Rs 12,345,678.90');
+  });
 });

@@ -2,6 +2,8 @@ import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
 import { Slot } from 'radix-ui';
+// Nett: a wrapping label keeps its amounts whole (the owner's rule; see `wrap` below).
+import { MoneyProse } from '@/components/nett/money-prose';
 
 /*
  * Nett: every size keeps a >= 44 px touch target. `sm` and `icon-sm` are drawn smaller but
@@ -61,6 +63,7 @@ function Button({
   size = 'default',
   wrap = false,
   asChild = false,
+  children,
   ...props
 }: React.ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & {
@@ -75,7 +78,10 @@ function Button({
       data-size={size}
       className={cn(buttonVariants({ variant, size, wrap, className }))}
       {...props}
-    />
+    >
+      {/* A wrapping label may break at any space but the one after "Rs": amounts stay whole. */}
+      {wrap === true && !asChild && typeof children === 'string' ? <MoneyProse text={children} /> : children}
+    </Comp>
   );
 }
 

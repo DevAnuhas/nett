@@ -16,6 +16,7 @@ import { DESKTOP_SHEET_QUERY, useMediaQuery } from '@/lib/use-media-query';
 import { useSheetFocus } from '@/lib/use-sheet-focus';
 import type { ReturnFocus } from '@/lib/use-sheet-focus';
 import { cn } from '@/lib/utils';
+import { MoneyProse } from './money-prose';
 
 interface ResponsiveSheetProps {
   open: boolean;
@@ -75,7 +76,9 @@ export function ResponsiveSheet({
           <SheetHeader className="gap-1 px-6 pt-6 pb-4 pr-14 text-left">
             <SheetTitle className={titleClass}>{title}</SheetTitle>
             {description === undefined ? null : (
-              <SheetDescription className="text-base">{description}</SheetDescription>
+              <SheetDescription className="text-base">
+                <MoneyProse text={description} />
+              </SheetDescription>
             )}
           </SheetHeader>
           <div className={body}>{children}</div>
@@ -109,7 +112,9 @@ export function ResponsiveSheet({
         <DrawerHeader className="gap-1 px-5 pt-3 pr-14 pb-3 text-left">
           <DrawerTitle className={titleClass}>{title}</DrawerTitle>
           {description === undefined ? null : (
-            <DrawerDescription className="text-base">{description}</DrawerDescription>
+            <DrawerDescription className="text-base">
+              <MoneyProse text={description} />
+            </DrawerDescription>
           )}
         </DrawerHeader>
         <div className={body}>{children}</div>

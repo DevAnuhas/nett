@@ -9,6 +9,8 @@ function classes(name: string): string[] {
   return screen.getByRole('button', { name }).className.split(' ');
 }
 
+const RECORD = 'Record Rs 12,345,678.90 from Ama Perera';
+
 describe('<Button wrap>', () => {
   afterEach(() => {
     cleanup();
@@ -43,5 +45,24 @@ describe('<Button wrap>', () => {
     );
     expect(classes('Large')).toContain('min-h-13');
     expect(classes('Small')).toContain('min-h-9');
+  });
+
+  it('never breaks a label inside an amount when it wraps, and keeps the label as its name', () => {
+    render(<Button wrap>{RECORD}</Button>);
+    const button = screen.getByRole('button', { name: RECORD });
+    const kept = [...button.querySelectorAll('span.whitespace-nowrap')].map((span) => span.textContent);
+    expect(kept).toStrictEqual(['Rs 12,345,678.90']);
+    expect(button.textContent).toBe(RECORD);
+  });
+
+  it('leaves a label that is not plain text as it is', () => {
+    render(
+      <Button wrap>
+        <span>Settle up with</span> Ama
+      </Button>,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Settle up with Ama' }).querySelector('.whitespace-nowrap'),
+    ).toBeNull();
   });
 });

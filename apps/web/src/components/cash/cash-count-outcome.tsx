@@ -1,5 +1,6 @@
 import type { CashCountResult } from '@nett/server/contracts.ts';
 import { Amount } from '@/components/nett/amount';
+import { MoneyProse } from '@/components/nett/money-prose';
 import { StateGlyph } from '@/components/nett/state-glyph';
 import { cashCountSummary } from '@/lib/cash/summary';
 import { cn } from '@/lib/utils';
@@ -18,7 +19,9 @@ export function CashCountOutcome({ result }: { result: CashCountResult }) {
       >
         <output className="flex items-center gap-2 font-semibold">
           <StateGlyph kind={match ? 'verified' : 'estimated'} size={20} />
-          {summary.title}
+          <span>
+            <MoneyProse text={summary.title} />
+          </span>
         </output>
         <p className="text-sm text-muted-foreground">{summary.detail}</p>
       </div>
