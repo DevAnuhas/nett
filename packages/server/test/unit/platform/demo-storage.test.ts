@@ -78,12 +78,19 @@ describe('owner files in storage', () => {
     expect([store.objects.size, store.deletes]).toStrictEqual([1, []]);
   });
 
-  it('stops with an error when the listing never comes back short, instead of asking forever', async () => {
+  it('stops with an error after its last page when the listing never comes back short, instead of asking forever', async () => {
+    // Every page full (1000 entries, Storage's page) whatever the offset. A few pages prove the stop:
+    // at the default (1000 pages) the same run lists a million entries.
     fakeStorage(
       Array.from({ length: 1000 }, (_, i) => `${OWNER}/receipts/${String(i)}.jpg`),
       { endless: true },
     );
-    await expect(countOwnerObjects(CONFIG, OWNER)).rejects.toThrow('more than 1000 pages');
+    const calls = recordSignals();
+    await expect(countOwnerObjects(CONFIG, OWNER, { maxPages: 3 })).rejects.toThrow(
+      'storage list: more than 3 pages under one folder',
+    );
+    // The owner's folder (one entry, receipts/, so it ends at once), then the three full pages of receipts/.
+    expect(calls).toHaveLength(1 + 3);
   });
 
   it('a failed delete throws with earlier batches gone; running it again removes the rest', async () => {
