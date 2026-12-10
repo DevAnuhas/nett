@@ -44,6 +44,7 @@ Amounts are integer minor units through `money.ts` (typed with the shared parser
 The check is `parsePicture(input, catalog)`. It answers `{ ok: true, picture }` or `{ ok: false, problems }`, listing every problem as a path (`monthly.2.label`, `''` for the picture itself) and one code from `PICTURE_PROBLEMS`, which each app words for itself and the server answers as `invalid_input`. The picture it returns is a fresh copy holding only the shape's keys.
 
 - **The catalog comes in as data** (`INSTITUTIONS` on the server, the same rows on a device), because the catalog module reads the parser registry, which never ships to the browser; only its banks and wallets can be picked (D-194).
+- **The browser imports `@nett/core/onboarding.ts` by its own path,** never `@nett/core`, whose entry re-exports the parsers. `onboarding.ts` loads only `money.ts` and `planning/*` at runtime, and `packages/core/test/onboarding-imports.test.ts` fails when an import would reach further.
 - **Strict:** a key the shape lacks is refused, and so is a list longer than its limit, without reading its items (D-194).
 - **Labels** lose the Unicode White_Space around them, then hold 1 to 40 code points, counted the way Postgres and Swift count, and none of: a control character, a lone surrogate, a line or paragraph separator, a bidirectional control (D-195).
 

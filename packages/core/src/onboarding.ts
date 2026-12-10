@@ -2,7 +2,9 @@
  * Onboarding's picture and the reveal's estimate (docs/onboarding.md §2-3, D-181, D-182): what a
  * person types before they have an account, the one check of it that both apps and the server run,
  * and the daily figure it gives. Pure and free of the parser registry, so the browser can load it:
- * the catalog comes in as an argument (D-194). Integer minor units throughout, no IO.
+ * the catalog comes in as an argument (D-194). Import it as `@nett/core/onboarding.ts`, never through
+ * `@nett/core`, whose entry re-exports the parsers; its runtime imports stay within money.ts and
+ * planning/* (test/onboarding-imports.test.ts). Integer minor units throughout, no IO.
  */
 import type { InstitutionKind } from './institutions.ts';
 import { add, money, parseAmount, sumMoney, truncateToWholeMajor } from './money.ts';
