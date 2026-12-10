@@ -44,6 +44,7 @@ describe('readJsSource', () => {
     ['division after a member call named with', 'arr.with(0, n) / 2 / 4', '......................'],
     ['division after a private method named for', 'this.#for(x) / 2 / 3', '....................'],
     ['division after an optional call named for', 'a?.for(x) / 2 / 3', '.................'],
+    ['division after a member past a number’s own dot', '1..in / 2 / 3', '.............'],
     // A member named like a keyword that a pattern may follow (in, yield, return …) is a value: a / after it divides.
     ['division after a member named in', 'a.in / b / 2', '............'],
     ['division after a member named yield', 'bond.yield / b / 12', '...................'],
@@ -79,6 +80,11 @@ describe('readJsSource', () => {
   it('pairs quotes in JSX text up on a line as strings (a stated limit)', () => {
     // "It's" and the quote in f('x' pair up, so the text between them reads as a string.
     expect(quotedMask("<p>It's</p>; f('x')")).toBe('.....qqqqqqqqqqq...');
+  });
+
+  it('reads a / after an object literal’s } as a pattern, as after a block (a stated limit)', () => {
+    // Which a closing brace ends needs a parser; reading a pattern there can hide code until it closes.
+    expect(quotedMask('x = {a} / 2 / 3')).toBe('........qqqqq..');
   });
 
   it('reads two backticks in JSX text as a template between them (a stated limit)', () => {

@@ -15,7 +15,8 @@
  *
  * Its stated limits (tests pin them): JSX text is read as code, so two quotes in it that pair up on
  * a line ("It's" … `f('x')`) read as a string between them, and two backticks in it as a template
- * between them; code inside that span is not seen as code.
+ * between them; and a `/` after a closing `}` starts a pattern, as after a block, so after an object
+ * literal (`{a} / 2 / 3`) a division reads as one. Code inside such a span is not seen as code.
  */
 
 export interface JsSource {
@@ -155,7 +156,7 @@ class Lexer {
    * condition, and `bond.yield /` divides.
    */
   private member = false;
-  /** How many `.` in a row end at `last`: one is a member access, three a spread (`...await /re/`). */
+  /** How many `.` in a row end at `last`: three are a spread (`...await /re/`), fewer a member access. */
   private dots = 0;
   /** Whether white space came after `last`. */
   private gap = false;
@@ -253,7 +254,7 @@ class Lexer {
   /** How many `.` in a row end at `c`, counting on from the run that ends at `last`. */
   private dotsAfter(c: string): number {
     if (c !== '.') return 0;
-    return this.last === '.' && !this.gap ? this.dots + 1 : 1;
+    return this.last === '.' ? this.dots + 1 : 1;
   }
 
   /** One character of code. */
@@ -270,7 +271,7 @@ class Lexer {
     this.conditionClosed = c === ')' && this.parens.pop() === true;
     if (WORD_CHAR.test(c)) {
       const starts = this.gap || !WORD_CHAR.test(this.last);
-      if (starts) this.member = (this.last === '.' && this.dots === 1) || this.last === '#';
+      if (starts) this.member = (this.last === '.' && this.dots !== 3) || this.last === '#';
       this.word = starts ? c : this.word + c;
     } else {
       this.word = '';
