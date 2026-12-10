@@ -30,7 +30,8 @@ final class FormKeyboardTests: XCTestCase {
     let balance = app.buttons["add-account-starting-balance"]
     XCTAssertTrue(
       app.tapWhereVisible(balance), "no starting balance row above the button")
-    for key in ["1", "2", "5", "0", "0"] where app.buttons[key].waitForExistence(timeout: 3) {
+    for key in ["1", "2", "5", "0", "0"] {
+      XCTAssertTrue(app.buttons[key].waitForExistence(timeout: 3), "no \(key) key on the amount pad")
       app.buttons[key].tap()
     }
     Evidence.capture("add-account-starting-balance", in: self)
@@ -44,8 +45,9 @@ final class FormKeyboardTests: XCTestCase {
   func testBackFromTheBankPickerKeepsThePrimaryReachable() {
     let app = PreviewApp.addAccountWithCardEnding("4821")
     let bank = app.buttons["add-account-institution"]
-    XCTAssertTrue(app.scrollTo(bank), "no bank row")
+    XCTAssertTrue(app.scrollTo(bank, toward: .above), "no bank row")
     bank.tap()
+    XCTAssertTrue(app.navigationBars["Choose a bank"].waitForExistence(timeout: 5), "the bank picker did not open")
     settle(0.8)
     app.tapBack()
     settle()

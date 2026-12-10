@@ -133,8 +133,10 @@ enum PrimaryAction {
 }
 
 extension XCUIElement {
-  /// Whether typing goes to this element: the check `typeText` makes before it types. XCTest has no
-  /// public property for it on iOS; the element's snapshot carries it under this key.
+  /// Whether typing goes to this element: the check `typeText` makes before it types. Read by key
+  /// from the element's snapshot because XCTest has no public property for it on iOS (`hasFocus` is
+  /// tvOS only), and this is the attribute `typeText` itself refuses on. If a later Xcode drops the
+  /// key, this reads false and every `focus` fails loudly, never passes by mistake.
   var hasKeyboardFocus: Bool {
     (value(forKey: "hasKeyboardFocus") as? Bool) ?? false
   }
@@ -161,27 +163,25 @@ extension XCUIApplication {
       .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
   }
 
-  /// Scrolls until `element` exists (a Form or List builds only the rows on screen: at the
-  /// largest text on a small phone a field starts off-screen), then until it can be tapped. It
-  /// looks further down first, then back up: a row above the one a test scrolled to is gone from
-  /// the hierarchy too (10 Dec 2026: Add account's Bank row, above the card ending field).
-  @discardableResult
-  func scrollTo(_ element: XCUIElement, swipes: Int = 6) -> Bool {
-    if !find(element, swipes: swipes, by: { self.swipeUp() }) {
-      find(element, swipes: swipes * 2, by: { self.swipeDown() })
-    }
-    reveal(element)
-    return element.exists
-  }
+  /// Which way a row lies from what the screen shows.
+  enum Toward { case below, above }
 
-  /// Swipes with `swipe` until `element` exists, at most `swipes` times.
+  /// Scrolls until `element` exists (a Form or List builds only the rows on screen: at the
+  /// largest text on a small phone a field starts off-screen), then until it can be tapped. The
+  /// caller says where the row lies, so no swipes go the wrong way first (about 25 s on the small
+  /// phone); a row above is gone from the hierarchy as a row below is (10 Dec 2026: Add account's
+  /// Bank row, above the card ending field).
   @discardableResult
-  private func find(_ element: XCUIElement, swipes: Int, by swipe: () -> Void) -> Bool {
+  func scrollTo(_ element: XCUIElement, toward: Toward = .below, swipes: Int = 8) -> Bool {
     var left = swipes
     while !element.waitForExistence(timeout: 2), left > 0 {
-      swipe()
+      switch toward {
+      case .below: swipeUp()
+      case .above: swipeDown()
+      }
       left -= 1
     }
+    reveal(element)
     return element.exists
   }
 
@@ -190,30 +190,23 @@ extension XCUIApplication {
   /// lose the focus as the sheet finishes (9 Dec 2026: the keyboard was up, the field had no focus,
   /// and typing failed).
   ///
-  /// The tap goes to the lower part of the field's frame, not its centre. At accessibility sizes a
-  /// labelled row stacks its label above the field and reports both as the field's frame, so the
-  /// centre falls between them and focuses nothing (10 Dec 2026: every focus failed on the small
-  /// phone at the largest text). On a one-line field the lower part is still the field.
-  ///
   /// First the field is lifted clear of whatever covers the screen's bottom (`lift`): at the largest
   /// text the form's button covered the bottom of a field, and the tap pressed the button instead.
+  /// The tap goes to the field's middle, where a person's tap and VoiceOver's activation land.
   @discardableResult
   func focus(_ field: XCUIElement, attempts: Int = 3) -> Bool {
     lift(field)
     for _ in 0..<attempts {
-      field.coordinate(withNormalizedOffset: Self.fieldTapPoint).tap()
+      field.tap()
       if eventually(3, { self.keyboards.firstMatch.exists && field.hasKeyboardFocus }) { return true }
     }
     return false
   }
 
-  /// Where `focus` taps, as a fraction of the field's frame: across the middle, near the bottom.
-  static let fieldTapPoint = CGVector(dx: 0.5, dy: 0.85)
-
   /// Drags the content up in the screen's upper part until part of `element` shows between the
-  /// navigation bar and whatever covers the screen's bottom (`coveredFrom`), then taps that part. On a small phone at the largest text the
-  /// number pad, its bar and the form's button leave the form about 190 pt at the top (10 Dec
-  /// 2026): a swipe from the middle of the screen lands on the button and scrolls nothing, and a
+  /// navigation bar and whatever covers the screen's bottom (`coveredFrom`), then taps that part. On
+  /// a small phone at the largest text the number pad, its bar and the form's button leave the form
+  /// about 190 pt at the top (10 Dec 2026): a swipe from the middle of the screen lands on the button and scrolls nothing, and a
   /// plain `tap()` on a row the button covers would press the button. Upward only: dragging down at
   /// the top of a sheet dismisses it.
   func tapWhereVisible(_ element: XCUIElement, drags: Int = 20) -> Bool {
