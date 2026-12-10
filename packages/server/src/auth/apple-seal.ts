@@ -25,6 +25,13 @@ export const SEAL_INFO = 'nett-apple-token-v1';
 /** The longest token kept: Apple's are well under 200 characters; this keeps every envelope small. */
 export const MAX_TOKEN_LENGTH = 2048;
 
+/** A seal key pair's public half and its id, as apple-seal-public.ts commits it. */
+export interface SealPublicKey {
+  kid: string;
+  /** A P-256 public JWK: kty, crv, x and y only. */
+  jwk: JsonWebKey;
+}
+
 /** Whom a sealed token belongs to: it opens only with the same two. */
 export interface SealContext {
   ownerId: string;
