@@ -80,22 +80,59 @@ describe('the repo’s own pin', () => {
 describe('isEntry', () => {
   const file = '/repo/scripts/ci/node-version.ts';
   const url = pathToFileURL(file).href;
+  // The paths here are made up, so realpath is too: a directory symlink /repo/link → /repo/scripts/ci,
+  // macOS's /tmp → /private/tmp, and every other path its own real path.
+  const links = new Map([
+    ['/repo/link/', '/repo/scripts/ci/'],
+    ['/tmp/', '/private/tmp/'],
+  ]);
+  const realpath = (target: string): string => {
+    for (const [link, real] of links) if (target.startsWith(link)) return real + target.slice(link.length);
+    return target;
+  };
 
   it('runs the check when Node has no import.meta.main (23.6 to 23.11, 24.0 to 24.1) and was given this file', () => {
     expect([
-      isEntry(undefined, url, file),
-      isEntry(undefined, url, '/repo/scripts/ci/../ci/node-version.ts'),
+      isEntry(undefined, url, file, realpath),
+      isEntry(undefined, url, '/repo/scripts/ci/../ci/node-version.ts', realpath),
     ]).toStrictEqual([true, true]);
   });
 
   it('does not run it when another file was given, or none', () => {
-    expect([isEntry(undefined, url, '/repo/scripts/ci/other.ts'), isEntry(undefined, url)]).toStrictEqual([
-      false,
-      false,
-    ]);
+    expect([
+      isEntry(undefined, url, '/repo/scripts/ci/other.ts', realpath),
+      isEntry(undefined, url, undefined, realpath),
+    ]).toStrictEqual([false, false]);
   });
 
   it('takes import.meta.main where Node has it', () => {
     expect([isEntry(true, url, '/elsewhere.ts'), isEntry(false, url, file)]).toStrictEqual([true, false]);
+  });
+
+  describe('through a symlink, which Node resolves in the module URL but not in the script path', () => {
+    it('runs the check when the script was given through a symlinked directory or /tmp', () => {
+      const inTmp = pathToFileURL('/private/tmp/nett/scripts/ci/node-version.ts').href;
+      expect([
+        isEntry(undefined, url, '/repo/link/node-version.ts', realpath),
+        isEntry(undefined, inTmp, '/tmp/nett/scripts/ci/node-version.ts', realpath),
+      ]).toStrictEqual([true, true]);
+    });
+
+    it('runs it when Node kept the symlink in the module URL (--preserve-symlinks-main)', () => {
+      const linked = pathToFileURL('/repo/link/node-version.ts').href;
+      expect(isEntry(undefined, linked, file, realpath)).toBe(true);
+    });
+
+    it('does not run it for another file behind the same symlink', () => {
+      expect(isEntry(undefined, url, '/repo/link/other.ts', realpath)).toBe(false);
+    });
+
+    it('fails, never passes, when a path cannot be resolved', () => {
+      expect(() =>
+        isEntry(undefined, url, file, (target) => {
+          throw new Error(`ENOENT: no such file or directory, realpath '${target}'`);
+        }),
+      ).toThrow('ENOENT');
+    });
   });
 });

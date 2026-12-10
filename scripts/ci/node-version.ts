@@ -8,6 +8,7 @@
  * Usage: node scripts/ci/node-version.ts (after setup-node). Exits 1 with each problem. Node runs
  * it as TypeScript from 22.18 and 23.6 on; an older Node refuses the file, which fails the step too.
  */
+import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,7 @@ const ANNOTATION_TITLE = 'Node version';
 export interface NodeFacts {
   /** package.json's engines.node: ">=24". */
   readonly engines: string;
-  /** .nvmrc's one exact version: "24.24.0". */
+  /** .nvmrc's one exact version: "24.22.3". */
   readonly pin: string;
   /** The Node running now: process.versions.node. */
   readonly running: string;
@@ -27,7 +28,7 @@ export interface NodeFacts {
   readonly ci: boolean;
 }
 
-/** "24.24.0" → [24, 24, 0]; "24" → [24, 0, 0]. */
+/** "24.22.3" → [24, 22, 3]; "24" → [24, 0, 0]. */
 function numbers(version: string): [number, number, number] {
   const [major = 0, minor = 0, patch = 0] = version.split('.').map(Number);
   return [major, minor, patch];
@@ -76,9 +77,21 @@ export function enginesNode(manifest: unknown): string {
  * it (22.18 and 24.2 on); Node 23.6 to 23.11 and 24.0 to 24.1 run TypeScript without it, so there
  * the module's own path is compared with the script Node was given. Without that, the check would
  * never run on those versions, and so pass.
+ *
+ * Both paths go through realpath: Node resolves symlinks in the module's URL but not in
+ * process.argv[1], so a script given through a symlinked directory (or macOS's /tmp, which is
+ * /private/tmp) would otherwise never match. A path that cannot be resolved throws, which fails the
+ * step: closed, never open.
  */
-export function isEntry(runAsMain: boolean | undefined, moduleUrl: string, script?: string): boolean {
-  return runAsMain ?? (script !== undefined && fileURLToPath(moduleUrl) === path.resolve(script));
+export function isEntry(
+  runAsMain: boolean | undefined,
+  moduleUrl: string,
+  script?: string,
+  realpath: (file: string) => string = realpathSync,
+): boolean {
+  if (runAsMain !== undefined) return runAsMain;
+  if (script === undefined) return false;
+  return realpath(fileURLToPath(moduleUrl)) === realpath(path.resolve(script));
 }
 
 function write(line: string): void {
