@@ -10,6 +10,7 @@ and the job goes on. Prints `udid=<udid>` for $GITHUB_OUTPUT on stdout, and what
     python3 scripts/ci/ios-simulators.py regular >> "$GITHUB_OUTPUT"
 """
 import json
+import os
 import subprocess
 import sys
 
@@ -39,9 +40,10 @@ STATUS_BAR = [
 
 # How long one simctl call may take (seconds): booting a new phone takes minutes on a hosted
 # runner, everything else seconds. A call past its limit fails the step with what it was doing,
-# instead of holding the job until its own time limit (a hung simulator, 9 Dec 2026).
-CALL_SECONDS = 120
-BOOT_SECONDS = 900
+# instead of holding the job until its own time limit (a hung simulator, 9 Dec 2026). Tests set
+# them lower through the environment.
+CALL_SECONDS = int(os.environ.get("NETT_SIM_CALL_SECONDS", "120"))
+BOOT_SECONDS = int(os.environ.get("NETT_SIM_BOOT_SECONDS", "900"))
 
 
 def simctl(*args, seconds=CALL_SECONDS):
