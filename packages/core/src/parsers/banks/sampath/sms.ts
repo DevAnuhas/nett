@@ -38,6 +38,7 @@ import {
   smsTimestamp,
 } from '../../shared/sms.ts';
 import { cleanText, collapseSpaces } from '../../shared/text.ts';
+import { COMBANK_ALERT_SIGNATURES } from '../combank/sms.ts';
 
 /** The figure and the account every alert opens with: 'LKR 500.00 debited from AC **0001'. */
 const HEAD = String.raw`(?<ccy>[a-z]{3}|rs\.?)\s*(?<amount>\d[\d,]*\.\d{2})`;
@@ -160,11 +161,23 @@ function money(currency: string, amount: string): Money | null {
 }
 
 /**
- * Where a held alert's own text ends: the next alert's opening (texts pasted together), or this
- * alert's inquiry line or footer, which Sampath prints after its stamp.
+ * Where a held alert's own text ends: this alert's inquiry line or footer, which Sampath prints after
+ * its stamp, or the opening of another Sampath alert pasted after it. Glued to what comes before
+ * ('…14:14:01To Inq Call', '…000000LKR 7,250.00 debited') still ends it: no letter may come right
+ * before, but a digit may.
  */
 const ALERT_END =
-  /\b(?:to\s+inq\s+call|get\s+protected)\b|(?:\b[a-z]{3}|\brs\.?)\s*\d[\d,]*\.\d{2}\s+(?:debited\s+from|credited\s+to)\b/iu;
+  /(?<![a-z])(?:to\s+inq\s+call|get\s+protected)|(?<![a-z])(?:[a-z]{3}|rs\.?)\s*\d[\d,]*\.\d{2}\s+(?:debited\s+from|credited\s+to)(?![a-z])/iu;
+/** Where another bank's alert, pasted after this one, begins: its own alert signatures (ComBank's). */
+const OTHER_ALERTS = Object.values(COMBANK_ALERT_SIGNATURES)
+  .flat()
+  .map((source) => new RegExp(source, 'iu'));
+
+/** The index where the held alert's own text ends, or the text's length. */
+function alertEnd(afterOpening: string): number {
+  const ends = [ALERT_END, ...OTHER_ALERTS].map((re) => afterOpening.search(re)).filter((at) => at !== -1);
+  return Math.min(afterOpening.length, ...ends);
+}
 
 /**
  * The moment an alert stamps, read in Sri Lanka where Sampath stamps it: the last date and time that
@@ -174,8 +187,7 @@ const ALERT_END =
  * shared again is asked for the day it was stamped.
  */
 function lastStamp(afterOpening: string): string | null {
-  const end = afterOpening.search(ALERT_END);
-  const own = end === -1 ? afterOpening : afterOpening.slice(0, end);
+  const own = afterOpening.slice(0, alertEnd(afterOpening));
   const read = [...own.matchAll(STAMP)].map(({ groups }) =>
     smsTimestamp(groups?.date ?? '', groups?.time ?? '', undefined, BANK_TIME_ZONE),
   );

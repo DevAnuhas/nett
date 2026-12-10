@@ -277,3 +277,30 @@ describe('sampath sms: the stamp is the held alert’s own', () => {
     });
   });
 });
+
+describe('sampath sms: where a held alert’s own text ends', () => {
+  it.each([
+    [
+      'a ComBank alert pasted after it, with no inquiry line or footer between',
+      `${POS_HEAD}\n${STAMP} 000000\nDear Cardholder, Purchase at SAMPLE CAFE COLOMBO 05 LK for LKR 850.00 on 17/11/26 02:34 PM has been authorised on your debit card ending #1234.`,
+    ],
+    [
+      'a Sampath alert glued to it',
+      `${POS_HEAD}\n${STAMP} 000000LKR 7,250.00 debited from AC **0001 via POS at SAMPLE STORE 40000002\n25/11/2026 13:58:10`,
+    ],
+    [
+      'an inquiry line glued to the stamp, then a date',
+      `${POS_HEAD}\n26/11/2026 14:14:01To Inq Call 0112303050 24/11/2026 09:00:00\nGet protected -Do not Share OTP`,
+    ],
+    [
+      'the inquiry line alone, then a date',
+      `${POS_HEAD}\n${STAMP} 000000\nTo Inq Call 0112303050 24/11/2026 09:00`,
+    ],
+    [
+      'the footer alone, then a date',
+      `${POS_HEAD}\n${STAMP} 000000\nGet protected -Do not Share OTP 24/11/2026 09:00`,
+    ],
+  ])('takes no stamp from %s', (_name, text) => {
+    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:14:01+05:30');
+  });
+});

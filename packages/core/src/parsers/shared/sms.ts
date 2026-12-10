@@ -50,7 +50,7 @@ export function parseClock(
  */
 export const MAX_CLOCK_SKEW_MS = 10 * 60_000;
 
-/** Date + clock text in the owner's zone -> ISO 8601 with offset, or null when invalid. */
+/** Date + clock text in the given zone -> ISO 8601 with offset, or null when invalid. */
 export function smsTimestamp(
   dateText: string,
   clockText: string,

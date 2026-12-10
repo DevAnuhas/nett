@@ -9,7 +9,8 @@ import { combank } from '@nett/core/parsers/banks/combank/index.ts';
 import { SAMPATH_SAMPLES } from '@nett/core/parsers/banks/sampath/fixtures/sms.ts';
 import { sampath } from '@nett/core/parsers/banks/sampath/index.ts';
 import type { BankParser, ParsedSms } from '@nett/core/types.ts';
-import { storedSmsText, unreadByPlugin } from '../../../src/engine/sms-unread.ts';
+import { storedSmsText, unreadByPlugin, unreadRecord } from '../../../src/engine/sms-unread.ts';
+import type { UnreadText } from '../../../src/engine/sms-unread.ts';
 
 const HELD = `LKR 500.00 debited from AC **0001 via POS at SAMPLE CAFE 40000001\n26/11/2026 14:14:01 000000`;
 const AT = { receivedAt: '2026-11-26T14:15:00+05:30', timeZone: 'Asia/Colombo' };
@@ -76,5 +77,27 @@ describe('storedSmsText', () => {
     expect(storedSmsText('Auth code 123456.', { opening: null, shape: 'unlabelled' })).toBe(
       'Auth code ######.',
     );
+  });
+});
+
+/** Sampath's unread text, read as ingest reads it; throws when its plug-in read it after all. */
+function sampathUnread(text: string): UnreadText {
+  const unread = unreadByPlugin(route(sampath, 'SAMPATHTXN', UNREAD), { text, ...AT });
+  if (unread === null) {
+    throw new Error('expected an unread text');
+  }
+  return unread;
+}
+
+describe('unreadRecord', () => {
+  it('keys the retry check on the stamp as printed, even one too far ahead to ask with', () => {
+    const unread = sampathUnread(
+      `LKR 500.00 debited from AC **0001 via POS at SAMPLE CAFE 40000001\n26/11/2026 14:26:30 000000`,
+    );
+    expect(unread.opening?.occurredAt).toBeNull();
+    expect(unreadRecord(unread)).toStrictEqual({
+      masked: 'digits',
+      stampedAt: '2026-11-26T14:26:30+05:30',
+    });
   });
 });
