@@ -26,7 +26,13 @@ export async function setSmsStatus(
   status: OriginalStatus,
   parse: Record<string, unknown>,
 ): Promise<void> {
-  await ctx.tx`update nett.originals set status = ${status}, parse = ${ctx.tx.json(jsonValue(parse))} where id = ${id}`;
+  // A masked text stays marked masked, with the stamp its retry check reads, whatever is said of it
+  // next: an answer, a hold, a reprocess (D-139).
+  await ctx.tx`
+    update nett.originals set status = ${status},
+      parse = jsonb_strip_nulls(jsonb_build_object('masked', parse->'masked', 'stampedAt', parse->'stampedAt'))
+              || ${ctx.tx.json(jsonValue(parse))}
+    where id = ${id}`;
 }
 
 export async function writeSmsFeedOverlap(

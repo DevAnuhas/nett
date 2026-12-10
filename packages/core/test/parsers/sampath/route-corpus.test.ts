@@ -69,6 +69,32 @@ const ROWS: readonly (readonly [string, string, Outcome])[] = [
   ],
   ['a code after the time, no footer', `${POS}\n${STAMP} 000000\nTo Inq Call 0112303050`, 'held'],
 
+  [
+    'a code in groups in the merchant',
+    'LKR 500.00 debited from AC **0001 via POS at SAMPLE CAFE 482 913 40000001\n26/11/2026 14:14:01',
+    'held',
+  ],
+  [
+    'a dotted code in the merchant',
+    'LKR 500.00 debited from AC **0001 via POS at SAMPLE CAFE 482.913 40000001\n26/11/2026 14:14:01',
+    'held',
+  ],
+  [
+    'a code in Sinhala digits in the merchant',
+    'LKR 500.00 debited from AC **0001 via POS at SAMPLE CAFE ෦෦෦෦෦෦ 40000001\n26/11/2026 14:14:01',
+    'held',
+  ],
+  [
+    'a code in groups as the transfer note',
+    'LKR 15,000.00 debited from AC **0001 for Funds Transfer 482 913\n05/11/2026 09:00:12',
+    'held',
+  ],
+  [
+    'a reference in place of the figure',
+    'REF 482913 debited from AC **0001 via POS at SAMPLE CAFE 40000001\n26/11/2026 14:14:01',
+    'ignored',
+  ],
+
   // --- The footed shape isOtp forgives, with a code-shaped number: held.
   ['glued after the mask with a full stop', `${OPENS}.000000 ${OTP}`, 'held'],
   ['glued after the mask with a comma', `${OPENS},000000 ${OTP}`, 'held'],

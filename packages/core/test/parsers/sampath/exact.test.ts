@@ -118,3 +118,63 @@ describe('sampath sms: the opening of an alert it cannot read', () => {
     expect(readSampathOpening(sms(text))?.occurredAt).toBeNull();
   });
 });
+
+describe('sampath sms: a code in a name, in any script or in groups', () => {
+  const pos = (merchant: string): string =>
+    `LKR 500.00 debited from AC **0001 via POS at ${merchant} 40000001\n${STAMP}\n${SAMPATH_FOOTER}`;
+  it.each([
+    ['in groups a space apart', pos('SAMPLE CAFE 482 913')],
+    ['joined by a dash', pos('SAMPLE CAFE 482-913')],
+    ['in pairs', pos('SAMPLE CAFE 48-29-13')],
+    ['joined by a dot', pos('SAMPLE CAFE 482.913')],
+    ['in Sinhala digits', pos('SAMPLE CAFE ෦෦෦෦෦෦')],
+    ['in Tamil digits', pos('SAMPLE CAFE ௦௦௦௦௦௦')],
+    ['in Devanagari digits', pos('SAMPLE CAFE ००००००')],
+    [
+      'as a transfer note in groups',
+      `LKR 15,000.00 debited from AC **0001 for Funds Transfer 482 913\n${STAMP}\n${SAMPATH_FOOTER}`,
+    ],
+  ])('a code %s is no alert', (_name, text) => {
+    expect(parseSampathSms(sms(text))).toStrictEqual({ type: 'unrecognised' });
+  });
+});
+
+describe('sampath sms: only the shapes Sampath prints', () => {
+  it.each([
+    [
+      'an account longer than its mask',
+      `LKR 500.00 debited from AC **0001482913 via POS at SAMPLE CAFE 40000001\n${STAMP}`,
+    ],
+    [
+      'an inquiry number not shaped like one',
+      `${POS_HEAD}\n${STAMP}\nTo Inq Call 4829130000\nGet protected -Do not Share OTP`,
+    ],
+    ['an amount with no cents', `LKR 500 debited from AC **0001 via POS at SAMPLE CAFE 40000001\n${STAMP}`],
+  ])('reads no alert with %s', (_name, text) => {
+    expect(parseSampathSms(sms(text))).toStrictEqual({ type: 'unrecognised' });
+  });
+
+  it.each([
+    [
+      'a reference in place of the figure',
+      `REF 482913 debited from AC **0001 via POS at SAMPLE CAFE 40000001\n${STAMP}`,
+    ],
+    [
+      'letters that are no currency',
+      `XQZ 500.00 debited from AC **0001 via POS at SAMPLE CAFE 40000001\n${STAMP}`,
+    ],
+    ['an account longer than its mask', 'LKR 500.00 debited from AC **0001482913 000000'],
+  ])('reads no opening from %s', (_name, text) => {
+    expect(readSampathOpening(sms(text))).toBeNull();
+  });
+
+  it('takes the day it arrived for a stamp after it', () => {
+    const text = `${POS_HEAD}\n27/11/2026 09:00:00 000000`;
+    expect(readSampathOpening(sms(text))?.occurredAt).toBeNull();
+  });
+
+  it('keeps a stamp from the day it arrived', () => {
+    const text = `${POS_HEAD}\n26/11/2026 14:14:01 000000`;
+    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:14:01+05:30');
+  });
+});

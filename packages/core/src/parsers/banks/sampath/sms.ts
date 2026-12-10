@@ -24,17 +24,21 @@ import type {
   SmsInput,
   SmsOpening,
 } from '../../../types.ts';
+import { dateInZone } from '../../../ledger/dates.ts';
+import { isKnownCurrency } from '../../../money.ts';
 import { normalizeMerchant } from '../../merchant.ts';
 import { isOtp } from '../../otp.ts';
 import { resolveTimeZone } from '../../shared/dates.ts';
+import { holdsCodeRun } from '../../shared/digits.ts';
 import { OTP, UNRECOGNISED, accountRefFromPrinted, positiveMoney, smsTimestamp } from '../../shared/sms.ts';
 import { cleanText, collapseSpaces } from '../../shared/text.ts';
 
 /** The figure and the account every alert opens with: 'LKR 500.00 debited from AC **0001'. */
-const HEAD = String.raw`(?<ccy>[a-z]{3}|rs\.?)\s*(?<amount>\d[\d,]*(?:\.\d+)?)`;
-const ACCOUNT = String.raw`(?:ac|a\/c)\s*(?<acct>[*x]*\d{3,})`;
+const HEAD = String.raw`(?<ccy>[a-z]{3}|rs\.?)\s*(?<amount>\d[\d,]*\.\d{2})`;
+/** The account as Sampath prints it: masked to its last four ('**0001'), or its 12 digits. */
+const ACCOUNT = String.raw`(?:ac|a\/c)\s*(?<acct>[*x]+\d{4}|\d{12})`;
 /** The date and time, then only the bank's inquiry line and its footer, to the end of the text. */
-const STAMP_TO_END = String.raw`(?<date>\d{1,2}\/\d{1,2}\/\d{4})\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)(?:\s+to\s+inq\s+call\s+\d{9,10})?(?:\s+get\s+protected\s*-?\s*do\s*not\s+share\s+otp)?\s*$`;
+const STAMP_TO_END = String.raw`(?<date>\d{1,2}\/\d{1,2}\/\d{4})\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)(?:\s+to\s+inq\s+call\s+0\d{9})?(?:\s+get\s+protected\s*-?\s*do\s*not\s+share\s+otp)?\s*$`;
 const DEBIT = new RegExp(
   String.raw`^${HEAD}\s+debited\s+from\s+${ACCOUNT}\s+(?<detail>.+?)\s+${STAMP_TO_END}`,
   'iu',
@@ -45,11 +49,10 @@ const OPENING = new RegExp(
   'iu',
 );
 /** The opening's figure at the very start of the raw text, the one part of it kept unmasked. */
-const RAW_FIGURE = /^(?:[a-z]{3}|rs\.?)\s*\d[\d,]*(?:\.\d+)?/iu;
+const RAW_FIGURE = /^(?<ccy>[a-z]{3}|rs\.?)\s*\d[\d,]*\.\d{2}/iu;
+const RUPEES = /^rs\.?$/iu;
 /** A date and time anywhere: the day an alert that does not read was stamped with. */
 const ANY_STAMP = /(?<date>\d{1,2}\/\d{1,2}\/\d{4})\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)/u;
-/** A run of 4 to 8 digits, where a code could be: never part of a name or a note. */
-const CODE_RUN = /(?<!\d)\d{4,8}(?!\d)/u;
 /** A merchant's name, then its 8-digit terminal id or reference, if printed. */
 const NAMED_ID = /^(?<name>.+?)(?:\s+(?<id>\d{8}))?$/u;
 const POS = /^via\s+pos\s+at\s+(?<merchant>.+)$/iu;
@@ -88,7 +91,7 @@ interface Debit {
 /** A merchant's name with no run of 4 to 8 digits, its 8-digit id apart. */
 function isNamed(text: string): boolean {
   const name = NAMED_ID.exec(text)?.groups?.name ?? text;
-  return !CODE_RUN.test(name);
+  return !holdsCodeRun(name);
 }
 
 function fromDetail(detail: string, d: Debit): SampathSms {
@@ -110,7 +113,7 @@ function fromDetail(detail: string, d: Debit): SampathSms {
   }
   const location = ATM.exec(detail)?.groups?.location;
   if (location !== undefined) {
-    if (CODE_RUN.test(location)) return UNRECOGNISED;
+    if (holdsCodeRun(location)) return UNRECOGNISED;
     return {
       type: 'atm_withdrawal',
       account: d.account,
@@ -123,7 +126,7 @@ function fromDetail(detail: string, d: Debit): SampathSms {
   const funds = FUNDS.exec(detail)?.groups;
   if (funds) {
     const reference = collapseSpaces(funds.reference ?? '');
-    if (CODE_RUN.test(reference)) return UNRECOGNISED;
+    if (holdsCodeRun(reference)) return UNRECOGNISED;
     return {
       type: 'transfer_out',
       account: d.account,
@@ -135,11 +138,29 @@ function fromDetail(detail: string, d: Debit): SampathSms {
   return UNRECOGNISED;
 }
 
+/** A currency Sampath could print ('LKR', 'USD', 'Rs.'), never letters that only look like one ('REF'). */
+function isCurrencyWord(word: string): boolean {
+  return RUPEES.test(word) || isKnownCurrency(word.toUpperCase());
+}
+
+function money(currency: string, amount: string): Money | null {
+  return isCurrencyWord(currency) ? positiveMoney(currency, amount) : null;
+}
+
+/** The day an alert stamps, unless it is after the day the text arrived: a stamp from the future is no day. */
+function stampedAt(stamp: { date?: string; time?: string } | undefined, input: SmsInput): string | null {
+  if (stamp === undefined) return null;
+  const timeZone = resolveTimeZone(input.timeZone);
+  const at = smsTimestamp(stamp.date ?? '', stamp.time ?? '', undefined, timeZone);
+  if (at === null || dateInZone(at, timeZone) > dateInZone(input.receivedAt, timeZone)) return null;
+  return at;
+}
+
 function parse(input: SmsInput): SampathSms {
   if (isOtp(input.text)) return OTP;
   const g = DEBIT.exec(cleanText(input.text))?.groups;
   if (!g) return UNRECOGNISED;
-  const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
+  const amount = money(g.ccy ?? '', g.amount ?? '');
   const account = accountRefFromPrinted(g.acct ?? '');
   const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', undefined, resolveTimeZone(input.timeZone));
   if (!amount || !account || occurredAt === null) return UNRECOGNISED;
@@ -156,16 +177,14 @@ export function readSampathOpening(input: SmsInput): SmsOpening | null {
     const opening = OPENING.exec(t);
     const g = opening?.groups;
     if (!opening || !g) return null;
-    const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
+    const amount = money(g.ccy ?? '', g.amount ?? '');
     const account = accountRefFromPrinted(g.acct ?? '');
     if (!amount || !account) return null;
-    const stamp = ANY_STAMP.exec(t.slice(opening[0].length))?.groups;
-    const occurredAt =
-      stamp === undefined
-        ? null
-        : smsTimestamp(stamp.date ?? '', stamp.time ?? '', undefined, resolveTimeZone(input.timeZone));
+    const occurredAt = stampedAt(ANY_STAMP.exec(t.slice(opening[0].length))?.groups, input);
     const direction = /^debited/iu.test(g.way ?? '') ? 'out' : 'in';
-    return { amount, account, direction, occurredAt, kept: RAW_FIGURE.exec(input.text)?.[0].length ?? 0 };
+    const figure = RAW_FIGURE.exec(input.text);
+    const kept = figure !== null && isCurrencyWord(figure.groups?.ccy ?? '') ? figure[0].length : 0;
+    return { amount, account, direction, occurredAt, kept };
   } catch {
     return null;
   }

@@ -10,7 +10,7 @@ import { loadSmsInput } from './sms-load.ts';
 import { accountFor, askUnsure } from './sms-unsure.ts';
 import { readSms, senderReader } from './sms-reading.ts';
 import type { LearnedReading, StoredSms } from './sms-reading.ts';
-import { captureShape } from './sms-unread.ts';
+import { captureShape, unreadRecord } from './sms-unread.ts';
 import type { UnreadText } from './sms-unread.ts';
 import { setSmsStatus, writeSmsFeedOverlap, writeSmsPlan } from './sms-write.ts';
 import type { SmsWriteResult } from './sms-write.ts';
@@ -26,7 +26,7 @@ export {
   senderReader,
 } from './sms-reading.ts';
 export type { LearnedReading, StoredSms } from './sms-reading.ts';
-export { storedSmsText, unreadByPlugin } from './sms-unread.ts';
+export { keepUnclaimed, storedSmsText, unclaimedText, unreadByPlugin } from './sms-unread.ts';
 export type { UnreadText } from './sms-unread.ts';
 
 /**
@@ -71,7 +71,7 @@ function parseRecord(
     parser: parser.bankCode,
     version: parser.parserVersion,
     result: parsed.type,
-    ...(unread === undefined ? {} : { masked: 'digits' }),
+    ...(unread === undefined ? {} : unreadRecord(unread)),
   };
   if (learned === null) return base;
   return { ...base, learned: learned.id, ...(learned.unsure === null ? {} : { unsure: learned.unsure }) };

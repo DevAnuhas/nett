@@ -6,7 +6,9 @@
  */
 import { maskedSmsBody } from '@nett/core/formats/stored-sms.ts';
 import type { BankParser, ParsedSms, SmsOpening } from '@nett/core/types.ts';
+import type { Ctx } from '../db.ts';
 import { parserBySender } from './parsers.ts';
+import { setSmsStatus } from './sms-write.ts';
 
 /** What a message's structure looks like, for Capture health: never any part of the message. */
 export type CaptureShape = 'amount' | 'amount_date' | 'date' | 'unlabelled';
@@ -43,4 +45,27 @@ export function unreadByPlugin(
 /** The text as stored: as it came, or masked when its plug-in could not read it. */
 export function storedSmsText(text: string, unread: UnreadText | null): string {
   return unread === null ? text : maskedSmsBody(text, unread.opening?.kept ?? 0);
+}
+
+/**
+ * What a masked text's parse record says of it: that it was masked, and the moment its opening
+ * stamps, by which the retry check tells two held alerts of one masked shape apart.
+ */
+export function unreadRecord(unread: UnreadText): Record<string, string> {
+  const at = unread.opening?.occurredAt ?? null;
+  return { masked: 'digits', ...(at === null ? {} : { stampedAt: at }) };
+}
+
+/** A text no single bank claims, read unmasked for its shape alone (D-139). */
+export function unclaimedText(text: string): UnreadText {
+  return { opening: null, shape: captureShape(text) };
+}
+
+/** Marks a stored unclaimed text unread and counted (Capture health), with no bank and no question. */
+export async function keepUnclaimed(ctx: Ctx, id: string, unread: UnreadText): Promise<void> {
+  await setSmsStatus(ctx, id, 'ignored', {
+    result: 'unrecognised',
+    ...unreadRecord(unread),
+    captureShape: unread.shape,
+  });
 }
