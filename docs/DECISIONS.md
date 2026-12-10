@@ -1915,3 +1915,35 @@ Apple's revocation (App Store 5.1.1(v)) needs a refresh token, and Supabase keep
 ## D-187 "Hide my email" is its own account at launch
 
 **Proposed; owner to confirm.** An Apple relay address is a different address, and Supabase links accounts only on the same verified email, so a relay sign-in and a real-address sign-in are two accounts. Manual linking would add an account-merging flow before launch for a rare case; Settings shows which address an account uses instead.
+
+## D-196 The `apple_token` follow-up names its owner, and the tokens stay until the account's cascade
+
+An `apple_token` follow-up's subject is `<owner id> <client id> <envelope>`. The hourly job needs the owner id twice: to confirm the auth user is gone before it revokes anything (D-186), and to open the envelope, whose associated data names the owner. It is a random UUID, the same thing the RevenueCat follow-up already holds, and nothing else about the person is in it. Contract: [sign-in-providers.md](sign-in-providers.md) §4.
+
+- **Queued beside the RevenueCat customer, then cascaded.** Account deletion calls `nett.queue_apple_token_followups` in the same deadline as the RevenueCat follow-up, after the files and before the auth user. The tokens are copied into the queue, not moved: deleting the auth user removes them. A deletion that stops half way keeps them for its retry, which queues the same subjects again, and a subject queued again starts over (D-165).
+- **No shape check in the table.** The only writer builds the subject from checked columns; the job gives up at once on a subject it cannot read (`malformed_subject`), kept for an operator.
+
+Cost: a sign-in with Apple that lands between the queue and the auth user's deletion (another device, in that second) keeps a token the cascade removes unrevoked. Revoking the token queued earlier for that client id ends the person's authorization ("the tokens and associated user authorizations", in Apple's words), so only someone whose first Apple sign-in lands in that second is left authorized.
+
+## D-197 How Apple tokens are sealed, read and kept
+
+- **The seal's exact inputs.** Associated data is the UTF-8 bytes of `<owner id, lowercase>\n<client id>`. A token is 1 to 2048 printable ASCII characters, which every Apple token is and which keeps any envelope well inside the follow-up's 4096 characters. Envelope parts are decoded strictly, so no tampered part can decode to the original bytes. A wrong owner, client id, key or a tampered part are one answer (`not_opened`), so a failure says nothing about which.
+- **Keys.** Key ids are `<yyyymmdd>-<8 random hex>`. `scripts/auth/apple-seal-keygen.ts` writes the public half as a module and adds the private half to a kid → JWK map, the shape of `APPLE_TOKEN_SEAL_PRIVATE`, with mode 600. It refuses any path inside a repository (the repository is public; one `git add` would publish a key) and an existing file others can read, and it keeps earlier keys, so a rotation never strands an envelope. `APPLE_SIGN_IN_KEY` is JSON with the key id, team id and `.p8`, so one secret carries everything a client secret needs.
+- **System path only.** `nett.apple_sign_in_tokens` has an owner id but no policies and no privilege for the app role: the first owner-keyed table only the system path reaches. The RLS suite checks that kind of table separately (owner id, RLS forced, no policies). Start over keeps it with the sign-in.
+- **Apple's answers.** A client secret for one request lives five minutes. The code exchange's ID token is read without checking its signature, because it comes straight from Apple's token endpoint over TLS in answer to the server's own request (OpenID Connect Core §3.1.3.7, item 6); its issuer and audience are still checked. Every call has an 8-second limit and is never retried in place, and an error carries only Apple's error code, never a body, a token or a secret.
+
+## D-198 Apple revocations retry like RevenueCat's, from one shared place
+
+`sign_in.apple_revocations` follows D-165's rules: act only once the auth user is gone, skip (not fail) while it exists, retry after 1, 2, 4, 8 and 16 hours and then daily, give up after 7 days with the last error kept, and fence every defer and give-up on the claimed row. The rules live once in `packages/server/src/jobs/followups.ts` for every new follow-up kind. Billing's job keeps its own copy until it moves onto the shared one.
+
+- **An envelope the functions cannot open is retried, not given up.** The usual cause is a key not yet set on the functions, which an operator can fix; giving up at once would lose a revocation that is still possible.
+- **Apple's `200` and `invalid_grant` both end it**, counted apart (`revoked`, `already_gone`). Apple answers `200` for a token already invalid, too. A `429` stops the run until the next hour.
+- **Four jobs fit.** Each gets 30 seconds, and the four take at most 120 of the function's 150.
+- **Not built here:** counting deletions of Apple accounts that kept no token (sign-in-providers.md §4.6). It must be recorded while the account is deleted, because nothing is left afterwards.
+
+## D-199 The web's Apple client secret lasts 150 days, and the script records its expiry itself
+
+- **150 days**, inside Apple's six months, leaving a month between the admin panel's first warning and the end of Apple's limit.
+- **The expiry is recorded through the Management API's SQL endpoint**, in the same `--apply` run, with bound values, after Supabase took the secret. This is the simpler safe choice: the owner's token is already in hand for the secret, and a separate step for the owner would be one that can be forgotten, leaving the admin panel's warning wrong. If the call fails, the script prints the one SQL line to run. The secret is set first, because an expiry recorded for a secret Supabase never took would hide the real one's.
+- **It refuses to set a secret the provider would not use:** when the Apple provider's first client id is not the Services ID (Supabase uses the first for the web flow).
+- **`nett.key_expiries` holds names and dates only.** The admin panel reads it through `nett.admin_sign_in_snapshot()`, which works out each warning (`expired`, `within_7_days`, `within_30_days`) from one clock, and shows the Apple revocation queue's depth beside it.
