@@ -1,7 +1,9 @@
 /**
- * ES256 JSON Web Tokens signed with Web Crypto (runtime-agnostic): Sign in with Apple's client
- * secrets (apple.ts and scripts/auth/apple-client-secret.ts). The key is a `.p8` file's PKCS #8 PEM,
- * as Apple hands it out. Nothing here logs, and no error quotes a key.
+ * ES256 JSON Web Tokens signed with Web Crypto (runtime-agnostic), the one signer for every Apple
+ * JWT: Sign in with Apple's client secrets (apple.ts, scripts/auth/apple-client-secret.ts) and the
+ * App Store Connect token (scripts/appstore/asc-token.ts). It imports nothing outside this
+ * repository, so those scripts run with no install. The key is a `.p8` file's PKCS #8 PEM, as Apple
+ * hands it out. Nothing here logs, and no error quotes a key.
  */
 import { base64UrlEncode } from './base64url.ts';
 

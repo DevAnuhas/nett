@@ -4,7 +4,7 @@
  * no dependency.
  */
 import { describe, expect, it } from 'vitest';
-import { ASC_TOKEN_TTL_SECONDS, ascToken, pemToPkcs8 } from '../../../../../scripts/appstore/asc-token.ts';
+import { ASC_TOKEN_TTL_SECONDS, ascToken } from '../../../../../scripts/appstore/asc-token.ts';
 
 const KEY_ID = 'ABCDE12345';
 const ISSUER_ID = '57246542-96fe-1a63-e053-0824d011072a';
@@ -109,10 +109,5 @@ describe('ascToken', () => {
     );
     expect(text).toMatch(/App Store Connect key/u);
     expect(text).not.toContain(secretish);
-  });
-
-  it('pemToPkcs8 strips the armour and whitespace only', () => {
-    const bytes = pemToPkcs8('-----BEGIN PRIVATE KEY-----\nAAEC\nAwQ=\n-----END PRIVATE KEY-----');
-    expect([...bytes]).toStrictEqual([0, 1, 2, 3, 4]);
   });
 });
