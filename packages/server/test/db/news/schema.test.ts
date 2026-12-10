@@ -12,6 +12,7 @@ import { one } from '../../../src/db.ts';
 import type { Sql, TxSql } from '../../../src/db.ts';
 import { asUser, createTestUser, deleteTestUsers, supabaseAdminSql, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
+import { ownerTables } from '../account/account-kit.ts';
 import { codeOf, outcomes } from '../platform/outcomes.ts';
 import {
   address,
@@ -514,15 +515,10 @@ describe('news: the daily budget', () => {
   });
 });
 
-/** Every `nett.news_*` table a person owns (it has an owner_id), from the catalog. */
+/** Every news table a person owns (it has an owner_id), from the catalog. */
 async function ownedNewsTables(): Promise<string[]> {
-  const rows = await testSql()<{ name: string }[]>`
-    select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'nett' and c.relkind in ('r', 'p') and c.relname like 'news\\_%'
-      and exists (select 1 from pg_attribute a
-                  where a.attrelid = c.oid and a.attname = 'owner_id' and not a.attisdropped)
-    order by 1`;
-  return rows.map((r) => r.name);
+  const tables = await ownerTables();
+  return tables.filter((t) => t.startsWith('news_'));
 }
 
 describe('news: Start over', () => {
