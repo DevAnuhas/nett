@@ -11,9 +11,12 @@ const DIGIT = /\d/gu;
 const DIGIT_RUN_LIMIT = 60;
 const MIN_CODE = 4;
 const MAX_CODE = 8;
-/** Digit groups joined by a space, a dash or a dot: '482 913', '482-913', '48-29-13', '482.913'. */
-const GROUPED_DIGITS = /\d+(?:[ .-]\d+)*/gu;
-const GROUP_MARK = /[ .-]/u;
+/**
+ * Digit groups joined by a space or a mark ('482 913', '48-29-13', '482.913', '48/29/13',
+ * '48:29:13', '482,913', '48_29_13', '48*29*13').
+ */
+const GROUPED_DIGITS = /\d+(?:[ .\-/:,_*]\d+)*/gu;
+const GROUP_MARK = /[ .\-/:,_*]/u;
 
 /** A digit's value in any script: how far it sits from its block's zero (touching blocks too). */
 function digitValue(digit: string): number {
@@ -40,7 +43,7 @@ export function isCodeLength(digits: number): boolean {
 
 /**
  * Whether a name or a note holds a number a code could be, with no exception: 4 to 8 digits in any
- * script, alone or in groups joined by a space, a dash or a dot ('482 913', '48-29-13', '482.913'),
+ * script, alone or in groups joined by a space or a mark ('482 913', '48-29-13', '48/29/13', '482,913'),
  * in all or in one group. Where no number belongs (a merchant, a location, a transfer note), a date
  * or a reference is no reason to read past one.
  */

@@ -56,7 +56,7 @@ struct DeleteAccountScreen: View {
   }
 
   private func list(_ model: DeleteAccountModel, _ view: AccountDeletionView) -> some View {
-    List {
+    PaletteList {
       Section {
         ForEach(view.deletes, id: \.self) { line in
           Label {
@@ -122,7 +122,7 @@ private struct DeleteAccountConfirmSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         Section {
           Text(DeleteAccountModel.consequence).foregroundStyle(Color.palette.textPrimary)
         }
@@ -165,8 +165,6 @@ private struct DeleteAccountConfirmSheet: View {
           .disabled(!model.canConfirm || session == nil)
         }
       }
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .navigationTitle(DeleteAccountModel.confirmQuestion)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

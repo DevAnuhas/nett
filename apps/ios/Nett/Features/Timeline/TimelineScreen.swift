@@ -33,15 +33,22 @@ private struct TimelineList: View {
   @State private var choosesDates = false
 
   var body: some View {
-    List {
+    PaletteList {
       if !model.chips.isEmpty {
-        Section { TimelineChips(model: model) }
-          .listRowBackground(Color.clear)
-          .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-      }
-      if let error = model.refreshError {
+        // A filter or search change shows it is loading here, over the rows of the last one.
         Section {
-          Label(error, systemImage: "exclamationmark.triangle")
+          HStack(spacing: ControlSpacing.medium) {
+            TimelineChips(model: model)
+            if model.isReloading { reloadMark }
+          }
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+      }
+      if model.refreshError != nil {
+        // The reason is the failure's; the way forward is the same whatever it was.
+        Section {
+          Label(RefreshText.failed, systemImage: "wifi.exclamationmark")
             .font(.subheadline)
             .foregroundStyle(Color.palette.textMuted)
         }
@@ -55,7 +62,6 @@ private struct TimelineList: View {
               TimelineRowView(row: row)
             }
             .tint(Color.palette.textPrimary)
-            .listRowBackground(Color.palette.card)
           }
         }
       }
@@ -66,6 +72,18 @@ private struct TimelineList: View {
     .listStyle(.insetGrouped)
     .scrollContentBackground(.hidden)
     .overlay { overlay }
+    .overlay(alignment: .top) {
+      // A search with no chips row to show its reload in: over the top of the rows, never as a row
+      // of its own, which pushed every row down and back as it came and went (review of #117,
+      // 10 Dec 2026).
+      if model.isReloading && model.chips.isEmpty {
+        reloadMark
+          .padding(ControlSpacing.medium)
+          .background(Color.palette.raised, in: Capsule())
+          .padding(.top, ControlSpacing.medium)
+          .allowsHitTesting(false)
+      }
+    }
     // In the navigation bar, always: with the system tab bar hidden (UI3), iOS could otherwise
     // dock the field at the bottom, where the app's own tab bar is.
     .searchable(text: $model.searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Merchant or description")
@@ -82,6 +100,11 @@ private struct TimelineList: View {
     }
   }
 
+  /// That a filter or search change is reading its rows.
+  private var reloadMark: some View {
+    ProgressView().accessibilityLabel("Loading transactions")
+  }
+
   @ViewBuilder private var olderFooter: some View {
     if let error = model.loadMoreError {
       VStack(alignment: .leading, spacing: 8) {
@@ -89,7 +112,6 @@ private struct TimelineList: View {
         Button("Show older") { Task { await model.loadMore() } }
           .buttonStyle(.nettSecondary)
       }
-      .listRowBackground(Color.palette.card)
     } else {
       ProgressView()
         .frame(maxWidth: .infinity)
@@ -104,16 +126,21 @@ private struct TimelineList: View {
     case .idle, .loading:
       ProgressView("Loading transactions")
     case .failed(let message):
-      ContentUnavailableView {
-        Label("Couldn't load the timeline", systemImage: "exclamationmark.triangle")
-      } description: {
-        Text(message)
-      } actions: {
-        Button("Try again") { Task { await model.load() } }
-          .buttonStyle(.nettSecondary)
-      }
+      LoadFailedView(title: "Couldn't load the timeline", message: message) { await model.load() }
     case .loaded where model.isEmpty:
-      if model.isFiltered {
+      if let place = model.emptyPlace {
+        // Opened for one place and nothing else narrows it: that place has nothing yet.
+        ContentUnavailableView {
+          Label(TimelineText.emptyTitle(place), systemImage: "list.bullet.rectangle")
+        } description: {
+          Text(TimelineText.emptyDescription(place))
+        } actions: {
+          if place.kind == .account {
+            Button("Import a statement") { router.open(.importFileFor(accountId: place.id)) }
+              .buttonStyle(.nettSecondary)
+          }
+        }
+      } else if model.isFiltered {
         ContentUnavailableView {
           Label("No transactions match", systemImage: "magnifyingglass")
         } description: {
@@ -228,12 +255,11 @@ private struct TimelineDatesSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         Section {
           LocalDayPicker(title: "From", day: Binding(get: { draft.from }, set: { draft.setFrom($0) }), latest: draft.today)
           LocalDayPicker(title: "To", day: Binding(get: { draft.to }, set: { draft.setTo($0) }), latest: draft.today)
         }
-        .listRowBackground(Color.palette.card)
         if hasDates {
           Section {
             Button("Any date", systemImage: "calendar.badge.minus") {
@@ -242,11 +268,8 @@ private struct TimelineDatesSheet: View {
             }
             .tint(Color.palette.accent)
           }
-          .listRowBackground(Color.palette.card)
         }
       }
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .navigationTitle("Dates")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -266,21 +289,27 @@ private struct TimelineDatesSheet: View {
 }
 
 /// One timeline row: state mark, title, subtitle, open-question marker, signed amount, chevron.
-/// Wraps to a stacked layout at accessibility text sizes so nothing truncates the amount.
+/// The amount stays whole on one line (`NameAmountRow`): it moves under the title when they can't
+/// share a line, and always at accessibility text sizes.
 struct TimelineRowView: View {
   let row: TimelineModel.Row
   @Environment(\.dynamicTypeSize) private var typeSize
 
   private var item: TransactionListItem { row.item }
 
+  /// The state mark beside the title, or above it at accessibility sizes: beside it, its column
+  /// left the title so little room that words broke mid-word ("Vegeta-bles", 9 Dec 2026). Home's
+  /// account rows put their logo on its own line the same way.
+  private var markAndTitle: AnyLayout {
+    typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+  }
+
   var body: some View {
-    let layout =
-      typeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-      : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
     HStack(alignment: .center, spacing: 8) {
-      layout {
-        HStack(alignment: .top, spacing: 10) {
+      NameAmountRow(spacing: 12) {
+        markAndTitle {
           TimelineStateMark(state: item.state)
           VStack(alignment: .leading, spacing: 2) {
             Text(row.title)
@@ -293,24 +322,20 @@ struct TimelineRowView: View {
             }
             if item.hasOpenQuestion {
               Label("Question open", systemImage: "questionmark.bubble")
+                .labelStyle(.inlineIcon)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Color.palette.warning)
             }
           }
         }
-        if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-        VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
-          MoneyText(money: item.amount, sign: .always, byDirection: true)
-            .strikethrough(item.state == .void)
-          if let original = item.original, original.currency != item.amount.currency {
-            MoneyText(money: original).font(.caption)
-          }
+      } amount: {
+        MoneyText(money: item.amount, sign: .always, byDirection: true)
+          .strikethrough(item.state == .void)
+        if let original = item.original, original.currency != item.amount.currency {
+          MoneyText(money: original).font(.caption)
         }
       }
-      Image(systemName: "chevron.forward")
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(Color.palette.textMuted)
-        .accessibilityHidden(true)
+      RowChevron()
     }
     .padding(.vertical, 2)
     .contentShape(.rect)

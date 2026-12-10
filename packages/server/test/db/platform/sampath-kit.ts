@@ -28,6 +28,7 @@ export type QuestionOption = QuestionCard['options'][number];
 export interface Phone {
   user: TestUser;
   sampath: string;
+  combank: string;
   token: string;
 }
 
@@ -127,6 +128,21 @@ export async function onlyStored(p: Phone): Promise<Stored> {
   return row;
 }
 
+/** The one open question of a kind this person was asked; throws unless there is exactly one. */
+export async function onlyQuestionOf(p: Phone, kind: string): Promise<QuestionCard> {
+  const [card, ...more] = await questionsOf(p, kind);
+  if (card === undefined || more.length > 0) {
+    throw new Error(`expected one ${kind} question`);
+  }
+  return card;
+}
+
+/** The open questions of one kind this person was asked. */
+export async function questionsOf(p: Phone, kind: string): Promise<QuestionCard[]> {
+  const open = await asUser(p.user, async (ctx) => listOpenQuestions(ctx), { now: NOW });
+  return open.filter((q) => q.kind === kind);
+}
+
 export async function questions(p: Phone, at: Date = NOW): Promise<QuestionCard[]> {
   const open = await asUser(p.user, async (ctx) => listOpenQuestions(ctx), { now: at });
   return open.filter((q) => q.kind === 'sms_unsure');
@@ -147,7 +163,7 @@ export async function onlyQuestion(
   return { card, first, day: row?.day ?? null };
 }
 
-/** A new person with a Sampath account (its last four 0001) and a ComBank one, and a phone. */
+/** A new person with a Sampath account (its last four 0001), a ComBank card (ending 1234), and a phone. */
 export async function phone(users: TestUser[]): Promise<Phone> {
   const user = await createTestUser('sampath-exact');
   users.push(user);
@@ -156,15 +172,43 @@ export async function phone(users: TestUser[]): Promise<Phone> {
     bankCode: 'sampath',
     aliases: [{ kind: 'account_suffix', value: '0001' }],
   });
-  await createBank(user, { name: 'ComBank', bankCode: 'combank' });
+  const combankCard = await createBank(user, {
+    name: 'ComBank',
+    bankCode: 'combank',
+    aliases: [{ kind: 'card_last4', value: '1234' }],
+  });
   const device = await asUser(user, async (ctx) => createDevice(ctx, 'Sampath phone'));
-  return { user, sampath: sampathAccount, token: device.token };
+  return { user, sampath: sampathAccount, combank: combankCard, token: device.token };
 }
 
-/** The lines booked on this person's Sampath account. */
-export async function sampathLines(p: Phone): Promise<{ amount: string; currency: string }[]> {
+/** The lines booked on one of this person's accounts. */
+export async function linesOn(p: Phone, account: string): Promise<{ amount: string; currency: string }[]> {
   const lines = await testSql()<{ amount: string; currency: string }[]>`
     select amount_minor::text as amount, currency from nett.ledger_lines
-    where owner_id = ${p.user.userId} and account_id = ${p.sampath}`;
+    where owner_id = ${p.user.userId} and account_id = ${account}`;
   return [...lines];
+}
+
+/** Each transaction booked for this person, with its state. */
+export async function transactionsOf(p: Phone): Promise<{ id: string; state: string }[]> {
+  const rows = await testSql()<{ id: string; state: string }[]>`
+    select id, state::text as state from nett.transactions where owner_id = ${p.user.userId}`;
+  return [...rows];
+}
+
+/** Each stored message's id and the cancel card its record keeps, if any. */
+export async function storedCancels(p: Phone): Promise<{ id: string; cancelCard: string | null }[]> {
+  const rows = await testSql()<{ id: string; cancelCard: string | null }[]>`
+    select id, parse->>'cancelCard' as "cancelCard" from nett.originals
+    where owner_id = ${p.user.userId} and kind = 'sms'`;
+  return [...rows];
+}
+
+/** The one stored message's id and cancel card; throws unless there is exactly one. */
+export async function onlyStoredCancel(p: Phone): Promise<{ id: string; cancelCard: string | null }> {
+  const [row, ...more] = await storedCancels(p);
+  if (row === undefined || more.length > 0) {
+    throw new Error('expected one stored message');
+  }
+  return row;
 }

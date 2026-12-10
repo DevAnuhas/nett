@@ -4,13 +4,13 @@ import Testing
 
 @Suite("Sample data covers every screen")
 struct SampleDataTests {
-  @Test("the institutions equal core's list, support badges included (no drift)")
+  @Test("the institutions equal core's list (no drift), with no support level (retired, 9 Dec 2026)")
   func institutionsMatchCore() throws {
     struct Export: Decodable { let institutions: [InstitutionView] }
     let exported = try ModelFixture.decode(Export.self, "institutions").institutions
     #expect(exported.count == 36)
     #expect(SampleData.institutions == exported)
-    #expect(SampleData.institutions.filter { $0.support == .smsAndStatements }.map(\.code) == ["combank", "sampath"])
+    #expect(SampleData.institutions.allSatisfy { $0.support == nil })
   }
 
   @Test("now is 3 Dec 2026, 10:30 in Colombo, and ids are UUID-shaped")

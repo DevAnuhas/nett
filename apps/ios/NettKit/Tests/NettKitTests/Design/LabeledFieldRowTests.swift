@@ -44,4 +44,31 @@ struct LabeledFieldRowTests {
       #expect(try Self.row(value, scheme: .light).size.height == 44)
     }
   }
+
+  /// Review of #117, 10 Dec 2026: at accessibility sizes `LabeledContent` reported label and field as
+  /// one element, whose middle (where a tap and VoiceOver's activation land) focused nothing. The row
+  /// now stacks the label above the field itself.
+  @Test("at accessibility sizes the label goes above the field: the row takes two lines")
+  func stacks() throws {
+    func height(_ size: DynamicTypeSize) throws -> CGFloat {
+      try Rendered(
+        LabeledFieldRow("Name", text: .constant("Sample Owner"), prompt: "Your name")
+          .font(.system(size: 17))
+          .dynamicTypeSize(size)
+          .padding(.horizontal, 16)
+          .background(Color.white),
+        width: 360
+      ).size.height
+    }
+    let beside = try height(.large)
+    #expect(try height(.accessibility3) > beside * 1.5, "beside: \(beside)")
+  }
+
+  @Test("a tap on the label focuses the field, which carries the row's words for VoiceOver")
+  func labelFocuses() throws {
+    let source = try UXAuditSource.file("NettKit/Sources/NettKit/Design/LabeledFieldRow.swift")
+    #expect(source.matches(#"\.onTapGesture \{ focused = true \}"#).count == 1)
+    #expect(source.matches(#"field\.focused\(\$focused\)"#).count == 1, "on the field itself, in both layouts")
+    #expect(source.matches(#"\.accessibilityHidden\(true\)"#).count == 1, "the label is never spoken")
+  }
 }

@@ -18,6 +18,7 @@ import {
   readSms,
   senderDrop,
   keepUnclaimed,
+  matchesSignature,
   senderReader,
   storedSmsText,
   unclaimedText,
@@ -172,7 +173,10 @@ export function isNumberShapedSender(sender: string): boolean {
   return NUMBER_SHAPED.test(sender.trim());
 }
 
-/** A text two or more of the person's banks read the opening of: no bank is guessed (D-139). */
+/**
+ * A text two or more of the person's banks claim: by their openings, or, when none opens it, by
+ * alert signatures it starts with. No bank is guessed (D-139, D-140).
+ */
 interface Unclaimed {
   unclaimed: true;
 }
@@ -186,9 +190,11 @@ const UNCLAIMED: Unclaimed = { unclaimed: true };
  *   - its sender is a number (a stranger, a short code): dropped;
  *   - no sender, or a contact's name (as some Message automations pass): the one bank the user
  *     has whose parser reads the text as an alert, stored under that bank's sender id. More than
- *     one, and it is dropped: a guess is never stored. None: the one bank whose alert the text
- *     opens like (`readSmsOpening`), held masked under its id (D-139); two or more, and it is
- *     unclaimed, stored masked and unread under no sender; none, and it is dropped.
+ *     one, and it is dropped: a guess is never stored. None: the banks whose alert the text opens
+ *     like (`readSmsOpening`, D-139) claim it first; only when none does, the banks one of whose
+ *     alert signatures it starts with (past ComBank's greeting; a decline or a cancel has no
+ *     opening, D-140). One claim: held, asked or counted, masked, under that bank's id; two or
+ *     more: unclaimed, stored masked and unread under no sender; none: dropped.
  */
 function routeByContent(input: IngestSmsInput, places: Places, timeZone: string): Route | Unclaimed | null {
   const { sender } = input;
@@ -203,12 +209,16 @@ function routeByContent(input: IngestSmsInput, places: Places, timeZone: string)
     });
   const readers = read.filter((r) => isSmsAlertType(r.parsed.type));
   if (readers.length > 0) return readers.length === 1 ? (readers[0] ?? null) : null;
+  // No bank reads it whole: the one whose alert it opens like holds it (D-139). Only when none
+  // does, the one whose alert signature it starts with (a decline or a cancel moves no money, so
+  // has no opening) counts or asks it under its id (D-140). Two of either, and none is guessed.
   const opened = read.filter((r) => {
     const sms = { text: input.text, sender: r.sender, receivedAt: input.receivedAt, timeZone };
     return (r.parser.readSmsOpening?.(sms) ?? null) !== null;
   });
-  if (opened.length === 0) return null;
-  return opened.length === 1 ? (opened[0] ?? null) : UNCLAIMED;
+  const claimed = opened.length > 0 ? opened : read.filter((r) => matchesSignature(r.parser, input.text));
+  if (claimed.length === 0) return null;
+  return claimed.length === 1 ? (claimed[0] ?? null) : UNCLAIMED;
 }
 
 /**

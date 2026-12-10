@@ -18,6 +18,11 @@ describe('holdsCodeRun', () => {
     ['Tamil digits', '௦௦௦௦௦௦'],
     ['Devanagari digits', '००००००'],
     ['full-width digits', '４８２９１３'],
+    ['groups joined by stars', '48*29*13'],
+    ['groups joined by slashes', '48/29/13'],
+    ['groups joined by colons', '48:29:13'],
+    ['groups joined by commas', '482,913'],
+    ['groups joined by underscores', '48_29_13'],
   ])('finds %s', (_name, text) => {
     expect(holdsCodeRun(text)).toBe(true);
   });

@@ -52,6 +52,8 @@ public final class SpendingModel {
   public private(set) var projects: [PlanView.Project] = []
   public private(set) var isLoading = false
   public private(set) var loadError: APIError?
+  /// The query the report on screen answers (nil before the first report).
+  private var reportQuery: SpendingQuery?
 
   public init(api: any NettAPI, today: LocalDate = PlacesFormat.today()) {
     self.api = api
@@ -99,12 +101,36 @@ public final class SpendingModel {
       let plan = try? await planCall
       guard asked == query else { return }
       report = loaded
+      reportQuery = asked
       projects = plan?.plan.projects ?? projects
       loadError = nil
     } catch {
       guard asked == query, let failure = placesFailure(error) else { return }
       loadError = failure
     }
+  }
+
+  // MARK: Saying what is on screen
+
+  /// The report on screen answers the period and grouping chosen now.
+  public var isCurrent: Bool { report != nil && reportQuery == query }
+
+  /// A new period or grouping is loading over the report for the last one: the figures on screen
+  /// are not yet the ones the toolbar names (the screen says it is loading). A pull to refresh of
+  /// the same query does not count; it has the system's spinner.
+  public var isSwitching: Bool { isLoading && report != nil && !isCurrent }
+
+  /// A failed read while a report is on screen (a refresh, or a change of period or grouping): the
+  /// report stays, and the screen says so with Try again. Nil before the first report, whose
+  /// failure fills the screen instead.
+  public var refreshError: APIError? { report == nil ? nil : loadError }
+
+  /// The inline row for `refreshError` (proposed words): why, and, when the figures are still the
+  /// last choice's, that they are.
+  public var refreshProblem: String? {
+    guard let refreshError else { return nil }
+    let stale = isCurrent ? "" : " The figures below are from before the change."
+    return "Couldn't refresh. \(refreshError.userMessage)\(stale)"
   }
 
   /// `Spent` / `Spent on projects`.

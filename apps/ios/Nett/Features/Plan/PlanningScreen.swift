@@ -43,6 +43,7 @@ enum PlanSheet: Identifiable {
 private struct PlanContent: View {
   @Environment(UndoCenter.self) private var undoCenter
   @Environment(\.recurringCharges) private var recurring
+  @Environment(\.previewReveal) private var reveal
   @State private var model: PlanModel
   @State private var sheet: PlanSheet?
   @State private var confirming: SavingsDecision?
@@ -58,26 +59,16 @@ private struct PlanContent: View {
   }
 
   var body: some View {
-    List {
-      if let screen = model.screen {
-        Section {
-          Text("How payday is shared out, the limits you set, and what you are saving for.")
-            .font(.subheadline)
-            .foregroundStyle(Color.palette.textMuted)
+    ScrollViewReader { proxy in
+      list
+        .task(id: model.screen != nil) {
+          // Debug preview only (the screen tour): the payday card's start at the top, or its end just
+          // above the tab bar, once Plan has read.
+          guard let reveal, reveal.anchor == PreviewRoute.planPaydayAnchor, model.screen != nil else { return }
+          try? await Task.sleep(for: .milliseconds(400))
+          proxy.scrollTo(reveal.anchor, anchor: reveal.showsEnd ? .bottom : .top)
         }
-        if let proposal = model.savingsProposal { decisionSection(proposal) }
-        paydaySection(screen.plan)
-        capsSection(screen.plan.caps)
-        if let recurring, !recurring.confirmed.isEmpty {
-          ConfirmedRecurringSection(model: recurring, today: LocalDate(containing: .now, in: .current))
-        }
-        goalsSection(screen.goals)
-        holdingsSection(screen.holdings)
-        projectsSection(screen.plan.projects)
-        sharedBillsSection(screen.plan.sharedBills)
-      }
     }
-    .placesListBackground()
     .overlay {
       if model.screen == nil {
         if let error = model.loadError {
@@ -96,7 +87,11 @@ private struct PlanContent: View {
       isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
       titleVisibility: .visible, presenting: confirming
     ) { decision in
-      Button(decision == .skip ? "Skip this payday" : model.savingsProposal?.confirmLabel ?? "Move to savings", role: .destructive) {
+      // Moving money into savings is a good action: never red (UI1). Skipping stays destructive.
+      Button(
+        decision == .skip ? "Skip this payday" : model.savingsProposal?.confirmLabel ?? "Move to savings",
+        role: PlanWording.SavingsProposal.isDestructive(decision) ? .destructive : nil
+      ) {
         Task { await decide(decision) }
       }
       Button("Not now", role: .cancel) {}
@@ -116,19 +111,46 @@ private struct PlanContent: View {
     await recurringRefresh
   }
 
+  private var list: some View {
+    PaletteList {
+      if let screen = model.screen {
+        Section {
+          Text("How payday is shared out, the limits you set, and what you are saving for.")
+            .font(.subheadline)
+            .foregroundStyle(Color.palette.textMuted)
+        }
+        if let proposal = model.savingsProposal { decisionSection(proposal) }
+        paydaySection(screen.plan)
+        capsSection(screen.plan.caps)
+        if let recurring, !recurring.confirmed.isEmpty {
+          ConfirmedRecurringSection(model: recurring, today: LocalDate(containing: .now, in: .current))
+        }
+        goalsSection(screen.goals)
+        holdingsSection(screen.holdings)
+        projectsSection(screen.plan.projects)
+        sharedBillsSection(screen.plan.sharedBills)
+      }
+    }
+  }
+
   // MARK: Sections
 
+  /// One row, as a question card is: the sentence and its two buttons, no hairlines between them.
   private func decisionSection(_ proposal: PlanWording.SavingsProposal) -> some View {
     Section {
-      Text(proposal.sentence)
-      PrimaryButton(proposal.confirmLabel, work: .working(when: deciding)) { confirming = .confirm }
-      Button {
-        confirming = .skip
-      } label: {
-        Text(proposal.skipLabel).frame(maxWidth: .infinity, minHeight: 44)
+      VStack(alignment: .leading, spacing: 12) {
+        AmountSentence(proposal.sentence)
+        PrimaryButton(proposal.confirmLabel, work: .working(when: deciding)) { confirming = .confirm }
+        Button {
+          confirming = .skip
+        } label: {
+          Text(proposal.skipLabel).frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.nettSecondary)
+        .disabled(deciding)
       }
-      .buttonStyle(.nettSecondary)
-      .disabled(deciding)
+      .padding(.vertical, 4)
+      .id(PreviewRoute.planPaydayAnchor)
     } header: {
       Text("This payday")
     }
@@ -142,7 +164,7 @@ private struct PlanContent: View {
         } label: {
           VStack(alignment: .leading, spacing: 2) {
             Text(income.name)
-            Text(PlanWording.incomeLine(income)).font(.subheadline).foregroundStyle(Color.palette.textMuted)
+            AmountSentence(PlanWording.incomeLine(income)).font(.subheadline).foregroundStyle(Color.palette.textMuted)
           }
         }
         .accessibilityHint("Edits \(income.name)")
@@ -152,16 +174,16 @@ private struct PlanContent: View {
       } label: {
         VStack(alignment: .leading, spacing: 2) {
           Text("Savings")
-          Text(model.savingsSentence ?? "").font(.subheadline).foregroundStyle(Color.palette.textMuted)
+          AmountSentence(model.savingsSentence ?? "").font(.subheadline).foregroundStyle(Color.palette.textMuted)
         }
       }
       PlacesRowButton {
         sheet = .reserved
       } label: {
         VStack(alignment: .leading, spacing: 2) {
-          HStack {
+          NameAmountRow {
             Text("Reserved each cycle")
-            Spacer()
+          } amount: {
             MoneyText(money: plan.reserved)
           }
           Text("Bills paid from the pool before Safe to spend.").font(.subheadline).foregroundStyle(Color.palette.textMuted)
@@ -251,14 +273,12 @@ private struct PlanContent: View {
         PlacesRowButton {
           sheet = .project(project)
         } label: {
-          HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(project.name)
-              Text(PlanWording.budgetLine(project) + (project.status == .active ? "" : " · \(projectStatus(project.status))"))
-                .font(.subheadline)
-                .foregroundStyle(Color.palette.textMuted)
-            }
-            Spacer(minLength: 8)
+          NameAmountRow {
+            Text(project.name)
+            AmountSentence(PlanWording.budgetLine(project) + (project.status == .active ? "" : " · \(projectStatus(project.status))"))
+              .font(.subheadline)
+              .foregroundStyle(Color.palette.textMuted)
+          } amount: {
             MoneyText(money: project.spent)
           }
           .accessibilityElement(children: .combine)
@@ -349,17 +369,16 @@ private struct CapRow: View {
   var body: some View {
     let use = SpendingModel.capUse(spent: cap.spent, cap: cap.cap)
     VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .firstTextBaseline) {
+      NameAmountRow {
         Text(cap.name)
-        Spacer(minLength: 8)
+      } amount: {
         MoneyText(money: cap.spent)
       }
       if let use {
         ProgressView(value: Double(use.percent), total: 100)
           .tint(use.over ? Color.palette.warning : Color.palette.accent)
           .accessibilityHidden(true)
-        Text(use.text)
-          .speakingAmounts(of: use.text)
+        AmountSentence(use.text)
           .font(.subheadline)
           .fontWeight(use.over ? .semibold : .regular)
           .foregroundStyle(use.over ? Color.palette.warning : Color.palette.textMuted)
@@ -377,13 +396,10 @@ private struct GoalRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       Text(goal.name).font(.headline)
-      HStack(spacing: 4) {
-        MoneyText(money: goal.saved)
-        Text("of")
-        MoneyText(money: goal.target)
-      }
-      .font(.subheadline)
-      .foregroundStyle(Color.palette.textMuted)
+      // One sentence, so it wraps between its words; the two amounts stay whole.
+      AmountSentence("\(goal.saved.formatted) of \(goal.target.formatted)")
+        .font(.subheadline)
+        .foregroundStyle(Color.palette.textMuted)
       ProgressView(value: PlanWording.progress(goal.progressBps))
         .tint(Color.palette.accent)
         .accessibilityLabel("\(goal.name) progress")
@@ -391,7 +407,7 @@ private struct GoalRow: View {
       if let unit = PlanWording.goalUnitLine(goal) {
         Text(unit).font(.subheadline).foregroundStyle(Color.palette.textMuted)
       }
-      Text(goal.explanation).font(.subheadline)
+      AmountSentence(goal.explanation).font(.subheadline)
       PlacesChips(chips: PlanWording.goalChips(goal, today: today))
     }
     .padding(.vertical, 4)
@@ -406,14 +422,12 @@ private struct HoldingRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      HStack(alignment: .firstTextBaseline) {
+      // The value beside the name and the gain under it, both whole; the detail under the name.
+      NameAmountRow {
         Text(holding.name)
-        Spacer(minLength: 8)
+        AmountSentence(holding.detail).font(.subheadline).foregroundStyle(Color.palette.textMuted)
+      } amount: {
         MoneyText(money: holding.value).fontWeight(.semibold)
-      }
-      HStack(alignment: .firstTextBaseline) {
-        Text(holding.detail).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-        Spacer(minLength: 8)
         MoneyText(money: holding.gain, sign: .always, byDirection: true).font(.subheadline)
           .accessibilityLabel("Gain \(MoneyFormatter.spokenDescription(holding.gain, sign: .always))")
       }

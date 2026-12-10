@@ -88,10 +88,12 @@ struct PrimaryButtonFace<Content: View>: View {
       .multilineTextAlignment(.center)
       .foregroundStyle(accent ? AnyShapeStyle(onFill) : AnyShapeStyle(.secondary))
       .tint(accent ? onFill : nil)
-      .fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, PrimaryButtonMetrics.horizontalPadding)
       .padding(.vertical, PrimaryButtonMetrics.verticalPadding)
       .frame(minWidth: ControlSpacing.minimumTarget, minHeight: minHeight)
+      // The whole button keeps the height its label needs, never squeezed back to `minHeight` by
+      // a stack that offers less (see `SecondaryButtonStyle`).
+      .fixedSize(horizontal: false, vertical: true)
       .background(accent ? AnyShapeStyle(fill) : AnyShapeStyle(.fill.tertiary), in: shape)
       .overlay {
         if isPressed {

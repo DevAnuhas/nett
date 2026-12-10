@@ -471,6 +471,35 @@ describe('declines and cancellations', () => {
   });
 });
 
+/** The actions a plan's question offers, or none. */
+function offered(plan: ReturnType<typeof planSms>): unknown[] {
+  return plan.kind === 'event' ? (plan.question?.draft.options.map((o) => o.action) ?? []) : [];
+}
+
+describe('a cancel whose merchant did not read (D-140)', () => {
+  const unread: ActionableSms = {
+    type: 'cancelled',
+    account: { kind: 'card_last4', value: '1234' },
+    merchantPrefix: '',
+  };
+
+  it('asks about the one open authorisation on its card, never voids it, and names no merchant', () => {
+    const plan = planSms(
+      smsInput(unread, {
+        receivedAt: '2026-11-28T13:00:00+05:30',
+        openAuths: [auth('a1', 'SAMPLE FOOD DELIVERY', '2026-11-28')],
+      }),
+    );
+    expect(plan).toMatchObject({
+      kind: 'event',
+      voidTransactionId: null,
+      event: { resolution: 'question', merchant: null },
+      question: { draft: { kind: 'cancel_ambiguous' } },
+    });
+    expect(offered(plan)).toContainEqual({ type: 'void_transaction', transactionId: 'a1' });
+  });
+});
+
 describe('routing', () => {
   it('asks route_account when the identifier matches no place', () => {
     const plan = planSms(smsInput(purchase, { place: null }));

@@ -58,6 +58,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+        # These checks run only bun scripts: no Node tooling, so no Node to pin.
+        with: { node: 'false' }
       - name: Money vectors match core formatMoney
         run: bun apps/ios/scripts/export-money-vectors.ts --check
       - name: SMS patterns and corpus match the shortcut manifest
@@ -85,15 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - name: Select Xcode 27.2
-        run: |
-          xc=/Applications/Xcode_27.2.app
-          if [ ! -d "$xc" ]; then
-            echo "::error::No Xcode 27.2 on this runner image. Available:"; ls -d /Applications/Xcode*.app
-            exit 1
-          fi
-          sudo xcode-select -s "$xc"
-          xcodebuild -version
-          xcodebuild -showsdks | grep -i iphoneos
+        run: sh scripts/ci/select-xcode.sh 27.2
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version-file: package.json }
       - name: The automation shortcut matches its generator (needs plutil, so macOS)
@@ -133,6 +127,63 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+
+  # The UI tests on simulators (apps/ios/NettUITests): the screens a person sees, on a 390 pt phone
+  # and the narrowest phone the runtime supports, light and dark, at the default and the largest
+  # text size. They drive the debug preview on synthetic data, check that forms keep their primary
+  # action above the keyboard and that the tab bar rests at the bottom after going back, and keep
+  # every screenshot as an artifact for review. Pull requests only; not a required check.
+  # One job per phone, each on its own runner: with both phones on one runner, one phone's captures
+  # and the other's tests slowed each other until the job reached its time limit (9 Dec 2026).
+  ui:
+    name: 'ios-ui: simulator (${{ matrix.phone }})'
+    needs: [changes, generated-checks]
+    if: needs.changes.outputs.ios == 'true' && github.event_name != 'push'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: [regular, small]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Select Xcode 27.2
+        run: sh scripts/ci/select-xcode.sh 27.2
+      - id: sim
+        name: Create the simulator
+        run: python3 scripts/ci/ios-simulators.py ${{ matrix.phone }} >> "$GITHUB_OUTPUT"
+      - name: Build the app and its UI tests for the simulator
+        run: |
+          set -o pipefail
+          test ! -e apps/ios/Config/Secrets.xcconfig && test ! -L apps/ios/Config/Secrets.xcconfig || exit 1
+          xcodebuild build-for-testing -project apps/ios/Nett.xcodeproj -scheme Nett -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath apps/ios/build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee apps/ios/build-ui.log | tail -40
+      - name: UI tests and screenshots (light, dark x default, largest text)
+        env:
+          PHONE: ${{ matrix.phone }}
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: bash scripts/ci/ios-screens.sh "$RUNNER_TEMP/nett-ios-screens"
+      - name: Keep the screenshots
+        if: always() && runner.environment == 'github-hosted'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nett-ios-screens-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.phone }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/nett-ios-screens/**/*.png
+            ${{ runner.temp }}/nett-ios-screens/*.log
+            ${{ runner.temp }}/nett-ios-screens/*.summary
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Keep the result bundles when a test failed
+        if: failure() && runner.environment == 'github-hosted'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nett-ios-ui-results-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.phone }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nett-ios-screens/results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The two required checks (D-120). Each runs `ios-paths.ts gate`, which passes only when the change
   # check succeeded and its work either passed or was skipped because the change doesn't touch the app

@@ -205,5 +205,7 @@ jobs:
       - name: Install browser system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
         run: bunx playwright install-deps chromium webkit
+      - name: The loopback relay closes only idle connections
+        run: python3 scripts/ci/test_synthetic_loopback.py
       - name: Production build and both browser projects against an isolated synthetic stack
         run: bash scripts/ci/synthetic-journeys.sh

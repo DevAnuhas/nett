@@ -81,13 +81,21 @@ export async function linkRoute(
   if (!existing) {
     await ctx.tx`insert into nett.account_aliases (account_id, kind, value) values (${accountId}, ${args.ref.kind}, ${args.ref.value})`;
   }
-  const originals = await ctx.tx<{ id: string; body: string; sender: string; received_at: Date }[]>`
-    select id, body, sender, received_at from nett.originals
+  const originals = await ctx.tx<
+    { id: string; body: string; sender: string; received_at: Date; cancel_card: string | null }[]
+  >`
+    select id, body, sender, received_at, parse->>'cancelCard' as cancel_card from nett.originals
     where id = any(${[...args.originalIds]}::uuid[]) and kind = 'sms' and status = 'unrouted'
     order by received_at, id`;
   for (const o of originals) {
     // oxlint-disable-next-line no-await-in-loop -- SMS are reprocessed in the order they arrived
-    await processSms(ctx, { id: o.id, text: o.body, sender: o.sender, receivedAt: toInstant(o.received_at) });
+    await processSms(ctx, {
+      id: o.id,
+      text: o.body,
+      sender: o.sender,
+      receivedAt: toInstant(o.received_at),
+      cancelCard: o.cancel_card,
+    });
   }
 }
 

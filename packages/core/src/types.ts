@@ -134,6 +134,12 @@ export interface SmsInput {
   timeZone: string;
 }
 
+/** Where a figure sits in a raw text: [start, end), in UTF-16 code units. */
+export interface TextSpan {
+  start: number;
+  end: number;
+}
+
 /**
  * What a bank's alert says in its opening when the rest of it does not read exactly (D-139): the
  * amount, the account, which way the money went, and the day it stamps, if one reads. Never booked
@@ -141,14 +147,15 @@ export interface SmsInput {
  */
 export interface SmsOpening {
   amount: Money;
-  account: AccountRef;
+  /** The account the text names, or null when it names none (the question offers every one). */
+  account: AccountRef | null;
   direction: 'out' | 'in';
   /** The day to ask with: the alert's stamp, unless it is too far ahead of the arrival to be one. */
   occurredAt: string | null;
   /** The stamp as printed, too far ahead or not: what tells two held texts apart on a retry. */
   stamp: string | null;
-  /** How many characters at the start of the raw text are the opening's figure ('LKR 500.00'). */
-  kept: number;
+  /** Where the opening's figure ('LKR 500.00') sits in the raw text: the one part left unmasked. */
+  figure: TextSpan | null;
 }
 
 export type ParsedSms =
@@ -276,6 +283,8 @@ export interface BankParser {
   parseSms: (input: SmsInput) => ParsedSms;
   /** The opening of a text `parseSms` reads as unrecognised, when it opens like this bank's alert. */
   readSmsOpening?: (input: SmsInput) => SmsOpening | null;
+  /** The card a cancellation names when `parseSms` cannot read it whole: to ask which purchase. */
+  readUnreadCancel?: (input: SmsInput) => AccountRef | null;
   /** True when this plug-in recognises the file (cheap check on name + first bytes). */
   sniffStatement: (fileName: string, bytes: Uint8Array) => boolean;
   parseStatement: (fileName: string, bytes: Uint8Array) => StatementParseResult;

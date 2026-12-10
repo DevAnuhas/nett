@@ -1,0 +1,7 @@
+// The UI tests (NettUITests/): they drive the app's debug preview on synthetic, in-memory data on a
+// simulator, check the keyboard and back-navigation paths, and capture each screen for review
+// (`ios-ui: simulator (<phone>)` in .github/workflows/ios.yml). Never part of the app's build or archive.
+PRODUCT_NAME = $(TARGET_NAME)
+PRODUCT_BUNDLE_IDENTIFIER = $(NETT_BUNDLE_ID_PREFIX).uitests
+TEST_TARGET_NAME = Nett
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @loader_path/Frameworks

@@ -16,29 +16,24 @@
  * opens like an alert but reads no further gives its opening (`readSampathOpening`) to be held and
  * asked: a number out of place could be a one-time code.
  */
-import type {
-  AccountRef,
-  Money,
-  ParsedSms,
-  SmsAlertSignatures,
-  SmsInput,
-  SmsOpening,
-} from '../../../types.ts';
-import { isKnownCurrency } from '../../../money.ts';
+import type { AccountRef, Money, ParsedSms, SmsInput, SmsOpening } from '../../../types.ts';
 import { normalizeMerchant } from '../../merchant.ts';
 import { isOtp } from '../../otp.ts';
-import { resolveTimeZone } from '../../shared/dates.ts';
+import { SRI_LANKA_TIME_ZONE } from '../../shared/dates.ts';
 import { holdsCodeRun } from '../../shared/digits.ts';
 import {
-  MAX_CLOCK_SKEW_MS,
   OTP,
   UNRECOGNISED,
   accountRefFromPrinted,
-  positiveMoney,
+  dayToAsk,
+  figureMoney,
+  isCurrencyWord,
+  ownText,
   smsTimestamp,
 } from '../../shared/sms.ts';
 import { cleanText, collapseSpaces } from '../../shared/text.ts';
-import { COMBANK_ALERT_SIGNATURES } from '../combank/sms.ts';
+import { COMBANK_ALERT_SIGNATURES } from '../combank/signatures.ts';
+import type { SAMPATH_ALERT_SIGNATURES } from './signatures.ts';
 
 /** The figure and the account every alert opens with: 'LKR 500.00 debited from AC **0001'. */
 const HEAD = String.raw`(?<ccy>[a-z]{3}|rs\.?)\s*(?<amount>\d[\d,]*\.\d{2})`;
@@ -57,15 +52,12 @@ const OPENING = new RegExp(
 );
 /** The opening's figure at the very start of the raw text, the one part of it kept unmasked. */
 const RAW_FIGURE = /^(?<ccy>[a-z]{3}|rs\.?)\s*\d[\d,]*\.\d{2}/iu;
-const RUPEES = /^rs\.?$/iu;
 /**
  * A date and time standing on their own, as Sampath prints its stamp ('26/11/2026 14:14:01', or with
  * a two-digit year): never part of a longer run of digits and slashes ('2026/11/25').
  */
 const STAMP =
   /(?<![\d/])(?<date>\d{1,2}\/\d{1,2}\/(?:\d{4}|\d{2}))(?![\d/])\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)(?![\d:])/gu;
-/** Where Sampath stamps its alerts: a stamp's day is its day in Sri Lanka, whoever reads it. */
-const BANK_TIME_ZONE = 'Asia/Colombo';
 /** A merchant's name, then its 8-digit terminal id or reference, if printed. */
 const NAMED_ID = /^(?<name>.+?)(?:\s+(?<id>\d{8}))?$/u;
 const POS = /^via\s+pos\s+at\s+(?<merchant>.+)$/iu;
@@ -73,21 +65,7 @@ const ECOM = /^for\s+e-?com\s+(?<merchant>.+)$/iu;
 const ATM = /^via\s+atm\s+at\s+(?<location>.+)$/iu;
 const FUNDS = /^for\s+funds?\b\s*(?:transfer|trf|tfr)?\b\s*(?:to\s+)?(?<reference>.*)$/iu;
 
-/** 'LKR 500.00 debited from AC **0001 ', the head of every Sampath alert. */
-const DEBITED = String.raw`(rs\.?|[a-z]{3})\s*[0-9][0-9,]*(\.[0-9]+)?\s+debited\s+from\s+a/?c\s*[*x]*[0-9]{3,}\s+`;
-/** The rest of the line, then the date and time the alert always ends with. */
-const STAMPED = String.raw`.{0,120}?\s+[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}\s+[0-9]{1,2}:[0-9]{2}`;
-
-/**
- * The text every alert template above always contains, one signature per alert type: the iPhone
- * Shortcut sends a message only when one matches (ICU/JavaScript subset, parsers/shortcut.ts).
- * `parseSampathSms` can only return these types, so a new template needs its signature here.
- */
-export const SAMPATH_ALERT_SIGNATURES = {
-  card_purchase: [String.raw`${DEBITED}(via\s+pos\s+at|for\s+e-?com)\s${STAMPED}`],
-  atm_withdrawal: [String.raw`${DEBITED}via\s+atm\s+at\s${STAMPED}`],
-  transfer_out: [String.raw`${DEBITED}for\s+funds?\b${STAMPED}`],
-} as const satisfies SmsAlertSignatures;
+export { SAMPATH_ALERT_SIGNATURES } from './signatures.ts';
 
 /** What this parser returns: one of its signed alert types, an OTP or unrecognised. */
 type SampathSms =
@@ -151,15 +129,6 @@ function fromDetail(detail: string, d: Debit): SampathSms {
   return UNRECOGNISED;
 }
 
-/** A currency Sampath could print ('LKR', 'USD', 'Rs.'), never letters that only look like one ('REF'). */
-function isCurrencyWord(word: string): boolean {
-  return RUPEES.test(word) || isKnownCurrency(word.toUpperCase());
-}
-
-function money(currency: string, amount: string): Money | null {
-  return isCurrencyWord(currency) ? positiveMoney(currency, amount) : null;
-}
-
 /**
  * Where a held alert's own text ends: this alert's inquiry line or footer, which Sampath prints after
  * its stamp, or the opening of another Sampath alert pasted after it. Glued to what comes before
@@ -173,12 +142,6 @@ const OTHER_ALERTS = Object.values(COMBANK_ALERT_SIGNATURES)
   .flat()
   .map((source) => new RegExp(source, 'iu'));
 
-/** The index where the held alert's own text ends, or the text's length. */
-function alertEnd(afterOpening: string): number {
-  const ends = [ALERT_END, ...OTHER_ALERTS].map((re) => afterOpening.search(re)).filter((at) => at !== -1);
-  return Math.min(afterOpening.length, ...ends);
-}
-
 /**
  * The moment an alert stamps, read in Sri Lanka where Sampath stamps it: the last date and time that
  * reads within the alert's own text, since Sampath prints its stamp after the alert (a date in a
@@ -187,26 +150,20 @@ function alertEnd(afterOpening: string): number {
  * shared again is asked for the day it was stamped.
  */
 function lastStamp(afterOpening: string): string | null {
-  const own = afterOpening.slice(0, alertEnd(afterOpening));
+  const own = ownText(afterOpening, [ALERT_END, ...OTHER_ALERTS]);
   const read = [...own.matchAll(STAMP)].map(({ groups }) =>
-    smsTimestamp(groups?.date ?? '', groups?.time ?? '', undefined, BANK_TIME_ZONE),
+    smsTimestamp(groups?.date ?? '', groups?.time ?? '', undefined, SRI_LANKA_TIME_ZONE),
   );
   return read.findLast((moment) => moment !== null) ?? null;
-}
-
-/** A stamp more than two clocks' skew after the text arrived is no day to ask with: the arrival's is. */
-function dayToAsk(stamp: string | null, input: SmsInput): string | null {
-  if (stamp === null) return null;
-  return Date.parse(stamp) > Date.parse(input.receivedAt) + MAX_CLOCK_SKEW_MS ? null : stamp;
 }
 
 function parse(input: SmsInput): SampathSms {
   if (isOtp(input.text)) return OTP;
   const g = DEBIT.exec(cleanText(input.text))?.groups;
   if (!g) return UNRECOGNISED;
-  const amount = money(g.ccy ?? '', g.amount ?? '');
+  const amount = figureMoney(g.ccy ?? '', g.amount ?? '');
   const account = accountRefFromPrinted(g.acct ?? '');
-  const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', undefined, resolveTimeZone(input.timeZone));
+  const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', undefined, SRI_LANKA_TIME_ZONE);
   if (!amount || !account || occurredAt === null) return UNRECOGNISED;
   return fromDetail(collapseSpaces(g.detail ?? ''), { account, amount, occurredAt });
 }
@@ -221,14 +178,17 @@ export function readSampathOpening(input: SmsInput): SmsOpening | null {
     const opening = OPENING.exec(t);
     const g = opening?.groups;
     if (!opening || !g) return null;
-    const amount = money(g.ccy ?? '', g.amount ?? '');
+    const amount = figureMoney(g.ccy ?? '', g.amount ?? '');
     const account = accountRefFromPrinted(g.acct ?? '');
     if (!amount || !account) return null;
     const stamp = lastStamp(t.slice(opening[0].length));
     const direction = /^debited/iu.test(g.way ?? '') ? 'out' : 'in';
     const figure = RAW_FIGURE.exec(input.text);
-    const kept = figure !== null && isCurrencyWord(figure.groups?.ccy ?? '') ? figure[0].length : 0;
-    return { amount, account, direction, occurredAt: dayToAsk(stamp, input), stamp, kept };
+    const kept =
+      figure !== null && isCurrencyWord(figure.groups?.ccy ?? '')
+        ? { start: 0, end: figure[0].length }
+        : null;
+    return { amount, account, direction, occurredAt: dayToAsk(stamp, input.receivedAt), stamp, figure: kept };
   } catch {
     return null;
   }

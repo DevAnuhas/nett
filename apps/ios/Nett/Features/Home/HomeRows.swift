@@ -29,95 +29,178 @@ struct FreshnessChipView: View {
   }
 }
 
-/// A place's figure: its balance, or (known only from SMS) its movement, smaller and muted with
-/// "since 3 Nov", never posing as a balance.
-struct PlaceFigureView: View {
-  let figure: PlaceFigure
+/// A group of places (Everyday, Savings & investments) as Home and Accounts show it: its rows under
+/// a header with the group's total. When the total leaves places out (their balance is unknown),
+/// the header says how many under the total, instead of a footnote (owner, 9 Dec 2026).
+struct HomeAccountGroupSection: View {
+  let group: HomeAccountGroup
 
   var body: some View {
-    switch figure {
-    case .balance(let balances, _):
-      VStack(alignment: .trailing, spacing: 2) {
-        ForEach(balances, id: \.currency) { MoneyText(money: $0).font(.body.weight(.semibold)) }
+    Section {
+      ForEach(group.rows) { HomeAccountListRow(row: $0) }
+    } header: {
+      NameAmountRow {
+        Text(group.title)
+      } amount: {
+        ForEach(group.totals, id: \.currency) { total in
+          MoneyText(money: total)
+            .textCase(nil)
+            .accessibilityLabel("Total \(total.spokenDescription)")
+        }
+        if let notCounted = group.notCountedText {
+          Text(notCounted)
+            .font(.caption)
+            .foregroundStyle(Color.palette.textMuted)
+            .textCase(nil)
+        }
       }
-    case .movement(let movements, let since):
-      VStack(alignment: .trailing, spacing: 2) {
-        ForEach(movements, id: \.currency) { MoneyText(money: $0, sign: .always).font(.subheadline) }
-        Text(since).font(.caption).foregroundStyle(Color.palette.textMuted)
-      }
-    case .nothingTracked:
-      Text("Nothing tracked yet").font(.subheadline).foregroundStyle(Color.palette.textMuted)
-    }
-  }
-
-  /// What VoiceOver reads for the figure.
-  static func spoken(_ figure: PlaceFigure) -> String {
-    switch figure {
-    case .balance(let balances, let estimated):
-      let amounts = balances.map(\.spokenDescription).joined(separator: ", ")
-      return estimated ? "\(amounts), estimated" : amounts
-    case .movement(let movements, let since):
-      let amounts = movements.map { MoneyFormatter.spokenDescription($0, sign: .always) }.joined(separator: ", ")
-      return "movement \(since), \(amounts)"
-    case .nothingTracked:
-      return "Nothing tracked yet"
     }
   }
 }
 
-/// One account on Home: logo, name, figure, what it is, and how fresh the figure is. Opens the
-/// account (chevron: it looks tappable, trust rule 7).
+/// One place in Home's or Accounts' list: the row opens the place. A place no statement anchors
+/// also carries a small "Import a statement" under its name (proposed, 9 Dec 2026), a button of its
+/// own (borderless, so a tap on it never opens the place) that opens the importer, as the separate
+/// "Import a statement to see the balance" row did.
+struct HomeAccountListRow: View {
+  let row: HomeAccountRow
+  @Environment(Router.self) private var router
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Button {
+        router.open(.account(id: row.id))
+      } label: {
+        HomeAccountRowView(row: row)
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint("Opens the account")
+      if row.offersImport {
+        HStack(spacing: HomeAccountRowView.logoSpacing) {
+          if !typeSize.isAccessibilitySize {
+            // The logo's column, kept empty: the action lines up with the name above it. The same
+            // view, so it is exactly the logo's width at every text size.
+            HomeAccountRowView.logo(row).frame(height: 0).hidden().accessibilityHidden(true)
+          }
+          Button {
+            router.open(.importFileFor(accountId: row.id))
+          } label: {
+            Text(HomeAccountRow.importLabel)
+              .frame(minHeight: ControlSpacing.minimumTarget)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.borderless)
+          .font(.subheadline)
+          .tint(Color.palette.accent)
+        }
+      }
+    }
+  }
+}
+
+/// One place: logo, name and figure, what it is, and how fresh the figure is, then a chevron (it
+/// opens the place, trust rule 7). The name and the figure share a `NameAmountRow`: the figure stays
+/// whole on one line and moves under the name when they can't share one.
+///
+/// A place whose balance is unknown says "Balance unknown" in the figure slot, muted, and its
+/// movement on a small muted line under the name ("−Rs 17,287.80 since 4 Dec"): never a figure that
+/// reads as a negative balance (owner and web owner, 9 Dec 2026).
+///
+/// At accessibility text sizes the logo and the chevron take a line of their own above the name,
+/// so the name and the figure have the row's whole width.
 struct HomeAccountRowView: View {
   let row: HomeAccountRow
   @Environment(\.dynamicTypeSize) private var typeSize
 
+  static let logoSpacing: CGFloat = 12
+
   var body: some View {
-    HStack(alignment: .top, spacing: 12) {
-      InstitutionLogo(code: row.bankCode, name: row.name)
-      VStack(alignment: .leading, spacing: 6) {
-        nameAndFigure
-        if let detail = row.detail {
-          Text(detail).font(.footnote).foregroundStyle(Color.palette.textMuted)
-        }
-        if !row.chips.isEmpty {
-          ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { chips }
-            VStack(alignment: .leading, spacing: 6) { chips }
+    Group {
+      if typeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(alignment: .center, spacing: Self.logoSpacing) {
+            Self.logo(row)
+            Spacer(minLength: 0)
+            chevron
           }
+          details
+        }
+      } else {
+        HStack(alignment: .top, spacing: Self.logoSpacing) {
+          Self.logo(row)
+          details
+          chevron.padding(.top, 4)
         }
       }
-      Image(systemName: "chevron.right")
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(Color.palette.textMuted)
-        .padding(.top, 4)
-        .accessibilityHidden(true)
     }
     .padding(.vertical, 2)
+    .contentShape(.rect)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(row.name)
-    .accessibilityValue(
-      ([PlaceFigureView.spoken(row.figure), row.detail].compactMap { $0 } + row.chips.map(\.label)).joined(separator: ", "))
+    .accessibilityValue(row.spokenValue)
     .accessibilityAddTraits(.isButton)
   }
 
-  /// Name and figure side by side; stacked at accessibility sizes so neither truncates.
-  @ViewBuilder private var nameAndFigure: some View {
-    if typeSize.isAccessibilitySize {
-      VStack(alignment: .leading, spacing: 4) {
+  static func logo(_ row: HomeAccountRow) -> some View {
+    InstitutionLogo(code: row.bankCode, name: row.name, kind: row.kind)
+  }
+
+  private var chevron: some View { RowChevron() }
+
+  private var details: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      NameAmountRow {
         Text(row.name).font(.body.weight(.medium)).foregroundStyle(Color.palette.textPrimary)
-        PlaceFigureView(figure: row.figure)
+      } amount: {
+        if let balances = row.figure.knownBalances {
+          ForEach(balances, id: \.currency) { MoneyText(money: $0).font(.body.weight(.semibold)) }
+        } else {
+          Text(PlaceFigure.unknownBalanceLabel).font(.subheadline).foregroundStyle(Color.palette.textMuted)
+        }
       }
-    } else {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(row.name).font(.body.weight(.medium)).foregroundStyle(Color.palette.textPrimary)
-        Spacer(minLength: 8)
-        PlaceFigureView(figure: row.figure)
+      if !row.figure.isBalanceKnown {
+        UnknownBalanceNote(figure: row.figure)
+      }
+      if let detail = row.detail {
+        Text(detail).font(.footnote).foregroundStyle(Color.palette.textMuted)
+      }
+      if !row.chips.isEmpty {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 6) { chips }
+          VStack(alignment: .leading, spacing: 6) { chips }
+        }
       }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var chips: some View {
     ForEach(row.chips, id: \.self) { FreshnessChipView(chip: $0) }
+  }
+}
+
+/// The small muted line under the name of a place whose balance is unknown: what moved since
+/// tracking began ("−Rs 17,287.80 since 4 Dec"), or that nothing has. The amount stays whole: when
+/// the line is too narrow for both, "since 4 Dec" goes under it.
+struct UnknownBalanceNote: View {
+  let figure: PlaceFigure
+
+  var body: some View {
+    Group {
+      switch figure {
+      case .movement(let movements, let since) where !movements.isEmpty:
+        AmountPhrase(since) {
+          ForEach(movements, id: \.currency) { MoneyText(money: $0, sign: .always) }
+        }
+      case .balance:
+        EmptyView()
+      case .movement, .nothingTracked:
+        Text(PlaceFigure.nothingTrackedLabel)
+      }
+    }
+    .font(.footnote)
+    .foregroundStyle(Color.palette.textMuted)
   }
 }
 
@@ -128,10 +211,7 @@ struct HomeLinkLabel<Content: View>: View {
   var body: some View {
     HStack(spacing: 8) {
       content
-      Image(systemName: "chevron.right")
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(Color.palette.textMuted)
-        .accessibilityHidden(true)
+      RowChevron()
     }
     .frame(minHeight: 32)
   }
@@ -143,17 +223,16 @@ struct CycleRowView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .firstTextBaseline) {
+      NameAmountRow {
         Text(row.label).foregroundStyle(Color.palette.textPrimary)
-        Spacer(minLength: 8)
+      } amount: {
         MoneyText(money: row.total)
       }
       if let cap = row.cap {
         ProgressView(value: Double(cap.percent), total: 100)
           .tint(cap.over ? Color.palette.warning : Color.palette.accent)
           .accessibilityHidden(true)
-        Text(cap.text)
-          .speakingAmounts(of: cap.text)
+        AmountSentence(cap.text)
           .font(.footnote.weight(cap.over ? .semibold : .regular))
           .foregroundStyle(cap.over ? Color.palette.warning : Color.palette.textMuted)
       }

@@ -35,40 +35,33 @@ private struct QuestionsList: View {
 
   var body: some View {
     ScrollViewReader { proxy in
-      List {
-        content
+      PaletteList {
+        content(proxy)
       }
       .listStyle(.insetGrouped)
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .animation(reduceMotion ? nil : .snappy, value: model.groups.map(\.key))
       .animation(reduceMotion ? nil : .snappy, value: model.singles.map(\.id))
       .navigationTitle("Questions")
       .refreshable { await refreshQuestions() }
       .task { await refreshQuestions() }
       .task(id: focus) { await reveal(focus, proxy: proxy) }
+      .task(id: highlighted) { await fadeHighlight() }
       .questionFlows(actions)
     }
   }
 
-  @ViewBuilder private var content: some View {
+  @ViewBuilder private func content(_ proxy: ScrollViewProxy) -> some View {
     if model.queue == nil {
       switch model.phase {
       case .failed(let error):
         Section {
-          ContentUnavailableView {
-            Label("Questions did not load", systemImage: "exclamationmark.triangle")
-          } description: {
-            Text(error.userMessage)
-          } actions: {
-            Button("Try again") { Task { await refreshQuestions() } }.buttonStyle(.nettSecondary)
-          }
+          LoadFailedView(title: "Questions did not load", message: error.userMessage) { await refreshQuestions() }
         }
       default:
         placeholder
       }
     } else {
-      loaded
+      loaded(proxy)
     }
   }
 
@@ -85,27 +78,42 @@ private struct QuestionsList: View {
     .accessibilityLabel("Loading questions")
   }
 
-  @ViewBuilder private var loaded: some View {
-    Section {
-      Text(QuestionText.pageIntro).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-    }
-    .listRowBackground(Color.clear)
-
-    if case .missed(let message) = located {
+  @ViewBuilder private func loaded(_ proxy: ScrollViewProxy) -> some View {
+    switch located {
+    case .missed(let message)?:
+      // Answered, dismissed or gone: done, so a checkmark.
       Section {
         Label(message, systemImage: "checkmark.circle").font(.subheadline)
       }
+    case .unreadable(let message)?:
+      // Nothing is known about it: a problem, with Try again.
+      Section {
+        VStack(alignment: .leading, spacing: 8) {
+          Label(message, systemImage: "exclamationmark.triangle").font(.subheadline)
+          RetryButton { await reveal(focus, proxy: proxy) }
+        }
+      }
+    default:
+      EmptyView()
     }
 
     if case .failed = model.phase {
       Section {
-        Label("Couldn't refresh. Pull down to try again.", systemImage: "wifi.exclamationmark")
+        Label(RefreshText.failed, systemImage: "wifi.exclamationmark")
           .font(.subheadline).foregroundStyle(Color.palette.textMuted)
       }
     }
 
+    // The intro and "Teach Nett" in one section: as two clear sections they left a double gap.
+    Section {
+      VStack(alignment: .leading, spacing: 16) {
+        Text(QuestionText.pageIntro).font(.subheadline).foregroundStyle(Color.palette.textMuted)
+        if model.showsGroupSection { progressHeader }
+      }
+    }
+    .listRowBackground(Color.clear)
+
     if model.showsGroupSection {
-      progressHeader
       if model.groups.isEmpty {
         Section {
           Label(QuestionText.allTaught, systemImage: "checkmark.seal")
@@ -161,21 +169,18 @@ private struct QuestionsList: View {
 
   /// "Teach nett: 3 of 9 merchants" with a thin bar; it stays at all taught after the last group.
   private var progressHeader: some View {
-    Section {
-      VStack(alignment: .leading, spacing: 8) {
-        Text(model.progress.map(QuestionText.progress) ?? QuestionText.teachTitle)
-          .font(.title3.weight(.semibold))
-          .monospacedDigit()
-          .accessibilityAddTraits(.isHeader)
-        if let progress = model.progress, progress.total > 0 {
-          ProgressView(value: Double(progress.taught), total: Double(progress.total))
-            .tint(Color.palette.accent)
-            .accessibilityHidden(true)
-        }
+    VStack(alignment: .leading, spacing: 8) {
+      Text(model.progress.map(QuestionText.progress) ?? QuestionText.teachTitle)
+        .font(.title3.weight(.semibold))
+        .monospacedDigit()
+        .accessibilityAddTraits(.isHeader)
+      if let progress = model.progress, progress.total > 0 {
+        ProgressView(value: Double(progress.taught), total: Double(progress.total))
+          .tint(Color.palette.accent)
+          .accessibilityHidden(true)
       }
-      .accessibilityElement(children: .combine)
     }
-    .listRowBackground(Color.clear)
+    .accessibilityElement(children: .combine)
   }
 
   private func singleRow(_ question: QuestionCard) -> some View {
@@ -210,7 +215,8 @@ private struct QuestionsList: View {
     }
   }
 
-  /// A link: read the queue if needed, scroll to the question or its group, highlight it a moment.
+  /// A link: read the queue if needed, scroll to the question or its group, highlight it a moment
+  /// (`fadeHighlight`). Returns once it has landed, so Try again's spinner lasts only that long.
   private func reveal(_ focus: String?, proxy: ScrollViewProxy) async {
     guard let focus else { return }
     let found = await model.locate(focus)
@@ -225,8 +231,14 @@ private struct QuestionsList: View {
     withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(target, anchor: .top) }
     highlighted = target
     AccessibilityNotification.Announcement("The question you opened").post()
+  }
+
+  /// The highlight goes after a moment; a newer one restarts the moment (`.task(id: highlighted)`).
+  private func fadeHighlight() async {
+    guard highlighted != nil else { return }
     try? await Task.sleep(for: .seconds(3))
-    if highlighted == target { highlighted = nil }
+    guard !Task.isCancelled else { return }
+    highlighted = nil
   }
 }
 

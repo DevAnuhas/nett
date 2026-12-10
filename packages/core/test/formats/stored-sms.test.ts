@@ -9,13 +9,13 @@ const ALERT = 'LKR 500.00 debited from AC **0001 via POS at SAMPLE CAFE 40000001
 
 describe('maskedSmsBody', () => {
   it('masks every word with a digit in it, keeping the words and the lines', () => {
-    expect(maskedSmsBody(ALERT, 0)).toBe(
+    expect(maskedSmsBody(ALERT, null)).toBe(
       'LKR ###.## debited from AC **#### via POS at SAMPLE CAFE ########\n##/##/#### ##:##:## ######',
     );
   });
 
   it('keeps the opening figure it is told to keep, and nothing after it', () => {
-    expect(maskedSmsBody(ALERT, 'LKR 500.00'.length)).toBe(
+    expect(maskedSmsBody(ALERT, { start: 0, end: 'LKR 500.00'.length })).toBe(
       'LKR 500.00 debited from AC **#### via POS at SAMPLE CAFE ########\n##/##/#### ##:##:## ######',
     );
   });
@@ -29,11 +29,11 @@ describe('maskedSmsBody', () => {
     ['digits in brackets and after a full stop', 'XXXX0001.(000000)'],
     ['an email address with digits', 'to user000000@example.com'],
   ])('leaves no digit of %s', (_name, text) => {
-    expect(maskedSmsBody(text, 0)).not.toMatch(/\p{N}/u);
+    expect(maskedSmsBody(text, null)).not.toMatch(/\p{N}/u);
   });
 
   it('keeps at most the whole text, and never a negative count', () => {
-    expect(maskedSmsBody('LKR 500.00', 99)).toBe('LKR 500.00');
-    expect(maskedSmsBody('LKR 500.00', -3)).toBe('LKR ###.##');
+    expect(maskedSmsBody('LKR 500.00', { start: 0, end: 99 })).toBe('LKR 500.00');
+    expect(maskedSmsBody('LKR 500.00', { start: -3, end: -1 })).toBe('LKR ###.##');
   });
 });

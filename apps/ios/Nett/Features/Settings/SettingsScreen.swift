@@ -13,7 +13,7 @@ struct SettingsScreen: View {
   private var gate: AppGateModel { shell.gate }
 
   var body: some View {
-    List {
+    PaletteList {
       profileSection
       moneySection
       phoneSection
@@ -33,9 +33,9 @@ struct SettingsScreen: View {
       signOutSection
       aboutSection
     }
+    // Icon rows stack at accessibility sizes, so a one-word title never breaks mid-word.
+    .labelStyle(.row)
     .navigationTitle("Settings")
-    .scrollContentBackground(.hidden)
-    .background(Color.palette.page)
     .refreshable { await gate.reloadProfile() }
     .task(id: gate.profile?.userId) { makeForm() }
     .onChange(of: gate.profile) { _, fresh in
@@ -68,11 +68,12 @@ struct SettingsScreen: View {
     } else if let error = gate.profileError {
       Section("Profile") {
         Text(error).foregroundStyle(Color.palette.textMuted)
-        Button("Try again") { Task { await gate.reloadProfile() } }
+        // Shows it is trying, and takes one tap at a time (UX audit, 9 Dec 2026).
+        RetryButton { await gate.reloadProfile() }
       }
     } else {
       Section("Profile") {
-        ProgressView().frame(maxWidth: .infinity)
+        ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading your profile")
       }
     }
   }
@@ -172,8 +173,9 @@ struct SettingsScreen: View {
   private var startOverSection: some View {
     Section {
       NavigationLink(value: AppRoute.startOver) {
+        // The same red as Sign out, title and icon (UX audit, 9 Dec 2026: two reds on one screen).
         Label("Start over", systemImage: "arrow.counterclockwise")
-          .foregroundStyle(Color.palette.danger)
+          .actionTone(.destructive)
       }
     } footer: {
       Text(gate.isDemo ? StartOverModel.demoNote : "Lists what is deleted and what is kept, then asks you to confirm.")
@@ -184,7 +186,7 @@ struct SettingsScreen: View {
     Section {
       NavigationLink(value: AppRoute.deleteAccount) {
         Label("Delete account", systemImage: "person.crop.circle.badge.xmark")
-          .foregroundStyle(Color.palette.danger)
+          .actionTone(.destructive)
       }
     } footer: {
       Text(gate.isDemo ? DeleteAccountModel.demoNote : "Lists everything that goes, then asks you to confirm.")
@@ -198,19 +200,14 @@ struct SettingsScreen: View {
 
   private var signOutSection: some View {
     Section {
+      // The spinner takes the icon's place while it signs out: the row never reflows (trust rule 5).
       Button(role: .destructive) {
         confirmSignOut = true
       } label: {
-        HStack {
-          Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
-          if gate.isSigningOut {
-            Spacer()
-            ProgressView()
-          }
-        }
+        WorkingLabel("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
       }
       .actionTone(.destructive)
-      .disabled(gate.isSigningOut)
+      .buttonWork(.working(when: gate.isSigningOut))
     } footer: {
       Text(gate.email.map { "Signed in as \($0)." } ?? "Signed in.")
     }
@@ -283,7 +280,8 @@ private struct AppLockRows: View {
     Toggle(
       isOn: Binding(get: { lock.isEnabled }, set: { on in Task { await lock.setEnabled(on) } })
     ) {
-      Label("Lock with \(lock.method.name)", systemImage: lock.method == .touchID ? "touchid" : "faceid")
+      // The method's own glyph: a lock for a passcode, never Face ID's (UX audit, 9 Dec 2026).
+      Label("Lock with \(lock.method.name)", systemImage: AppLockOfferText.symbol(lock.method))
     }
     .disabled(lock.isAuthenticating || lock.method == .unavailable)
     if lock.isEnabled {

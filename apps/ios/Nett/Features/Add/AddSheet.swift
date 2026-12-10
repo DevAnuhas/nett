@@ -27,7 +27,7 @@ struct AddSheet: View {
 
   var body: some View {
     NavigationStack(path: $path) {
-      List {
+      PaletteList {
         Section {
           NavigationLink(value: Choice.spend) {
             AddChoiceRow(title: "Spend", detail: "Money you paid, in cash or by card", systemImage: "arrow.up.right.circle")
@@ -51,11 +51,8 @@ struct AddSheet: View {
               opensSheet: true)
           }
         }
-        .listRowBackground(Color.palette.card)
       }
       .listStyle(.insetGrouped)
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .navigationTitle("Add")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -93,10 +90,8 @@ private struct AddChoiceRow: View {
       }
       if opensSheet {
         Spacer()
-        Image(systemName: "chevron.forward")
-          .font(.footnote.weight(.semibold))
-          .foregroundStyle(Color.palette.textMuted)
-          .accessibilityHidden(true)
+        // The system's chevron, as on the navigation links beside it (UX audit, 9 Dec 2026).
+        RowChevron()
       }
     }
     .padding(.vertical, 4)

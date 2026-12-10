@@ -1,8 +1,25 @@
 name: Setup bun + node_modules
-description: Installs bun and restores node_modules (seeded from main). Installs only on a cache miss.
+description: >-
+  Installs the Node that .nvmrc pins (unless node is 'false'), installs bun and restores
+  node_modules (seeded from main). Installs only on a cache miss.
+inputs:
+  node:
+    description: >-
+      Whether to install the pinned Node: 'true' for jobs that run Node tooling (vitest, Next,
+      Playwright, tsc start with `#!/usr/bin/env node`), 'false' for jobs that run only bun. Only
+      'false' skips it, so a typo installs Node rather than silently leaving it out.
+    default: 'true'
 runs:
   using: composite
   steps:
+    # The exact version is in .nvmrc, the one place; it must satisfy package.json's engines.node.
+    - if: inputs.node != 'false'
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+    - if: inputs.node != 'false'
+      shell: bash
+      run: node --version && node scripts/ci/node-version.ts
     - uses: oven-sh/setup-bun@v2
       with:
         bun-version-file: package.json

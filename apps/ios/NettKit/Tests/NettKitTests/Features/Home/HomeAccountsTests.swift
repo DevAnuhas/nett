@@ -27,7 +27,7 @@ struct HomeAccountsTests {
 
   // MARK: Groups
 
-  @Test("everyday and savings in server order, totals add up what the rows show, unknown balances left out")
+  @Test("everyday and savings in server order; totals add up what the rows show; unknown balances left out, and said so")
   func groups() {
     let card = AccountSummary(
       id: "a1000000-0000-4000-8000-000000000005", kind: .creditCard, name: "Sample card", currency: "LKR",
@@ -49,11 +49,18 @@ struct HomeAccountsTests {
     // 1,000,000 − 300,000 + 450,000; the SMS-only place is not in the total.
     #expect(groups[0].totals == [Today.lkr(1_150_000)])
     #expect(groups[0].leftOut == 1)
-    #expect(groups[0].leftOutNote == "1 account without a statement is not in this total.")
-    #expect(groups[1].totals == [Today.lkr(5_000_000)] && groups[1].leftOutNote == nil)
+    #expect(groups[0].notCountedText == "1 account not counted")
+    #expect(groups[1].totals == [Today.lkr(5_000_000)] && groups[1].notCountedText == nil)
   }
 
-  @Test("empty groups and archived places are left out; several left out say so in the plural")
+  @Test("a row says what kind of place it is, so the cash wallet can show its own icon")
+  func rowKind() {
+    #expect(HomeAccounts.row(cash(lastCounted: nil), investment: nil, today: today).kind == .cash)
+    let fund = investment(id: "a1000000-0000-4000-8000-000000000004", minor: 100_000, valueAsOf: nil)
+    #expect(HomeAccounts.row(fund, investment: nil, today: today).kind == .investment)
+  }
+
+  @Test("empty groups and archived places are left out; several not counted say so in the plural")
   func groupsEdges() {
     var archived = Today.bank(id: "a1000000-0000-4000-8000-000000000011", name: "Old")
     archived.archived = true
@@ -62,7 +69,7 @@ struct HomeAccountsTests {
     let groups = HomeAccounts.groups([archived, unknownA, unknownB], investments: [:], today: today)
     #expect(groups.map(\.key) == [.everyday])
     #expect(groups[0].rows.count == 2 && groups[0].totals.isEmpty)
-    #expect(groups[0].leftOutNote == "2 accounts without a statement are not in this total.")
+    #expect(groups[0].notCountedText == "2 accounts not counted")
     #expect(HomeAccounts.groups([], investments: [:], today: today).isEmpty)
   }
 
@@ -124,10 +131,75 @@ struct HomeAccountsTests {
       Today.bank(minor: -45_200, verifiedAsOf: nil, estimatedSince: "2026-11-13", known: false), investment: nil,
       today: today)
     #expect(row.figure == .movement([Today.lkr(-45_200)], since: "since 13 Nov"))
+    #expect(!row.figure.isBalanceKnown && row.figure.knownBalances == nil)
     #expect(row.offersImport)
-    #expect(row.chips == [FreshnessChip(.unverified, "No statement yet")])
     let nothing = HomeAccounts.row(Today.bank(verifiedAsOf: nil, known: false), investment: nil, today: today)
     #expect(nothing.figure == .nothingTracked)
+    #expect(!nothing.figure.isBalanceKnown && nothing.offersImport)
+  }
+
+  @Test("Balance unknown says it once: no No statement yet chip beside it (owner, 9 Dec 2026)")
+  func unknownBalanceChips() {
+    let sms = HomeAccounts.row(
+      Today.bank(minor: -45_200, verifiedAsOf: nil, estimatedSince: "2026-11-13", known: false), investment: nil,
+      today: today)
+    #expect(sms.chips.isEmpty)
+    let nothing = HomeAccounts.row(Today.bank(verifiedAsOf: nil, known: false), investment: nil, today: today)
+    #expect(nothing.chips.isEmpty)
+    // A typed starting balance is a balance without a statement: its chip stays.
+    let typedStart = HomeAccounts.row(Today.bank(verifiedAsOf: nil, known: true), investment: nil, today: today)
+    #expect(typedStart.chips == [FreshnessChip(.unverified, "No statement yet")])
+    // Other freshness chips stay as they were, even on a place whose balance is unknown.
+    let drifted = HomeAccounts.row(
+      Today.bank(verifiedAsOf: "2026-11-20", estimatedSince: "2026-11-21", known: false), investment: nil, today: today)
+    #expect(drifted.figure == .movement([Today.lkr(1_000_000)], since: "since 21 Nov"))
+    #expect(drifted.chips == [FreshnessChip(.stale, "Verified to 20 Nov")])
+  }
+
+  @Test("the figure slot: the balances when known, else Balance unknown (proposed wording kept in one place)")
+  func figureSlot() {
+    #expect(PlaceFigure.unknownBalanceLabel == "Balance unknown")
+    #expect(PlaceFigure.nothingTrackedLabel == "Nothing tracked yet")
+    #expect(HomeAccountRow.importLabel == "Import a statement")
+    let balances = [Today.lkr(100), Money(minor: 350, currency: "USD")]
+    #expect(PlaceFigure.balance(balances, estimated: true).knownBalances == balances)
+    #expect(PlaceFigure.balance([], estimated: false).isBalanceKnown)
+    #expect(PlaceFigure.movement([Today.lkr(-1)], since: "since 1 Dec").knownBalances == nil)
+    #expect(!PlaceFigure.nothingTracked.isBalanceKnown)
+  }
+
+  @Test(
+    "VoiceOver hears the figure in words, and an unknown balance as unknown before its movement",
+    arguments: [
+      (.balance([Today.lkr(14_250_050)], estimated: false), "142,500 rupees and 50 cents"),
+      (.balance([Today.lkr(14_250_050)], estimated: true), "142,500 rupees and 50 cents, estimated"),
+      (.balance([Today.lkr(100), Money(minor: 350, currency: "USD")], estimated: false), "1 rupee, 3 dollars and 50 cents"),
+      (.movement([Today.lkr(-1_728_780)], since: "since 4 Dec"), "Balance unknown, minus 17,287 rupees and 80 cents since 4 Dec"),
+      (.movement([Today.lkr(250_000)], since: "since 4 Dec"), "Balance unknown, plus 2,500 rupees since 4 Dec"),
+      (.movement([], since: "since 4 Dec"), "Balance unknown, nothing tracked yet"),
+      (.nothingTracked, "Balance unknown, nothing tracked yet"),
+    ] as [(PlaceFigure, String)])
+  func spokenFigure(figure: PlaceFigure, spoken: String) {
+    #expect(figure.spoken == spoken)
+  }
+
+  @Test("a row's VoiceOver value: the figure, what the place is, then its chips")
+  func spokenValue() {
+    let verified = HomeAccounts.row(Today.bank(), investment: nil, today: today)
+    #expect(verified.spokenValue == "10,000 rupees, Bank account ••0001, Verified to 1 Dec")
+    let sms = HomeAccounts.row(
+      Today.bank(minor: -45_200, verifiedAsOf: nil, estimatedSince: "2026-11-13", known: false), investment: nil,
+      today: today)
+    #expect(sms.spokenValue == "Balance unknown, minus 452 rupees since 13 Nov, Bank account ••0001")
+    #expect(HomeAccounts.row(cash(lastCounted: nil), investment: nil, today: today).spokenValue == "4,500 rupees")
+  }
+
+  @Test("the header says how many places the total leaves out; none, one, several", arguments: [
+    (0, nil), (-1, nil), (1, "1 account not counted"), (2, "2 accounts not counted"), (12, "12 accounts not counted"),
+  ] as [(Int, String?)])
+  func notCounted(leftOut: Int, text: String?) {
+    let group = HomeAccountGroup(key: .everyday, title: "Everyday", rows: [], totals: [], leftOut: leftOut)
+    #expect(group.notCountedText == text)
   }
 
   @Test("a balance with pending lines, or never reconciled, is estimated")

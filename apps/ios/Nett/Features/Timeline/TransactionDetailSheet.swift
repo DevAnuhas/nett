@@ -72,13 +72,7 @@ private struct TransactionDetailContent: View {
       case .loading:
         ProgressView("Loading the transaction").frame(maxWidth: .infinity, maxHeight: .infinity)
       case .failed(let message):
-        ContentUnavailableView {
-          Label("Couldn't load this transaction", systemImage: "exclamationmark.triangle")
-        } description: {
-          Text(message)
-        } actions: {
-          Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
-        }
+        LoadFailedView(title: "Couldn't load this transaction", message: message) { await model.load() }
       case .loaded:
         if let detail = model.detail { list(detail) }
       }
@@ -173,7 +167,7 @@ private struct TransactionDetailContent: View {
   // MARK: - Sections
 
   private func list(_ detail: TransactionDetail) -> some View {
-    List {
+    PaletteList {
       if let notice {
         Section {
           Label(notice, systemImage: "checkmark.circle")
@@ -181,7 +175,6 @@ private struct TransactionDetailContent: View {
             .foregroundStyle(Color.palette.textPrimary)
             .accessibilityFocused($noticeFocused)
         }
-        .listRowBackground(Color.palette.card)
       }
       header(detail)
       if let questionId = detail.questionId {
@@ -195,7 +188,7 @@ private struct TransactionDetailContent: View {
         }
       }
       if let note = detail.note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        Section("Note") { Text(note).listRowBackground(Color.palette.card) }
+        Section("Note") { Text(note) }
       }
       Section("Evidence") {
         if detail.evidence.isEmpty {
@@ -206,7 +199,6 @@ private struct TransactionDetailContent: View {
           }
         }
       }
-      .listRowBackground(Color.palette.card)
       Section {
         ForEach(detail.lines) { line in LedgerLineRow(line: line, today: model.today) }
       } header: {
@@ -214,7 +206,6 @@ private struct TransactionDetailContent: View {
       } footer: {
         Label(TransactionText.balanceLabel(detail.lines), systemImage: "equal.circle")
       }
-      .listRowBackground(Color.palette.card)
       if !detail.links.isEmpty || !detail.events.isEmpty {
         Section("Related") {
           ForEach(detail.links, id: \.self) { link in
@@ -226,7 +217,6 @@ private struct TransactionDetailContent: View {
             Text(TransactionText.eventText(event)).font(.subheadline)
           }
         }
-        .listRowBackground(Color.palette.card)
       }
       if let rule = detail.rule {
         Section("Rule") {
@@ -240,7 +230,6 @@ private struct TransactionDetailContent: View {
           .buttonWork(.working(when: model.work == .undoingRule))
           .disabled(model.work != nil)
         }
-        .listRowBackground(Color.palette.card)
       }
       if model.canChangeCategory || model.canVoid {
         Section {
@@ -264,7 +253,6 @@ private struct TransactionDetailContent: View {
             .disabled(model.work != nil)
           }
         }
-        .listRowBackground(Color.palette.card)
       }
     }
     .listStyle(.insetGrouped)
@@ -298,12 +286,12 @@ private struct TransactionDetailContent: View {
         }
         if detail.rule != nil {
           Label("Filed by a rule", systemImage: "wand.and.stars")
+            .labelStyle(.inlineIcon)
             .font(.footnote)
             .foregroundStyle(Color.palette.textMuted)
         }
       }
       .padding(.vertical, 4)
-      .listRowBackground(Color.palette.card)
     }
   }
 
@@ -354,7 +342,8 @@ private struct EvidenceRow: View {
       VStack(spacing: 6) {
         ForEach(TransactionText.statementRowFacts(row, today: today), id: \.label) { fact in
           LabeledContent(fact.label) {
-            Text(fact.value).monospacedDigit().multilineTextAlignment(.trailing)
+            // A fact may carry an amount ("Rs 1,250.00 debit"): it wraps between words, never inside it.
+            AmountSentence(fact.value).multilineTextAlignment(.trailing)
           }
           .font(.subheadline)
         }
@@ -422,7 +411,12 @@ struct ChangeCategorySheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      PaletteList {
+        if filtered.isEmpty && !search.trimmingCharacters(in: .whitespaces).isEmpty {
+          // The system's "No Results for …" rather than a blank list.
+          Section { ContentUnavailableView.search(text: search) }
+            .listRowBackground(Color.clear)
+        }
         Section {
           ForEach(filtered) { category in
             Button {
@@ -442,11 +436,8 @@ struct ChangeCategorySheet: View {
         } footer: {
           Text("Now filed as \(current.name).")
         }
-        .listRowBackground(Color.palette.card)
       }
       .listStyle(.insetGrouped)
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .searchable(text: $search, prompt: "Search categories")
       .navigationTitle("Change category")
       .navigationBarTitleDisplayMode(.inline)
@@ -460,6 +451,10 @@ struct ChangeCategorySheet: View {
               .font(.footnote)
               .foregroundStyle(Color.palette.textMuted)
               .fixedSize(horizontal: false, vertical: true)
+          }
+          if let failed = model.failedRefileCheck, failed == selection {
+            // Picking the same category again doesn't check again: this does.
+            RetryButton { await model.checkRefile(failed) }
           }
           PrimaryButton(
             selection.map { "File as \($0.name)" } ?? "Pick a category",

@@ -16,6 +16,7 @@ actor GatedAPI: NettAPI {
     case home, plan, reviewQueue, answerGroup, answerQuestion, undoRule, question, explain, confirm
     case updateMe, updateMemoryFact, deleteMemoryFact, memory, beforeRevokeDevice, revokeDevice, registerPushToken
     case bankSMSCapture
+    case accounts, institutions
   }
 
   let mock: MockNettAPI
@@ -109,10 +110,16 @@ actor GatedAPI: NettAPI {
     try await enter(.updateMe)
     return try await mock.updateMe(patch)
   }
-  func accounts() async throws -> AccountsView { try await mock.accounts() }
+  func accounts() async throws -> AccountsView {
+    try await enter(.accounts)
+    return try await mock.accounts()
+  }
   func account(id: String) async throws -> AccountDetail { try await mock.account(id: id) }
   func createAccount(_ input: CreateAccountInput) async throws -> AccountSummary { try await mock.createAccount(input) }
-  func institutions() async throws -> [InstitutionView] { try await mock.institutions() }
+  func institutions() async throws -> [InstitutionView] {
+    try await enter(.institutions)
+    return try await mock.institutions()
+  }
   func transactions(_ filter: TransactionFilter) async throws -> Page<TransactionListItem> {
     try await mock.transactions(filter)
   }

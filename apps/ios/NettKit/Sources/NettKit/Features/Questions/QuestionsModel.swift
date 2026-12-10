@@ -27,6 +27,9 @@ public enum QuestionFocus: Hashable, Sendable {
   case group(key: String)
   /// Not listed: answered, or (when groups are open) one of a group's payments.
   case missed(message: String)
+  /// The question could not be read (offline, a server error): nothing is known about it, so the
+  /// screen says so as a problem, not as done, and offers Try again.
+  case unreadable(message: String)
 }
 
 /// The open questions and everything answered on this phone that the server has not caught up
@@ -178,7 +181,8 @@ public final class QuestionsModel {
 
   /// Where a `?q=<id>` link lands: that single or the group it represents. Any other open question
   /// (a group's member, a single beyond the page) is read on its own (`GET /v1/questions/:id`) and
-  /// shown first among the singles; a closed one says "This question is no longer open." Nil when
+  /// shown first among the singles; a closed one says "This question is no longer open.", and one
+  /// that could not be read is `.unreadable` (a problem with Try again, never a checkmark). Nil when
   /// the queue could not be read.
   public func locate(_ questionId: String) async -> QuestionFocus? {
     let id = questionId.lowercased()
@@ -193,7 +197,7 @@ public final class QuestionsModel {
     } catch APIError.notFound {
       return .missed(message: QuestionText.linkClosed)
     } catch {
-      return .missed(message: QuestionText.linkUnreadable)
+      return .unreadable(message: QuestionText.linkUnreadable)
     }
   }
 

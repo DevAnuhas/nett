@@ -27,6 +27,20 @@ struct SecondaryButtonGeometryTests {
     #expect(sizes.allSatisfy { $0 == sizes.first })
   }
 
+  @Test("answers in a card are as tall as they are alone: a wrapped one keeps its padding")
+  func wrappedLabelIsNotSqueezed() throws {
+    let titles = ["File 12 payments from Sample Cafe as Groceries and save it as a rule", "Rs 250.00 at SAMPLE CAFE", "None of these"]
+    func answer(_ title: String) -> some View {
+      Button {} label: { Text(title).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading) }
+        .buttonStyle(style())
+    }
+    let alone = try titles.flatMap { try Rendered(answer($0), width: 150).runs(of: 0xFFFFFF, atX: 6) }
+    let card = try Rendered(questionCard(buttons: ForEach(titles, id: \.self) { answer($0) }), width: 150)
+    #expect(alone.count == titles.count)
+    #expect(alone[0] > alone[2], "the first answer wraps")
+    #expect(card.runs(of: 0xFFFFFF, atX: 6) == alone)
+  }
+
   @Test("work and retry wording reserve one frame at compact widths")
   func changingWordsKeepFrame() throws {
     for icon: String? in [nil, "person.badge.key.fill"] {

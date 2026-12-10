@@ -236,4 +236,17 @@ struct TimelineTextTests {
     let text = TimelineText.time(instant, timeZone: colombo).replacingOccurrences(of: "\u{202F}", with: " ")
     #expect(text == "2:34 PM")
   }
+
+  @Test("an empty place says it has nothing yet, in words that fit the kind of place")
+  func emptyPlace() {
+    let cash = TimelineScope(.account, id: "a", name: "Cash")
+    let ama = TimelineScope(.person, id: "p", name: "Ama")
+    let groceries = TimelineScope(.category, id: "c", name: "Groceries")
+    #expect(TimelineText.emptyTitle(cash) == "Nothing in Cash yet")
+    #expect(TimelineText.emptyTitle(ama) == "Nothing with Ama yet")
+    #expect(TimelineText.emptyTitle(groceries) == "Nothing in Groceries yet")
+    #expect(TimelineText.emptyDescription(cash) == "Its SMS alerts and imported statements appear here, newest first.")
+    #expect(TimelineText.emptyDescription(ama) == "Money you share with Ama appears here, newest first.")
+    #expect(TimelineText.emptyDescription(groceries) == "Payments filed as Groceries appear here, newest first.")
+  }
 }

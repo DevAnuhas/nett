@@ -36,3 +36,6 @@ blob-report/
 supabase/signing_keys.json
 supabase/functions/_types/deno.d.ts
 supabase/functions/*/bundle.js
+
+# Python bytecode (scripts/ci tests)
+__pycache__/

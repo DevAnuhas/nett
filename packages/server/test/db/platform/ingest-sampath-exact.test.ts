@@ -24,8 +24,8 @@ import {
   onlyStored,
   optionOf,
   phone,
+  linesOn,
   questions,
-  sampathLines,
   send,
   stored,
   storedBy,
@@ -51,7 +51,7 @@ describe('ingest: Sampath alerts are read exactly, else held masked', () => {
     const p = await phone(users);
     const text = withCode('500.00');
     await expect(send(p, text, 'SAMPATHTXN')).resolves.toStrictEqual({ status: 'accepted' });
-    const body = maskedSmsBody(text, 'LKR 500.00'.length);
+    const body = maskedSmsBody(text, { start: 0, end: 'LKR 500.00'.length });
     expect(body).not.toContain('000000');
     await expect(onlyStored(p)).resolves.toStrictEqual({
       body,
@@ -86,7 +86,7 @@ describe('ingest: Sampath alerts are read exactly, else held masked', () => {
     await send(p, withCode('540.00'), 'SAMPATHTXN');
     const { card, first } = await onlyQuestion(p);
     await answer(p, card, first.id);
-    await expect(sampathLines(p)).resolves.toStrictEqual([{ amount: '-54000', currency: 'LKR' }]);
+    await expect(linesOn(p, p.sampath)).resolves.toStrictEqual([{ amount: '-54000', currency: 'LKR' }]);
   });
 
   it.each([

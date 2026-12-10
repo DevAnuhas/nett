@@ -29,7 +29,7 @@ private struct ImportHistoryList: View {
   @Environment(Router.self) private var router
 
   var body: some View {
-    List {
+    PaletteList {
       Section {
         VStack(alignment: .leading, spacing: 12) {
           Text(
@@ -42,7 +42,6 @@ private struct ImportHistoryList: View {
         }
         .padding(.vertical, 4)
       }
-      .listRowBackground(Color.palette.card)
 
       if let error = model.refreshError {
         Section {
@@ -50,7 +49,6 @@ private struct ImportHistoryList: View {
             .font(.subheadline)
             .foregroundStyle(Color.palette.textMuted)
         }
-        .listRowBackground(Color.palette.card)
       }
 
       switch model.phase {
@@ -60,10 +58,9 @@ private struct ImportHistoryList: View {
         Section {
           VStack(alignment: .leading, spacing: 8) {
             Text(message)
-            Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
+            RetryButton { await model.load() }
           }
         }
-        .listRowBackground(Color.palette.card)
       case .loaded:
         if !model.accounts.isEmpty {
           Section("Verified so far") {
@@ -76,7 +73,6 @@ private struct ImportHistoryList: View {
               .tint(Color.palette.textPrimary)
             }
           }
-          .listRowBackground(Color.palette.card)
         }
         Section("Recent imports") {
           if model.rows.isEmpty {
@@ -95,7 +91,6 @@ private struct ImportHistoryList: View {
             }
           }
         }
-        .listRowBackground(Color.palette.card)
       }
     }
     .listStyle(.insetGrouped)
@@ -107,6 +102,8 @@ private struct ImportHistoryList: View {
   }
 }
 
+/// A statement place: its name and how far it is verified. The two chips share a line while they
+/// fit and stack when they don't (UX audit, 9 Dec 2026).
 private struct VerifiedAccountRow: View {
   let account: ImportHistoryModel.AccountRow
 
@@ -114,25 +111,27 @@ private struct VerifiedAccountRow: View {
     HStack {
       VStack(alignment: .leading, spacing: 4) {
         Text(account.name).foregroundStyle(Color.palette.textPrimary)
-        HStack(spacing: 6) {
-          Label(account.chips.verified, systemImage: account.chips.isVerified ? "equal.circle.fill" : "circle.dashed")
-            .foregroundStyle(chipColour)
-          if let estimates = account.chips.estimates {
-            Label(estimates, systemImage: "clock.badge.questionmark").foregroundStyle(Color.palette.textMuted)
-          }
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 6) { chips }
+          VStack(alignment: .leading, spacing: 4) { chips }
         }
         .font(.caption)
         .labelStyle(.titleAndIcon)
       }
       Spacer()
-      Image(systemName: "chevron.forward")
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(Color.palette.textMuted)
-        .accessibilityHidden(true)
+      RowChevron()
     }
     .contentShape(.rect)
     .accessibilityElement(children: .combine)
     .accessibilityHint("Opens the account")
+  }
+
+  @ViewBuilder private var chips: some View {
+    Label(account.chips.verified, systemImage: account.chips.isVerified ? "equal.circle.fill" : "circle.dashed")
+      .foregroundStyle(chipColour)
+    if let estimates = account.chips.estimates {
+      Label(estimates, systemImage: "clock.badge.questionmark").foregroundStyle(Color.palette.textMuted)
+    }
   }
 
   private var chipColour: Color {
@@ -141,32 +140,47 @@ private struct VerifiedAccountRow: View {
   }
 }
 
+/// One import: the place and the statement's period, its outcome, and a chevron when it opens the
+/// result. The outcome goes under the place at accessibility text sizes, so neither is squeezed
+/// (UX audit, 9 Dec 2026).
 private struct ImportHistoryRow: View {
   let row: ImportHistoryModel.Row
   let opens: Bool
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     HStack(alignment: .firstTextBaseline) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(row.account).foregroundStyle(Color.palette.textPrimary)
-        if let period = row.period {
-          Text(period).font(.subheadline).foregroundStyle(Color.palette.textMuted)
+      if typeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: 4) {
+          details
+          status
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      } else {
+        details
+        Spacer()
+        status
       }
-      Spacer()
-      Text(row.status)
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(statusColour)
-      if opens {
-        Image(systemName: "chevron.forward")
-          .font(.footnote.weight(.semibold))
-          .foregroundStyle(Color.palette.textMuted)
-          .accessibilityHidden(true)
-      }
+      if opens { RowChevron() }
     }
     .contentShape(.rect)
     .accessibilityElement(children: .combine)
     .accessibilityHint(opens ? "Opens the result" : "")
+  }
+
+  private var details: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(row.account).foregroundStyle(Color.palette.textPrimary)
+      if let period = row.period {
+        Text(period).font(.subheadline).foregroundStyle(Color.palette.textMuted)
+      }
+    }
+  }
+
+  private var status: some View {
+    Text(row.status)
+      .font(.caption.weight(.semibold))
+      .foregroundStyle(statusColour)
   }
 
   private var statusColour: Color {

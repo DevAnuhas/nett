@@ -5,6 +5,8 @@ import SwiftUI
 import Testing
 import UniformTypeIdentifiers
 
+@testable import NettKit
+
 /// Review renders: when `NETT_RENDER_DIR` is set (e.g. `apps/ios/build/renders`, gitignored), a
 /// render test also writes what it drew as a PNG there, for a person to look at. Without it, tests
 /// write nothing. Only SwiftUI's own drawing comes out (see `Rendered`): Liquid Glass and other
@@ -69,5 +71,35 @@ extension Rendered {
       y += step
     }
     return found
+  }
+
+  /// The heights (to a quarter point) of each unbroken run of `color` down the column at `x`.
+  func runs(of color: UInt32, atX x: CGFloat) -> [CGFloat] {
+    let step = 1 / Self.scale
+    var lengths: [CGFloat] = []
+    var start: CGFloat?
+    var y = step / 2
+    while y < size.height + step {
+      let inside = y < size.height && self.color(atPoint: x, y).map { Rendered.close($0, color) } == true
+      if inside, start == nil { start = y }
+      if !inside, let began = start {
+        lengths.append(y - began)
+        start = nil
+      }
+      y += step
+    }
+    return lengths
+  }
+}
+
+/// A question card's shape: a heading that could give up lines, above a column of buttons. The
+/// card offers its buttons a share of the height before the heading takes its own: a button that
+/// accepts less than its label needs is drawn squeezed, and what it gave up stays empty in the
+/// card (owner, 9 Dec 2026: a two-line answer sat in a one-line pill).
+@MainActor
+func questionCard(buttons: some View) -> some View {
+  VStack(alignment: .leading, spacing: ControlSpacing.large) {
+    Text("A purchase at SAMPLE STORE on Sample Savings was cancelled. Which one?").font(.headline)
+    VStack(spacing: ControlSpacing.medium) { buttons }
   }
 }

@@ -10,7 +10,7 @@ import { loadSmsInput } from './sms-load.ts';
 import { accountFor, askUnsure } from './sms-unsure.ts';
 import { readSms, senderReader } from './sms-reading.ts';
 import type { LearnedReading, StoredSms } from './sms-reading.ts';
-import { captureShape, unreadRecord } from './sms-unread.ts';
+import { captureShape, unreadOf, unreadRecord } from './sms-unread.ts';
 import type { UnreadText } from './sms-unread.ts';
 import { setSmsStatus, writeSmsFeedOverlap, writeSmsPlan } from './sms-write.ts';
 import type { SmsWriteResult } from './sms-write.ts';
@@ -26,7 +26,13 @@ export {
   senderReader,
 } from './sms-reading.ts';
 export type { LearnedReading, StoredSms } from './sms-reading.ts';
-export { keepUnclaimed, storedSmsText, unclaimedText, unreadByPlugin } from './sms-unread.ts';
+export {
+  keepUnclaimed,
+  matchesSignature,
+  storedSmsText,
+  unclaimedText,
+  unreadByPlugin,
+} from './sms-unread.ts';
 export type { UnreadText } from './sms-unread.ts';
 
 /**
@@ -145,6 +151,11 @@ async function notRead(
     });
     return { done: asked };
   }
+  // A cancel whose merchant does not read: its merchant is never trusted, so no purchase is voided
+  // by it; the question asks which one on its card was cancelled (D-140).
+  if (read.unread?.cancel) {
+    return { parsed: { type: 'cancelled', account: read.unread.cancel, merchantPrefix: '' } };
+  }
   const shape =
     parsed.type === 'unrecognised' ? { captureShape: read.unread?.shape ?? captureShape(sms.text) } : {};
   await setSmsStatus(ctx, sms.id, 'ignored', { ...read.meta, ...shape });
@@ -184,7 +195,7 @@ export async function processSms(
   const reading = preloaded?.parsed
     ? { parsed: preloaded.parsed, learned: preloaded.learned ?? null }
     : await readSms(ctx, parser, { sms, profile });
-  const unread = preloaded?.unread;
+  const unread = unreadOf(sms, preloaded?.unread);
   const meta = parseRecord(parser, reading.parsed, reading.learned, unread);
   const read = await notRead(ctx, sms, {
     parsed: reading.parsed,
