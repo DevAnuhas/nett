@@ -16,14 +16,7 @@
  * opens like an alert but reads no further gives its opening (`readSampathOpening`) to be held and
  * asked: a number out of place could be a one-time code.
  */
-import type {
-  AccountRef,
-  Money,
-  ParsedSms,
-  SmsAlertSignatures,
-  SmsInput,
-  SmsOpening,
-} from '../../../types.ts';
+import type { AccountRef, Money, ParsedSms, SmsInput, SmsOpening } from '../../../types.ts';
 import { isKnownCurrency } from '../../../money.ts';
 import { normalizeMerchant } from '../../merchant.ts';
 import { isOtp } from '../../otp.ts';
@@ -38,7 +31,8 @@ import {
   smsTimestamp,
 } from '../../shared/sms.ts';
 import { cleanText, collapseSpaces } from '../../shared/text.ts';
-import { COMBANK_ALERT_SIGNATURES } from '../combank/sms.ts';
+import { COMBANK_ALERT_SIGNATURES } from '../combank/signatures.ts';
+import type { SAMPATH_ALERT_SIGNATURES } from './signatures.ts';
 
 /** The figure and the account every alert opens with: 'LKR 500.00 debited from AC **0001'. */
 const HEAD = String.raw`(?<ccy>[a-z]{3}|rs\.?)\s*(?<amount>\d[\d,]*\.\d{2})`;
@@ -73,21 +67,7 @@ const ECOM = /^for\s+e-?com\s+(?<merchant>.+)$/iu;
 const ATM = /^via\s+atm\s+at\s+(?<location>.+)$/iu;
 const FUNDS = /^for\s+funds?\b\s*(?:transfer|trf|tfr)?\b\s*(?:to\s+)?(?<reference>.*)$/iu;
 
-/** 'LKR 500.00 debited from AC **0001 ', the head of every Sampath alert. */
-const DEBITED = String.raw`(rs\.?|[a-z]{3})\s*[0-9][0-9,]*(\.[0-9]+)?\s+debited\s+from\s+a/?c\s*[*x]*[0-9]{3,}\s+`;
-/** The rest of the line, then the date and time the alert always ends with. */
-const STAMPED = String.raw`.{0,120}?\s+[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}\s+[0-9]{1,2}:[0-9]{2}`;
-
-/**
- * The text every alert template above always contains, one signature per alert type: the iPhone
- * Shortcut sends a message only when one matches (ICU/JavaScript subset, parsers/shortcut.ts).
- * `parseSampathSms` can only return these types, so a new template needs its signature here.
- */
-export const SAMPATH_ALERT_SIGNATURES = {
-  card_purchase: [String.raw`${DEBITED}(via\s+pos\s+at|for\s+e-?com)\s${STAMPED}`],
-  atm_withdrawal: [String.raw`${DEBITED}via\s+atm\s+at\s${STAMPED}`],
-  transfer_out: [String.raw`${DEBITED}for\s+funds?\b${STAMPED}`],
-} as const satisfies SmsAlertSignatures;
+export { SAMPATH_ALERT_SIGNATURES } from './signatures.ts';
 
 /** What this parser returns: one of its signed alert types, an OTP or unrecognised. */
 type SampathSms =
