@@ -1930,6 +1930,360 @@
       }
     },
     {
+      "why": "a cycle across the spring daylight-saving change in New York is still 31 days",
+      "picture": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 1,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-03-20T16:00:00.000Z",
+      "timeZone": "America/New_York",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-01",
+        "nextPayday": "2027-04-01",
+        "daysLeft": 12,
+        "assumedSpent": {
+          "minor": 4750000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "the days left across the spring daylight-saving change in New York",
+      "picture": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 1,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-03-10T17:00:00.000Z",
+      "timeZone": "America/New_York",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-01",
+        "nextPayday": "2027-04-01",
+        "daysLeft": 22,
+        "assumedSpent": {
+          "minor": 2250000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "a cycle across the autumn daylight-saving change in New York is still 30 days",
+      "picture": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 1,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-11-20T17:00:00.000Z",
+      "timeZone": "America/New_York",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-11-01",
+        "nextPayday": "2027-12-01",
+        "daysLeft": 11,
+        "assumedSpent": {
+          "minor": 4908700,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "already New Year’s Day, and payday, in Kiritimati while UTC is still on 31 December",
+      "picture": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 1,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-12-31T20:00:00.000Z",
+      "timeZone": "Pacific/Kiritimati",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2028-01-01",
+        "nextPayday": "2028-02-01",
+        "daysLeft": 31,
+        "assumedSpent": {
+          "minor": 0,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "the same moment read in UTC is the last day of the year, the day before payday",
+      "picture": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 1,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-12-31T20:00:00.000Z",
+      "timeZone": "UTC",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-12-01",
+        "nextPayday": "2028-01-01",
+        "daysLeft": 1,
+        "assumedSpent": {
+          "minor": 7500000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "still the old year in New York when UTC has reached New Year’s Day",
+      "picture": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 1,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2028-01-01T03:00:00.000Z",
+      "timeZone": "America/New_York",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-12-01",
+        "nextPayday": "2028-01-01",
+        "daysLeft": 1,
+        "assumedSpent": {
+          "minor": 7500000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
       "why": "no salary: no figure",
       "picture": {
         "version": 1,

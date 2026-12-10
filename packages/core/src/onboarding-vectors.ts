@@ -505,6 +505,99 @@ export const ESTIMATE_VECTORS: readonly EstimateVector[] = [
     timeZone: 'Mars/Olympus',
     expected: ON_PAYDAY_25_APRIL,
   },
+  // Days are calendar days in the zone, never 86,400-second intervals: a cycle across a daylight-saving
+  // change is an hour short or long, and dividing its seconds would lose or gain a day.
+  {
+    why: 'a cycle across the spring daylight-saving change in New York is still 31 days',
+    picture: usual(1),
+    today: '2027-03-20T16:00:00.000Z', // noon EDT; clocks went forward on 14 Mar
+    timeZone: 'America/New_York',
+    expected: figures({
+      lastPayday: '2027-03-01',
+      nextPayday: '2027-04-01',
+      cycleDays: 31,
+      daysLeft: 12,
+      leftover: USUAL_LEFTOVER,
+      daily: 250_000,
+      assumedSpent: 4_750_000, // 7,750,000 − 250,000 × 12
+    }),
+  },
+  {
+    why: 'the days left across the spring daylight-saving change in New York',
+    picture: usual(1),
+    today: '2027-03-10T17:00:00.000Z', // noon EST, four days before the change
+    timeZone: 'America/New_York',
+    expected: figures({
+      lastPayday: '2027-03-01',
+      nextPayday: '2027-04-01',
+      cycleDays: 31,
+      daysLeft: 22,
+      leftover: USUAL_LEFTOVER,
+      daily: 250_000,
+      assumedSpent: 2_250_000, // 7,750,000 − 250,000 × 22
+    }),
+  },
+  {
+    why: 'a cycle across the autumn daylight-saving change in New York is still 30 days',
+    picture: usual(1),
+    today: '2027-11-20T17:00:00.000Z', // noon EST; clocks went back on 7 Nov
+    timeZone: 'America/New_York',
+    expected: figures({
+      lastPayday: '2027-11-01',
+      nextPayday: '2027-12-01',
+      cycleDays: 30,
+      daysLeft: 11,
+      leftover: USUAL_LEFTOVER,
+      daily: 258_300,
+      assumedSpent: 4_908_700, // 7,750,000 − 258,300 × 11 (2,841,300)
+    }),
+  },
+  // The zone can change the year as well as the day.
+  {
+    why: 'already New Year’s Day, and payday, in Kiritimati while UTC is still on 31 December',
+    picture: usual(1),
+    today: '2027-12-31T20:00:00.000Z', // 10:00 on 1 Jan 2028 in Kiritimati
+    timeZone: 'Pacific/Kiritimati',
+    expected: figures({
+      lastPayday: '2028-01-01',
+      nextPayday: '2028-02-01',
+      cycleDays: 31,
+      daysLeft: 31,
+      leftover: USUAL_LEFTOVER,
+      daily: 250_000,
+      assumedSpent: 0,
+    }),
+  },
+  {
+    why: 'the same moment read in UTC is the last day of the year, the day before payday',
+    picture: usual(1),
+    today: '2027-12-31T20:00:00.000Z',
+    timeZone: 'UTC',
+    expected: figures({
+      lastPayday: '2027-12-01',
+      nextPayday: '2028-01-01',
+      cycleDays: 31,
+      daysLeft: 1,
+      leftover: USUAL_LEFTOVER,
+      daily: 250_000,
+      assumedSpent: 7_500_000,
+    }),
+  },
+  {
+    why: 'still the old year in New York when UTC has reached New Year’s Day',
+    picture: usual(1),
+    today: '2028-01-01T03:00:00.000Z', // 22:00 on 31 Dec 2027 in New York
+    timeZone: 'America/New_York',
+    expected: figures({
+      lastPayday: '2027-12-01',
+      nextPayday: '2028-01-01',
+      cycleDays: 31,
+      daysLeft: 1,
+      leftover: USUAL_LEFTOVER,
+      daily: 250_000,
+      assumedSpent: 7_500_000,
+    }),
+  },
   {
     why: 'no salary: no figure',
     picture: { ...usual(25), salary: null },
