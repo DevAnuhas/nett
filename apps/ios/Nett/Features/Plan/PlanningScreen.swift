@@ -43,6 +43,7 @@ enum PlanSheet: Identifiable {
 private struct PlanContent: View {
   @Environment(UndoCenter.self) private var undoCenter
   @Environment(\.recurringCharges) private var recurring
+  @Environment(\.previewRevealAnchor) private var revealAnchor
   @State private var model: PlanModel
   @State private var sheet: PlanSheet?
   @State private var confirming: SavingsDecision?
@@ -58,24 +59,14 @@ private struct PlanContent: View {
   }
 
   var body: some View {
-    PaletteList {
-      if let screen = model.screen {
-        Section {
-          Text("How payday is shared out, the limits you set, and what you are saving for.")
-            .font(.subheadline)
-            .foregroundStyle(Color.palette.textMuted)
+    ScrollViewReader { proxy in
+      list
+        .task(id: model.screen != nil) {
+          // Debug preview only (the screen tour): the payday card at the top, once Plan has read.
+          guard revealAnchor == PreviewRoute.planPaydayAnchor, model.screen != nil else { return }
+          try? await Task.sleep(for: .milliseconds(400))
+          proxy.scrollTo(PreviewRoute.planPaydayAnchor, anchor: .top)
         }
-        if let proposal = model.savingsProposal { decisionSection(proposal) }
-        paydaySection(screen.plan)
-        capsSection(screen.plan.caps)
-        if let recurring, !recurring.confirmed.isEmpty {
-          ConfirmedRecurringSection(model: recurring, today: LocalDate(containing: .now, in: .current))
-        }
-        goalsSection(screen.goals)
-        holdingsSection(screen.holdings)
-        projectsSection(screen.plan.projects)
-        sharedBillsSection(screen.plan.sharedBills)
-      }
     }
     .overlay {
       if model.screen == nil {
@@ -119,6 +110,28 @@ private struct PlanContent: View {
     await recurringRefresh
   }
 
+  private var list: some View {
+    PaletteList {
+      if let screen = model.screen {
+        Section {
+          Text("How payday is shared out, the limits you set, and what you are saving for.")
+            .font(.subheadline)
+            .foregroundStyle(Color.palette.textMuted)
+        }
+        if let proposal = model.savingsProposal { decisionSection(proposal) }
+        paydaySection(screen.plan)
+        capsSection(screen.plan.caps)
+        if let recurring, !recurring.confirmed.isEmpty {
+          ConfirmedRecurringSection(model: recurring, today: LocalDate(containing: .now, in: .current))
+        }
+        goalsSection(screen.goals)
+        holdingsSection(screen.holdings)
+        projectsSection(screen.plan.projects)
+        sharedBillsSection(screen.plan.sharedBills)
+      }
+    }
+  }
+
   // MARK: Sections
 
   /// One row, as a question card is: the sentence and its two buttons, no hairlines between them.
@@ -136,6 +149,7 @@ private struct PlanContent: View {
         .disabled(deciding)
       }
       .padding(.vertical, 4)
+      .id(PreviewRoute.planPaydayAnchor)
     } header: {
       Text("This payday")
     }

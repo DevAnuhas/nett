@@ -24,3 +24,4 @@ cash-wallet
 add-account
 account-edit-counted
 account-edit-not-counted
+plan-payday

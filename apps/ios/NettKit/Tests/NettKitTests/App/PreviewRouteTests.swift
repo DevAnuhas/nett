@@ -37,6 +37,17 @@ struct PreviewRouteTests {
     #expect(SampleData.home.accounts.first { $0.id == SampleData.Ids.comBank }?.isSpendable == true, "on in the sample")
   }
 
+  /// Owner, 10 Dec 2026: Plan's capture at the largest text stopped above the payday card, so the
+  /// sentence whose amount used to split was never in the evidence.
+  @Test("Plan's payday card opens on Plan, scrolled to the card, and waits for it to settle")
+  func planPayday() {
+    let arguments = ["--nett-preview-open", "plan-payday"]
+    #expect(PreviewRoute.route(arguments: arguments) == .plan)
+    #expect(PreviewRoute.reveal(arguments: arguments)?.anchor == PreviewRoute.planPaydayAnchor)
+    #expect(PreviewRoute.settleTime(arguments: arguments) == .seconds(3))
+    #expect(PreviewRoute.reveal(arguments: ["--nett-preview-open", "plan"]) == nil, "plain Plan opens at its top")
+  }
+
   @Test("an Edit form waits longer to settle; a screen and no flag wait a second")
   func settleTime() {
     #expect(PreviewRoute.settleTime(arguments: ["--nett-preview-open", "account-edit-counted"]) == .seconds(3))
@@ -94,6 +105,20 @@ struct PreviewAccountEditSeamTests {
     let debug = try #require(app.matches(#"#if DEBUG"#).first)
     let end = try #require(app.matches(#"#endif"#).first)
     #expect(sets.allSatisfy { $0.lowerBound > debug.upperBound && $0.upperBound < end.lowerBound }, "inside the first #if DEBUG")
+  }
+
+  @Test("the revealed part's anchor is nil by default, set only in the debug preview, and only Plan's payday card answers it")
+  func revealDebugOnly() throws {
+    let environment = try UXAuditSource.file("Nett/App/PreviewEnvironment.swift")
+    #expect(environment.matches(#"@Entry var previewRevealAnchor: String\? = nil"#).count == 1)
+    let app = try UXAuditSource.file("Nett/App/NettApp.swift")
+    let sets = app.matches(#"\.environment\(\\\.previewRevealAnchor"#)
+    let debug = try #require(app.matches(#"#if DEBUG"#).first)
+    let end = try #require(app.matches(#"#endif"#).first)
+    #expect(sets.count == 1 && sets.allSatisfy { $0.lowerBound > debug.upperBound && $0.upperBound < end.lowerBound })
+    let plan = try UXAuditSource.file("Nett/Features/Plan/PlanningScreen.swift")
+    #expect(plan.matches(#"guard revealAnchor == PreviewRoute\.planPaydayAnchor, model\.screen != nil"#).count == 1)
+    #expect(plan.matches(#"\.id\(PreviewRoute\.planPaydayAnchor\)"#).count == 1)
   }
 
   @Test("the account screen opens Edit only with the flag, and the sheet scrolls only when told")

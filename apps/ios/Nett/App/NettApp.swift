@@ -21,6 +21,7 @@ struct NettApp: App {
           let accountEdit = PreviewRoute.accountEdit(arguments: arguments)
           MainTabView().shellEnvironment(shell)
             .environment(\.opensAccountEditForPreview, accountEdit != nil)
+            .environment(\.previewRevealAnchor, PreviewRoute.reveal(arguments: arguments)?.anchor)
             .task {
               await shell.signInForPreview()
               // This iPhone registers as a capture device after sign-in; waiting for it makes every

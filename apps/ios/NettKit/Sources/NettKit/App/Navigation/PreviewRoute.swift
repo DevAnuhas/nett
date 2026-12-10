@@ -32,15 +32,37 @@ public enum PreviewRoute {
     "account-edit-not-counted": AccountEdit(accountId: SampleData.Ids.comBank, isSpendable: false),
   ]
 
-  /// Every name the preview opens: the screens, and the account Edit forms.
-  public static var allNames: Set<String> { Set(names.keys).union(accountEdits.keys) }
+  /// A screen the tour opens scrolled to one part, so the evidence for a fix shows that part (owner,
+  /// 10 Dec 2026: Plan's capture at the largest text stopped above the payday card): the screen's
+  /// route, and the anchor of the row it scrolls to the top once it has loaded.
+  public struct Reveal: Sendable, Equatable {
+    public let route: AppRoute
+    public let anchor: String
+  }
+
+  /// Plan's This payday card: the savings sentence, Move and Skip.
+  public static let planPaydayAnchor = "plan-this-payday"
+
+  public static let reveals: [String: Reveal] = [
+    "plan-payday": Reveal(route: .plan, anchor: planPaydayAnchor)
+  ]
+
+  /// Every name the preview opens: the screens, the account Edit forms, and the screens it opens
+  /// scrolled to one part.
+  public static var allNames: Set<String> { Set(names.keys).union(accountEdits.keys).union(reveals.keys) }
 
   /// The route named after the flag, if there is one. An account Edit form's route is its
   /// account's screen; the sheet opens on it (`accountEdit(arguments:)`).
   public static func route(arguments: [String]) -> AppRoute? {
     guard let name = name(in: arguments) else { return nil }
     if let edit = accountEdits[name] { return .account(id: edit.accountId) }
+    if let reveal = reveals[name] { return reveal.route }
     return names[name]
+  }
+
+  /// The part of a screen the name after the flag scrolls to, if the name is one of those.
+  public static func reveal(arguments: [String]) -> Reveal? {
+    name(in: arguments).flatMap { reveals[$0] }
   }
 
   /// The account Edit form named after the flag, if the name is one.
@@ -49,9 +71,10 @@ public enum PreviewRoute {
   }
 
   /// How long the opened screen settles before the marker says it is ready: a pushed screen
-  /// settles in a second; an Edit form also waits for its account, its sheet and its scroll.
+  /// settles in a second; an Edit form also waits for its account, its sheet and its scroll, and a
+  /// revealed part for its screen's read and its scroll.
   public static func settleTime(arguments: [String]) -> Duration {
-    accountEdit(arguments: arguments) == nil ? .seconds(1) : .seconds(3)
+    accountEdit(arguments: arguments) == nil && reveal(arguments: arguments) == nil ? .seconds(1) : .seconds(3)
   }
 
   private static func name(in arguments: [String]) -> String? {
