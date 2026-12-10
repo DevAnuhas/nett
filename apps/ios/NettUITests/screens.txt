@@ -25,3 +25,4 @@ add-account
 account-edit-counted
 account-edit-not-counted
 plan-payday
+plan-payday-end

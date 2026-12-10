@@ -46,6 +46,10 @@ struct PreviewRouteTests {
     #expect(PreviewRoute.reveal(arguments: arguments)?.anchor == PreviewRoute.planPaydayAnchor)
     #expect(PreviewRoute.settleTime(arguments: arguments) == .seconds(3))
     #expect(PreviewRoute.reveal(arguments: ["--nett-preview-open", "plan"]) == nil, "plain Plan opens at its top")
+    // Taller than the small phone's screen at the largest text: captured from each end.
+    let end = PreviewRoute.reveal(arguments: ["--nett-preview-open", "plan-payday-end"])
+    #expect(end?.anchor == PreviewRoute.planPaydayAnchor && end?.showsEnd == true && end?.route == .plan)
+    #expect(PreviewRoute.reveal(arguments: arguments)?.showsEnd == false)
   }
 
   @Test("an Edit form waits longer to settle; a screen and no flag wait a second")
@@ -110,14 +114,14 @@ struct PreviewAccountEditSeamTests {
   @Test("the revealed part's anchor is nil by default, set only in the debug preview, and only Plan's payday card answers it")
   func revealDebugOnly() throws {
     let environment = try UXAuditSource.file("Nett/App/PreviewEnvironment.swift")
-    #expect(environment.matches(#"@Entry var previewRevealAnchor: String\? = nil"#).count == 1)
+    #expect(environment.matches(#"@Entry var previewReveal: PreviewRoute\.Reveal\? = nil"#).count == 1)
     let app = try UXAuditSource.file("Nett/App/NettApp.swift")
-    let sets = app.matches(#"\.environment\(\\\.previewRevealAnchor"#)
+    let sets = app.matches(#"\.environment\(\\\.previewReveal\b"#)
     let debug = try #require(app.matches(#"#if DEBUG"#).first)
     let end = try #require(app.matches(#"#endif"#).first)
     #expect(sets.count == 1 && sets.allSatisfy { $0.lowerBound > debug.upperBound && $0.upperBound < end.lowerBound })
     let plan = try UXAuditSource.file("Nett/Features/Plan/PlanningScreen.swift")
-    #expect(plan.matches(#"guard revealAnchor == PreviewRoute\.planPaydayAnchor, model\.screen != nil"#).count == 1)
+    #expect(plan.matches(#"guard let reveal, reveal\.anchor == PreviewRoute\.planPaydayAnchor, model\.screen != nil"#).count == 1)
     #expect(plan.matches(#"\.id\(PreviewRoute\.planPaydayAnchor\)"#).count == 1)
   }
 

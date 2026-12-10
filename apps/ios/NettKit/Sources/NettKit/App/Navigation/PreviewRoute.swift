@@ -38,13 +38,17 @@ public enum PreviewRoute {
   public struct Reveal: Sendable, Equatable {
     public let route: AppRoute
     public let anchor: String
+    /// Scrolled so the part's end shows just above the tab bar, not its start: a part taller than
+    /// the screen at the largest text on a small phone is captured twice, from each end.
+    public let showsEnd: Bool
   }
 
   /// Plan's This payday card: the savings sentence, Move and Skip.
   public static let planPaydayAnchor = "plan-this-payday"
 
   public static let reveals: [String: Reveal] = [
-    "plan-payday": Reveal(route: .plan, anchor: planPaydayAnchor)
+    "plan-payday": Reveal(route: .plan, anchor: planPaydayAnchor, showsEnd: false),
+    "plan-payday-end": Reveal(route: .plan, anchor: planPaydayAnchor, showsEnd: true),
   ]
 
   /// Every name the preview opens: the screens, the account Edit forms, and the screens it opens
