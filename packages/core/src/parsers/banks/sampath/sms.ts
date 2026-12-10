@@ -205,8 +205,11 @@ export function readSampathOpening(input: SmsInput): SmsOpening | null {
     const stamp = lastStamp(t.slice(opening[0].length));
     const direction = /^debited/iu.test(g.way ?? '') ? 'out' : 'in';
     const figure = RAW_FIGURE.exec(input.text);
-    const kept = figure !== null && isCurrencyWord(figure.groups?.ccy ?? '') ? figure[0].length : 0;
-    return { amount, account, direction, occurredAt: dayToAsk(stamp, input), stamp, kept };
+    const kept =
+      figure !== null && isCurrencyWord(figure.groups?.ccy ?? '')
+        ? { start: 0, end: figure[0].length }
+        : null;
+    return { amount, account, direction, occurredAt: dayToAsk(stamp, input), stamp, figure: kept };
   } catch {
     return null;
   }

@@ -147,8 +147,8 @@ const MASKED_ROWS = ROWS.filter((row) => row[2] === 'held' || row[2] === 'ignore
 
 /** The text as stored when its parser cannot read it: masked but the opening's figure. */
 function storedText(text: string): { kept: number; body: string } {
-  const kept = readSampathOpening(sms(text))?.kept ?? 0;
-  return { kept, body: maskedSmsBody(text, kept) };
+  const figure = readSampathOpening(sms(text))?.figure ?? null;
+  return { kept: figure?.end ?? 0, body: maskedSmsBody(text, figure) };
 }
 
 describe('sampath’s route: read exactly, else held or unread, masked (D-139)', () => {

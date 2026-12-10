@@ -44,7 +44,7 @@ export function unreadByPlugin(
 
 /** The text as stored: as it came, or masked when its plug-in could not read it. */
 export function storedSmsText(text: string, unread: UnreadText | null): string {
-  return unread === null ? text : maskedSmsBody(text, unread.opening?.kept ?? 0);
+  return unread === null ? text : maskedSmsBody(text, unread.opening?.figure ?? null);
 }
 
 /**
