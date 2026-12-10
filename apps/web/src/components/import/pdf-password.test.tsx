@@ -49,178 +49,6 @@ async function click(name: string): Promise<void> {
   });
 }
 
-describe('<PdfPassword> (a locked PDF: its password, for this upload only)', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
-
-  it('asks in the server’s words, with a field no browser or password manager offers to save', () => {
-    render(
-      <PdfPassword
-        file={lockedFile()}
-        step={ASKED}
-        onStep={vi.fn<(file: File, step: ImportStep, password: string) => void>()}
-        onCancel={vi.fn<() => void>()}
-      />,
-    );
-    expect(screen.getByText(LOCKED)).toBeDefined();
-    const input = field();
-    expect([input.type, input.autocomplete, input.closest('form')]).toStrictEqual(['password', 'off', null]);
-    expect(
-      ['data-1p-ignore', 'data-lpignore', 'data-bwignore'].map((a) => input.getAttribute(a)),
-    ).toStrictEqual(['true', 'true', 'true']);
-    expect(document.activeElement).toBe(input);
-  });
-
-  it('opens nothing until a password is typed, then sends the file with it and hands on the next step', async () => {
-    const next: ImportStep = { learn: { accounts: [ACCOUNT], relearn: false } };
-    const importAction = vi.fn<ImportAction>(async () => ({ ok: true, data: next }));
-    const onStep = vi.fn<(file: File, step: ImportStep, password: string) => void>();
-    const file = lockedFile();
-    render(
-      <PdfPassword
-        file={file}
-        step={ASKED}
-        onStep={onStep}
-        onCancel={vi.fn<() => void>()}
-        importAction={importAction}
-      />,
-    );
-    expect(screen.getByRole('button', { name: 'Open' }).hasAttribute('disabled')).toBe(true);
-    type(PASSWORD);
-    await click('Open');
-    const sent = importAction.mock.calls[0]?.[0];
-    expect([sent?.get('statement'), sent?.get('pdfPassword')]).toStrictEqual([file, PASSWORD]);
-    expect(onStep.mock.calls).toStrictEqual([[file, next, PASSWORD]]);
-  });
-
-  it('sends with Enter, and says so when the password didn’t open the file', async () => {
-    const importAction = vi.fn<ImportAction>(async () => ({
-      ok: true,
-      data: { password: { wrong: true, message: WRONG } },
-    }));
-    const onStep = vi.fn<(file: File, step: ImportStep, password: string) => void>();
-    const { rerender } = render(
-      <PdfPassword
-        file={lockedFile()}
-        step={ASKED}
-        onStep={onStep}
-        onCancel={vi.fn<() => void>()}
-        importAction={importAction}
-      />,
-    );
-    type('Sample-Pass-2025');
-    await act(async () => {
-      fireEvent.keyDown(field(), { key: 'Enter' });
-    });
-    expect(importAction.mock.calls.map(([sent]) => sent.get('pdfPassword'))).toStrictEqual([
-      'Sample-Pass-2025',
-    ]);
-    rerender(
-      <PdfPassword
-        key="again"
-        file={lockedFile()}
-        step={ASKED_AGAIN}
-        onStep={onStep}
-        onCancel={vi.fn<() => void>()}
-        importAction={importAction}
-      />,
-    );
-    expect([
-      screen.getByText(WRONG) !== null,
-      field().value,
-      field().getAttribute('aria-invalid'),
-    ]).toStrictEqual([true, '', 'true']);
-  });
-});
-
-describe('<PdfPassword> focus', () => {
-  afterEach(() => {
-    cleanup();
-  });
-
-  it('leaves focus where the person moved it when the screen renders again with the same answer', () => {
-    // Focus goes to the field when it is attached, never on every render: a re-render with the same
-    // step doesn't take focus back from the button the person tabbed to.
-    const file = lockedFile();
-    const onStep = vi.fn<(file: File, step: ImportStep, password: string) => void>();
-    const onCancel = vi.fn<() => void>();
-    const { rerender } = render(<PdfPassword file={file} step={ASKED} onStep={onStep} onCancel={onCancel} />);
-    const other = screen.getByRole('button', { name: 'Choose another file' });
-    other.focus();
-    rerender(<PdfPassword file={file} step={ASKED_AS_NEW} onStep={onStep} onCancel={onCancel} />);
-    expect(document.activeElement).toBe(other);
-  });
-
-  it('returns focus to the field when the same attempt comes back with a problem', async () => {
-    // No new step, so no remount: the field comes back after the progress screen and takes focus,
-    // though the click had moved focus to the button.
-    const importAction = vi.fn<ImportAction>(async () => ({
-      ok: false,
-      error: { code: 'unexpected', title: 'Nothing was imported', message: 'Synthetic.', retryable: true },
-    }));
-    render(
-      <PdfPassword
-        file={lockedFile()}
-        step={ASKED}
-        onStep={vi.fn<(file: File, step: ImportStep, password: string) => void>()}
-        onCancel={vi.fn<() => void>()}
-        importAction={importAction}
-      />,
-    );
-    type(PASSWORD);
-    screen.getByRole('button', { name: 'Open' }).focus();
-    await click('Open');
-    expect([
-      screen.getByText('Nothing was imported') !== null,
-      document.activeElement === field(),
-    ]).toStrictEqual([true, true]);
-  });
-});
-
-describe('the password through the later steps of the same upload', () => {
-  afterEach(() => {
-    cleanup();
-  });
-
-  it('goes with the file when the layout is learned', async () => {
-    const learnAction = vi.fn<(data: FormData) => Promise<ActionResult<LearnStep>>>(async () => ({
-      ok: true,
-      data: { chooseDates: true },
-    }));
-    render(
-      <LearnFormat
-        file={lockedFile()}
-        password={PASSWORD}
-        offer={OFFER}
-        onCancel={vi.fn<() => void>()}
-        learnAction={learnAction}
-      />,
-    );
-    await click('Learn this layout');
-    expect(learnAction.mock.calls[0]?.[0].get('pdfPassword')).toBe(PASSWORD);
-  });
-
-  it('goes with the file when the account is chosen, and not at all without one', async () => {
-    const importAction = vi.fn<ImportAction>(async () => ({
-      ok: false,
-      error: { code: 'invalid_input', title: 'Synthetic', message: 'Synthetic.', retryable: false },
-    }));
-    render(
-      <ChooseAccount
-        file={lockedFile()}
-        password={PASSWORD}
-        accounts={ACCOUNTS}
-        onCancel={vi.fn<() => void>()}
-        importAction={importAction}
-      />,
-    );
-    await click('Import into this account');
-    expect(importAction.mock.calls[0]?.[0].get('pdfPassword')).toBe(PASSWORD);
-  });
-});
-
 /** Picks a PDF in the dropzone, as the person's picker takes files. */
 function pick(files: StatementFiles): void {
   stubViewport(true);
@@ -228,31 +56,6 @@ function pick(files: StatementFiles): void {
   const input = screen.getByLabelText('Statement file');
   fireEvent.change(input, { target: { files: [lockedFile()] } });
 }
-
-describe('<StatementDropzone> and PDFs', () => {
-  // The import dialog's focus scope (Radix) gives focus back a task after it unmounts: let it land
-  // here, never in the next test.
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
-
-  it('takes a PDF when this person’s PDFs are read, and offers PDFs in the picker', () => {
-    pick(WITH_PDFS);
-    expect(screen.getByRole('heading', { name: 'Import this statement?' })).toBeDefined();
-    expect(screen.getByLabelText('Statement file').getAttribute('accept')).toContain('application/pdf');
-  });
-
-  it('refuses a PDF in today’s words while PDFs aren’t read', () => {
-    pick(SPREADSHEETS_ONLY);
-    expect(
-      screen.getByText(
-        'A .pdf file is not a statement export. Use the CSV or XLSX your bank lets you download.',
-      ),
-    ).toBeDefined();
-  });
-});
 
 /** An import action that answers each call with the next of `steps`, in order. */
 function answering(...steps: ImportStep[]): ReturnType<typeof vi.fn<ImportAction>> {
@@ -269,27 +72,213 @@ async function open(password: string): Promise<void> {
   await click('Open');
 }
 
-describe('<StatementImport> with a locked PDF', () => {
+describe('locked PDFs on the web', () => {
+  // Every test unmounts what it rendered and undoes its stubs. The import dialog's focus scope
+  // (Radix) gives focus back a task after it unmounts: let it land here, never in the next test.
   afterEach(async () => {
     cleanup();
     await focusReturned();
     vi.unstubAllGlobals();
   });
 
-  it('starts every wrong attempt afresh: the field empty and focused, the words announced', async () => {
-    stubViewport(true);
-    const wrong = { password: ASKED_AGAIN };
-    const importAction = answering({ password: ASKED }, wrong, wrong);
-    render(<StatementImport initialProblem={null} files={WITH_PDFS} importAction={importAction} />);
-    fireEvent.change(screen.getByLabelText('Statement file'), { target: { files: [lockedFile()] } });
-    await click('Import statement');
-    await open('Sample-Pass-2025');
-    await open('Sample-Pass-2024');
-    expect([
-      field().value,
-      document.activeElement === field(),
-      screen.getByRole('alert').textContent,
-    ]).toStrictEqual(['', true, WRONG]);
-    expect(field().getAttribute('aria-describedby')).toBe('pdf-password-message pdf-password-note');
+  describe('<PdfPassword> (a locked PDF: its password, for this upload only)', () => {
+    it('asks in the server’s words, with a field no browser or password manager offers to save', () => {
+      render(
+        <PdfPassword
+          file={lockedFile()}
+          step={ASKED}
+          onStep={vi.fn<(file: File, step: ImportStep, password: string) => void>()}
+          onCancel={vi.fn<() => void>()}
+        />,
+      );
+      expect(screen.getByText(LOCKED)).toBeDefined();
+      const input = field();
+      expect([input.type, input.autocomplete, input.closest('form')]).toStrictEqual([
+        'password',
+        'off',
+        null,
+      ]);
+      expect(
+        ['data-1p-ignore', 'data-lpignore', 'data-bwignore'].map((a) => input.getAttribute(a)),
+      ).toStrictEqual(['true', 'true', 'true']);
+      expect(document.activeElement).toBe(input);
+    });
+
+    it('opens nothing until a password is typed, then sends the file with it and hands on the next step', async () => {
+      const next: ImportStep = { learn: { accounts: [ACCOUNT], relearn: false } };
+      const importAction = vi.fn<ImportAction>(async () => ({ ok: true, data: next }));
+      const onStep = vi.fn<(file: File, step: ImportStep, password: string) => void>();
+      const file = lockedFile();
+      render(
+        <PdfPassword
+          file={file}
+          step={ASKED}
+          onStep={onStep}
+          onCancel={vi.fn<() => void>()}
+          importAction={importAction}
+        />,
+      );
+      expect(screen.getByRole('button', { name: 'Open' }).hasAttribute('disabled')).toBe(true);
+      type(PASSWORD);
+      await click('Open');
+      const sent = importAction.mock.calls[0]?.[0];
+      expect([sent?.get('statement'), sent?.get('pdfPassword')]).toStrictEqual([file, PASSWORD]);
+      expect(onStep.mock.calls).toStrictEqual([[file, next, PASSWORD]]);
+    });
+
+    it('sends with Enter, and says so when the password didn’t open the file', async () => {
+      const importAction = vi.fn<ImportAction>(async () => ({
+        ok: true,
+        data: { password: { wrong: true, message: WRONG } },
+      }));
+      const onStep = vi.fn<(file: File, step: ImportStep, password: string) => void>();
+      const { rerender } = render(
+        <PdfPassword
+          file={lockedFile()}
+          step={ASKED}
+          onStep={onStep}
+          onCancel={vi.fn<() => void>()}
+          importAction={importAction}
+        />,
+      );
+      type('Sample-Pass-2025');
+      await act(async () => {
+        fireEvent.keyDown(field(), { key: 'Enter' });
+      });
+      expect(importAction.mock.calls.map(([sent]) => sent.get('pdfPassword'))).toStrictEqual([
+        'Sample-Pass-2025',
+      ]);
+      rerender(
+        <PdfPassword
+          key="again"
+          file={lockedFile()}
+          step={ASKED_AGAIN}
+          onStep={onStep}
+          onCancel={vi.fn<() => void>()}
+          importAction={importAction}
+        />,
+      );
+      expect([
+        screen.getByText(WRONG) !== null,
+        field().value,
+        field().getAttribute('aria-invalid'),
+      ]).toStrictEqual([true, '', 'true']);
+    });
+  });
+
+  describe('<PdfPassword> focus', () => {
+    it('leaves focus where the person moved it when the screen renders again with the same answer', () => {
+      // Focus goes to the field when it is attached, never on every render: a re-render with the same
+      // step doesn't take focus back from the button the person tabbed to.
+      const file = lockedFile();
+      const onStep = vi.fn<(file: File, step: ImportStep, password: string) => void>();
+      const onCancel = vi.fn<() => void>();
+      const { rerender } = render(
+        <PdfPassword file={file} step={ASKED} onStep={onStep} onCancel={onCancel} />,
+      );
+      const other = screen.getByRole('button', { name: 'Choose another file' });
+      other.focus();
+      rerender(<PdfPassword file={file} step={ASKED_AS_NEW} onStep={onStep} onCancel={onCancel} />);
+      expect(document.activeElement).toBe(other);
+    });
+
+    it('returns focus to the field when the same attempt comes back with a problem', async () => {
+      // No new step, so no remount: the field comes back after the progress screen and takes focus,
+      // though the click had moved focus to the button.
+      const importAction = vi.fn<ImportAction>(async () => ({
+        ok: false,
+        error: { code: 'unexpected', title: 'Nothing was imported', message: 'Synthetic.', retryable: true },
+      }));
+      render(
+        <PdfPassword
+          file={lockedFile()}
+          step={ASKED}
+          onStep={vi.fn<(file: File, step: ImportStep, password: string) => void>()}
+          onCancel={vi.fn<() => void>()}
+          importAction={importAction}
+        />,
+      );
+      type(PASSWORD);
+      screen.getByRole('button', { name: 'Open' }).focus();
+      await click('Open');
+      expect([
+        screen.getByText('Nothing was imported') !== null,
+        document.activeElement === field(),
+      ]).toStrictEqual([true, true]);
+    });
+  });
+
+  describe('the password through the later steps of the same upload', () => {
+    it('goes with the file when the layout is learned', async () => {
+      const learnAction = vi.fn<(data: FormData) => Promise<ActionResult<LearnStep>>>(async () => ({
+        ok: true,
+        data: { chooseDates: true },
+      }));
+      render(
+        <LearnFormat
+          file={lockedFile()}
+          password={PASSWORD}
+          offer={OFFER}
+          onCancel={vi.fn<() => void>()}
+          learnAction={learnAction}
+        />,
+      );
+      await click('Learn this layout');
+      expect(learnAction.mock.calls[0]?.[0].get('pdfPassword')).toBe(PASSWORD);
+    });
+
+    it('goes with the file when the account is chosen, and not at all without one', async () => {
+      const importAction = vi.fn<ImportAction>(async () => ({
+        ok: false,
+        error: { code: 'invalid_input', title: 'Synthetic', message: 'Synthetic.', retryable: false },
+      }));
+      render(
+        <ChooseAccount
+          file={lockedFile()}
+          password={PASSWORD}
+          accounts={ACCOUNTS}
+          onCancel={vi.fn<() => void>()}
+          importAction={importAction}
+        />,
+      );
+      await click('Import into this account');
+      expect(importAction.mock.calls[0]?.[0].get('pdfPassword')).toBe(PASSWORD);
+    });
+  });
+
+  describe('<StatementDropzone> and PDFs', () => {
+    it('takes a PDF when this person’s PDFs are read, and offers PDFs in the picker', () => {
+      pick(WITH_PDFS);
+      expect(screen.getByRole('heading', { name: 'Import this statement?' })).toBeDefined();
+      expect(screen.getByLabelText('Statement file').getAttribute('accept')).toContain('application/pdf');
+    });
+
+    it('refuses a PDF in today’s words while PDFs aren’t read', () => {
+      pick(SPREADSHEETS_ONLY);
+      expect(
+        screen.getByText(
+          'A .pdf file is not a statement export. Use the CSV or XLSX your bank lets you download.',
+        ),
+      ).toBeDefined();
+    });
+  });
+
+  describe('<StatementImport> with a locked PDF', () => {
+    it('starts every wrong attempt afresh: the field empty and focused, the words announced', async () => {
+      stubViewport(true);
+      const wrong = { password: ASKED_AGAIN };
+      const importAction = answering({ password: ASKED }, wrong, wrong);
+      render(<StatementImport initialProblem={null} files={WITH_PDFS} importAction={importAction} />);
+      fireEvent.change(screen.getByLabelText('Statement file'), { target: { files: [lockedFile()] } });
+      await click('Import statement');
+      await open('Sample-Pass-2025');
+      await open('Sample-Pass-2024');
+      expect([
+        field().value,
+        document.activeElement === field(),
+        screen.getByRole('alert').textContent,
+      ]).toStrictEqual(['', true, WRONG]);
+      expect(field().getAttribute('aria-describedby')).toBe('pdf-password-message pdf-password-note');
+    });
   });
 });
