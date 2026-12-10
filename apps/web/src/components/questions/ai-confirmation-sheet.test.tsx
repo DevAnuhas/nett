@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // oxlint-disable react-perf/jsx-no-new-object-as-prop -- keep one synthetic target through a layout change
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConfirmResult, RememberedSplitProposal } from '@nett/server/contracts-ai.ts';
 // oxlint-disable-next-line import/no-namespace -- spy on the already-loaded action without replacing its module
@@ -9,35 +9,12 @@ import type { ActionResult } from '@/lib/data/result';
 import type { PickerTarget } from '@/lib/questions/options';
 import { deferred } from '@/lib/testing/deferred';
 import { routerStub, withRouter } from '@/lib/testing/router';
-import { focusReturned } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { SomethingElseSheet } from './something-else-sheet';
-
-function testViewport() {
-  let desktop = true;
-  const listeners = new Set<() => void>();
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    get matches() {
-      return desktop;
-    },
-    media: query,
-    addEventListener: (_event: string, listener: () => void) => {
-      listeners.add(listener);
-    },
-    removeEventListener: (_event: string, listener: () => void) => {
-      listeners.delete(listener);
-    },
-  }));
-  return () => {
-    desktop = false;
-    for (const listener of listeners) listener();
-  };
-}
 
 describe('something else confirmation', () => {
   afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
+    await afterSheetTest();
     vi.restoreAllMocks();
   });
 
@@ -86,14 +63,16 @@ describe('something else confirmation', () => {
           today="2026-12-04"
         />,
       );
-    const shrink = testViewport();
+    const { resize } = stubViewport(true);
     render(sheet());
     expect(screen.getByRole('dialog').dataset.slot).toBe('sheet-content');
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(confirm).toHaveBeenCalledWith({ proposalId: remembered.proposalId, version: remembered.version });
     await act(async () => {
-      shrink();
+      resize(false);
     });
+    // The window crossing the breakpoint alone moves the open sheet to the phone drawer.
+    expect(screen.getByRole('dialog').dataset.slot).toBe('drawer-content');
     await act(async () => {
       pending.resolve({
         ok: true,

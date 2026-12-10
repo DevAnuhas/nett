@@ -4,13 +4,13 @@
  * must never pop up over what the person has open: a modal sheet takes focus, which closed an open
  * bank picker mid-task (production, 9 Dec). It opens on arrival when nothing is open, else waits.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { AI_DISCLOSURE } from '@nett/core/ai-disclosure.ts';
 import { InstitutionPicker } from '@/components/institutions/institution-picker';
 import type { InstitutionOption } from '@/lib/institutions/filter';
 import { nextFrame } from '@/lib/testing/next-frame';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { AiConsentNotice } from './ai-consent-notice';
 
 const BANKS: readonly InstitutionOption[] = [
@@ -42,10 +42,8 @@ function notice(): HTMLElement | null {
 
 describe('<AiConsentNotice>', () => {
   afterEach(async () => {
-    cleanup();
-    await focusReturned();
+    await afterSheetTest();
     document.body.innerHTML = '';
-    vi.unstubAllGlobals();
   });
 
   it('opens when the person arrives and has nothing open', async () => {

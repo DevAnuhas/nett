@@ -4,7 +4,7 @@
  * message's wording by the message's id, is busy until the action answers, says what learning did
  * in a toast, and shows a refusal in the message's own row.
  */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PURCHASE_SMS, PURCHASE_SMS_AGAIN } from '@nett/core/formats/fixtures/sms.ts';
 import { Toaster } from '@/components/ui/sonner';
@@ -12,7 +12,7 @@ import { dismissToasts } from '@/lib/feedback/testing';
 import type { ActionResult } from '@/lib/data/result';
 import type { LearnSmsResult, UnreadSms } from '@/lib/settings/learn-sms';
 import { deferred } from '@/lib/testing/deferred';
-import { stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { UnreadBankSmsRow } from './unread-bank-sms-row';
 
 const SAVINGS = '00000000-0000-4000-8000-000000000001';
@@ -81,8 +81,7 @@ async function click(name: string): Promise<void> {
 describe('<UnreadBankSmsRow> (Learn this wording, D-131)', () => {
   afterEach(async () => {
     await dismissToasts();
-    cleanup();
-    vi.unstubAllGlobals();
+    await afterSheetTest();
   });
 
   it('asks the action to learn that message’s wording, by its id, and says what it did', async () => {

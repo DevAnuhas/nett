@@ -3,7 +3,7 @@
  * A refusal while adding an account in setup, or moving on to the next step, shows in a toast that
  * keeps its amounts whole: both go through problemToast (lib/feedback), never sonner directly.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/ui/sonner';
 // oxlint-disable-next-line import/no-namespace -- spy on the already-loaded action without replacing its module
@@ -12,7 +12,7 @@ import * as accounts from '@/lib/actions/accounts';
 import * as settings from '@/lib/actions/settings';
 import { dismissToasts, REFUSAL_AMOUNTS, refusalToastRuns, refusalWithAmounts } from '@/lib/feedback/testing';
 import { routerStub, withRouter } from '@/lib/testing/router';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { AddAccount } from './add-account';
 import { OnboardingFooter } from './onboarding-footer';
 
@@ -42,10 +42,8 @@ function type(name: string, value: string): void {
 describe('setup refusals in a toast', () => {
   afterEach(async () => {
     await dismissToasts();
-    cleanup();
-    await focusReturned();
+    await afterSheetTest();
     vi.restoreAllMocks();
-    vi.unstubAllGlobals();
   });
 
   it('adding an account keeps the amounts in its refusal whole', async () => {

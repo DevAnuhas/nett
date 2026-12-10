@@ -1,17 +1,8 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { TrackFromForm } from './track-from-form';
-
-/** matchMedia answering the 768 px query: true for the desktop popover. */
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 async function openPicker(): Promise<void> {
   await act(async () => {
@@ -21,12 +12,9 @@ async function openPicker(): Promise<void> {
 
 describe('the Track from form', () => {
   beforeEach(() => {
-    viewport(true);
+    stubViewport(true);
   });
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('says everything counts when no day was chosen, and offers the first of this month', () => {
     render(<TrackFromForm trackFrom={null} suggested="2026-12-01" today="2026-12-04" />);

@@ -5,6 +5,7 @@ import { LEARNING_SENT } from '@nett/core/ai-disclosure.ts';
 import type { ImportStep, LearnStep } from '@/lib/actions/imports';
 import type { ActionResult } from '@/lib/data/result';
 import { deferred } from '@/lib/testing/deferred';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { LearnFormat } from './learn-format';
 import { StatementDropzone } from './statement-dropzone';
 
@@ -21,15 +22,6 @@ function statementFile(): File {
   return new File(['Date,Narration,Debit,Credit,Balance\n'], 'sample-bank-nov.csv', { type: 'text/csv' });
 }
 
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
-
 async function click(name: string): Promise<void> {
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name }));
@@ -37,9 +29,9 @@ async function click(name: string): Promise<void> {
 }
 
 describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () => {
+  // It renders inline and stubs nothing.
   afterEach(() => {
     cleanup();
-    vi.unstubAllGlobals();
   });
 
   it('says what goes to OpenAI in the disclosure’s own words', () => {
@@ -165,13 +157,11 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
 });
 
 describe('<StatementDropzone> with a step', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  // It opens the import confirmation ("Import statement").
+  afterEach(afterSheetTest);
 
   it('hands the file and the step on instead of a problem', async () => {
-    viewport(true);
+    stubViewport(true);
     const importAction = vi.fn<(data: FormData) => Promise<ActionResult<ImportStep>>>(async () => ({
       ok: true,
       data: { learn: ONE },
