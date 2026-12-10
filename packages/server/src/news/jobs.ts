@@ -8,7 +8,10 @@
  *   rest wait for the next UTC day. A refused send is given back to the day; after 7 days without
  *   success a welcome is given up (it is no longer a welcome).
  * - news.resend_deletions: the Resend contacts deleted accounts left (`resend_contact` follow-ups,
- *   `<owner id>:<contact id>`), deleted only once the account is confirmed gone (jobs/followups.ts).
+ *   `<owner id>:<contact id>`), deleted only once the account is confirmed gone (jobs/followups.ts),
+ *   and never while a subscriber holds the contact again (Resend keeps one per address, so the
+ *   address subscribing again finds it): that one is left alone and counted `already_gone`, as
+ *   nothing of the deleted account's is left to delete.
  * - news.prune: expired footer signups, old webhook ids and counters.
  *
  * Counts only, never an address or an id. The Resend jobs are `skipped` where the function has no
@@ -19,6 +22,8 @@ import { FOLLOWUP_GIVE_UP_AFTER_MS, followupRetryWaitMs, runFollowups } from '..
 import {
   claimNewsContacts,
   markNewsPropertyChanges,
+  newsContactDeleted,
+  newsContactHeld,
   claimNewsWelcomes,
   deferNewsWelcome,
   finishNewsWelcome,
@@ -164,8 +169,13 @@ async function contactDeletions(ctx: JobContext, deps: NewsJobDeps): Promise<Job
       const parsed = readContactSubject(subject);
       return parsed === null ? null : { ownerId: parsed.ownerId, item: parsed.contactId };
     },
-    act: async (contactId, signal) =>
-      (await deps.resend.deleteContact(contactId, { signal })) === 'absent' ? 'already_gone' : 'done',
+    act: async (contactId, signal) => {
+      if (await newsContactHeld(ctx.sql, contactId)) return 'already_gone';
+      const deleted = await deps.resend.deleteContact(contactId, { signal });
+      // Stored again between the check and the delete: that subscriber's next push makes it again.
+      await newsContactDeleted(ctx.sql, contactId, ctx.now);
+      return deleted === 'absent' ? 'already_gone' : 'done';
+    },
     isStop: isResendStop,
     askedWaitMs: resendWaitMs,
     isRateLimited: isResendRateLimited,

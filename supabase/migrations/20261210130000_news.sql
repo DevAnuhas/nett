@@ -821,8 +821,19 @@ begin
     sync_error = null,
     next_sync_at = case when revision > p_revision then p_now else next_sync_at end
   where id = p_id;
+  perform nett.news_keep_contact(p_contact_id);
   return 'synced';
 end $$;
+
+-- A contact id stored on a subscriber again: Resend keeps one contact per address, so a new
+-- subscriber for the address of a deleted account finds the contact that account left. Its queued
+-- deletion (D-191) is dropped, given up or not, so the follow-up never deletes a contact someone
+-- holds. Null: nothing.
+create function nett.news_keep_contact(p_contact_id text) returns void
+language sql set search_path = '' as $$
+  delete from nett.deletion_followups
+  where kind = 'resend_contact' and split_part(subject, ':', 2) = p_contact_id
+$$;
 
 -- What Resend holds for a subscriber is unknown: another push finished after this one was claimed,
 -- and Resend holds whichever landed last. The contact this push made or found is kept (p_contact_id
@@ -839,7 +850,8 @@ language sql set search_path = '' as $$
     synced_properties = null,
     revision = revision + 1,
     next_sync_at = p_now
-  where id = p_id
+  where id = p_id;
+  select nett.news_keep_contact(p_contact_id);
 $$;
 
 -- The sync did not finish: Resend answered with a failure (p_error, counted) or the job's budget
@@ -866,6 +878,32 @@ begin
       sync_error = coalesce(p_error, sync_error),
       next_sync_at = p_next_at
   where id = p_id and synced_revision < revision;
+end $$;
+
+-- Whether any subscriber holds this Resend contact now: a resend_contact follow-up then leaves it
+-- alone (D-191), as it is that subscriber's.
+create function nett.news_contact_held(p_contact_id text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from nett.news_subscribers where resend_contact_id = p_contact_id)
+$$;
+
+-- A resend_contact follow-up deleted p_contact_id at Resend (or found it gone). A subscriber that
+-- stored it in the meantime (its sync found the contact by address between the follow-up's check and
+-- the delete) is marked unsettled and due, so its next push makes the contact again. Rows are locked
+-- in id order. Returns how many.
+create function nett.news_contact_deleted(p_contact_id text, p_now timestamptz) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid;
+  v_count integer := 0;
+begin
+  for v_id in
+    select id from nett.news_subscribers where resend_contact_id = p_contact_id order by id for update
+  loop
+    perform nett.news_mark_unsettled(v_id, null, null, p_now);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
 end $$;
 
 -- Claims up to p_limit welcome emails due (subscribed, never sent), each leased for 15 minutes: the
@@ -943,7 +981,9 @@ begin
   return v_pending;
 end $$;
 
-revoke all on function nett.news_email_hash(text), nett.news_mark_unsettled(uuid, text, text, timestamptz), nett.news_change_applies(text, timestamptz, text, timestamptz),
+revoke all on function nett.news_email_hash(text), nett.news_mark_unsettled(uuid, text, text, timestamptz),
+  nett.news_keep_contact(text), nett.news_contact_held(text), nett.news_contact_deleted(text, timestamptz),
+  nett.news_change_applies(text, timestamptz, text, timestamptz),
   nett.news_day(timestamptz), nett.news_reserve_send(text, timestamptz, integer),
   nett.news_release_send(text, timestamptz), nett.news_sent_on(timestamptz),
   nett.news_count_event(text, timestamptz), nett.news_new_subscriber(uuid, text, text, timestamptz),
@@ -975,7 +1015,8 @@ grant execute on function nett.news_reserve_send(text, timestamptz, integer),
   nett.news_mark_property_changes(timestamptz, integer),
   nett.news_resend_unsubscribed(uuid, timestamptz),
   nett.news_fail_sync(uuid, timestamptz, text, bigint, timestamptz), nett.news_claim_welcome(timestamptz, integer),
-  nett.news_welcome_still_due(uuid), nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
+  nett.news_welcome_still_due(uuid), nett.news_contact_held(text),
+  nett.news_contact_deleted(text, timestamptz), nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
   nett.news_prune(timestamptz)
   to nett_app, service_role;
 

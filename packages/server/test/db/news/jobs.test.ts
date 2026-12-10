@@ -1,6 +1,6 @@
 /**
  * News's hourly jobs (news/jobs.ts, D-180): syncing contacts to Resend, the welcome email inside the
- * day's cap, deleting the contacts deleted accounts left (only once the account is gone), pruning.
+ * day's cap, pruning. Deleting the contacts deleted accounts left: contact-deletions.test.ts.
  *
  * Isolation: claims are global by time, so every scenario runs inside one transaction on the admin
  * connection that is rolled back at its end (billing/kit.ts inRollback), on a clock in 1990: its
@@ -344,85 +344,6 @@ describe('news jobs', () => {
       expect({ counts: result.counts, sent: resend.sent }).toStrictEqual({
         counts: { claimed: 0, sent: 0, cancelled: 0, failed: 0, given_up: 0, waiting: 0 },
         sent: [],
-      });
-    });
-  });
-
-  describe('news.resend_deletions', () => {
-    it('waits while the account exists, and deletes the contact once it is gone', async () => {
-      const [staying, leaving] = await Promise.all([person('news-del-stay'), person('news-del-leave')]);
-      const resend = fakeResend();
-      const kept = await resend.upsertContact({
-        email: staying.email,
-        unsubscribed: true,
-        properties: { banks: '', setup: '' },
-      });
-      const gone = await resend.upsertContact({
-        email: leaving.email,
-        unsubscribed: true,
-        properties: { banks: '', setup: '' },
-      });
-      const outcome = await rolledBack(async (tx) => {
-        await tx`delete from auth.users where id = ${leaving.userId}`;
-        for (const subject of [`${staying.userId}:${kept.id}`, `${leaving.userId}:${gone.id}`]) {
-          // oxlint-disable-next-line no-await-in-loop -- three rows, queued in order
-          await tx`select nett.queue_deletion_followup('resend_contact', ${subject}, ${ERA})`;
-        }
-        const result = await runJob(tx, jobDeps(resend), 'news.resend_deletions', at(HOUR));
-        return {
-          result,
-          staying: await followupsOf(tx, staying.userId),
-          leaving: await followupsOf(tx, leaving.userId),
-        };
-      });
-      expect({
-        counts: outcome.result.counts,
-        staying: outcome.staying,
-        leaving: outcome.leaving,
-        contacts: [resend.contacts.has(kept.id), resend.contacts.has(gone.id)],
-      }).toStrictEqual({
-        counts: { claimed: 2, done: 1, already_gone: 0, skipped: 1, failed: 0, given_up: 0 },
-        staying: [{ subject: `${staying.userId}:${kept.id}`, attempts: 0, given_up: false }],
-        leaving: [],
-        contacts: [true, false],
-      });
-    });
-
-    it('retries a 404 that is not Resend saying not_found, never counting it done', async () => {
-      const user = await person('news-del-404');
-      const resend = fakeResend();
-      resend.failNext('delete', new ResendError('http', { status: 404, resendName: null }));
-      const outcome = await rolledBack(async (tx) => {
-        await tx`delete from auth.users where id = ${user.userId}`;
-        await tx`select nett.queue_deletion_followup('resend_contact', ${`${user.userId}:contact-c`}, ${ERA})`;
-        const result = await runJob(tx, jobDeps(resend), 'news.resend_deletions', at(HOUR));
-        return { counts: result.counts, left: await followupsOf(tx, user.userId) };
-      });
-      expect(outcome).toStrictEqual({
-        counts: { claimed: 1, done: 0, already_gone: 0, skipped: 0, failed: 1, given_up: 0 },
-        left: [{ subject: `${user.userId}:contact-c`, attempts: 1, given_up: false }],
-      });
-    });
-
-    it('retries after Resend fails, and counts a contact Resend no longer has as already gone', async () => {
-      const [failing, missing] = await Promise.all([person('news-del-fail'), person('news-del-missing')]);
-      const resend = fakeResend();
-      resend.failNext('delete', resendOutage());
-      const outcome = await rolledBack(async (tx) => {
-        await tx`delete from auth.users where id = any(${[failing.userId, missing.userId]}::uuid[])`;
-        await tx`select nett.queue_deletion_followup('resend_contact', ${`${failing.userId}:contact-a`}, ${ERA})`;
-        await tx`select nett.queue_deletion_followup('resend_contact', ${`${missing.userId}:contact-b`}, ${at(1000)})`;
-        const result = await runJob(tx, jobDeps(resend), 'news.resend_deletions', at(HOUR));
-        return {
-          result,
-          failing: await followupsOf(tx, failing.userId),
-          missing: await followupsOf(tx, missing.userId),
-        };
-      });
-      expect(outcome).toStrictEqual({
-        result: { counts: { claimed: 2, done: 0, already_gone: 1, skipped: 0, failed: 1, given_up: 0 } },
-        failing: [{ subject: `${failing.userId}:contact-a`, attempts: 1, given_up: false }],
-        missing: [],
       });
     });
   });

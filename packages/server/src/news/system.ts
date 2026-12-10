@@ -269,6 +269,21 @@ export async function newsWelcomeStillDue(sql: Sql, id: string): Promise<boolean
   return row?.due === true;
 }
 
+/** Whether a subscriber holds this Resend contact now (a deleted account's follow-up then leaves it). */
+export async function newsContactHeld(sql: Sql, contactId: string): Promise<boolean> {
+  const [row] = await sql<{ held: boolean }[]>`select nett.news_contact_held(${contactId}) as held`;
+  return row?.held === true;
+}
+
+/**
+ * A follow-up deleted this contact at Resend (or found it gone): subscribers that stored it since the
+ * check are due again, so their next push makes it again. Returns how many.
+ */
+export async function newsContactDeleted(sql: Sql, contactId: string, now: Date): Promise<number> {
+  const [row] = await sql<{ n: number }[]>`select nett.news_contact_deleted(${contactId}, ${now}) as n`;
+  return row?.n ?? 0;
+}
+
 /** The welcome went (`sent`) or is given up: never due again. */
 export async function finishNewsWelcome(sql: Sql, id: string, sent: boolean, at: Date): Promise<void> {
   await sql`select nett.news_finish_welcome(${id}, ${sent}, ${at})`;
