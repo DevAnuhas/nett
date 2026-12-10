@@ -1020,6 +1020,162 @@ function aroundFlagged(...hook: string[]): string[] {
   return flagged([IMPORTS, ...hook, "it('a', () => { expect(1).toBe(1); });"].join('\n'));
 }
 
+/** A block that opens, under `hooks` of its own (after any file-level `outside` lines). */
+function blockUnder(outside: string[], ...hooks: string[]): string {
+  return file(
+    ...outside,
+    "describe('b', () => {",
+    ...hooks.map((line) => `  ${line}`),
+    "  it('a', () => { stubViewport(true); });",
+    '});',
+  );
+}
+
+describe('findUnsettledSheetTests: a block’s after hooks, judged together in the order they run', () => {
+  it('flags an unmount that runs after the settle in another hook: the block’s own, the file’s, or an aroundEach’s', () => {
+    const plainFirst = ['afterEach(() => {', '  cleanup();', '});', 'afterEach(afterSheetTest);'];
+    const remountFirst = [
+      'afterEach(() => {',
+      '  render(<ConfirmSheet open />);',
+      '  cleanup();',
+      '});',
+      'afterEach(afterSheetTest);',
+    ];
+    expect([
+      flagged(blockUnder([], ...plainFirst)),
+      flagged(blockUnder([], ...remountFirst)),
+      flagged(
+        blockUnder(
+          ['afterEach(() => {', '  render(<ConfirmSheet open />);', '  cleanup();', '});'],
+          'afterEach(afterSheetTest);',
+        ),
+      ),
+      flagged(
+        blockUnder(
+          [
+            'aroundEach(async (run) => {',
+            '  await run();',
+            '  render(<ConfirmSheet open />);',
+            '  cleanup();',
+            '});',
+          ],
+          'afterEach(afterSheetTest);',
+        ),
+      ),
+    ]).toStrictEqual([['b'], ['b'], ['b'], ['b']]);
+  });
+
+  it('passes a settle in another hook that runs after the unmount', () => {
+    expect([
+      flagged(
+        blockUnder(
+          [],
+          'afterEach(async () => {',
+          '  await focusReturned();',
+          '});',
+          'afterEach(() => {',
+          '  cleanup();',
+          '});',
+        ),
+      ),
+      flagged(
+        blockUnder(
+          ['afterEach(async () => {', '  await focusReturned();', '});'],
+          'afterEach(() => {',
+          '  cleanup();',
+          '});',
+        ),
+      ),
+      flagged(
+        blockUnder(
+          ['aroundEach(async (run) => {', '  await run();', '  await focusReturned();', '});'],
+          'afterEach(() => {',
+          '  cleanup();',
+          '});',
+        ),
+      ),
+    ]).toStrictEqual([[], [], []]);
+  });
+
+  it('flags anything that opens after the last settle, in the hook or a function of the file’s it awaits', () => {
+    expect([
+      flagged(afterBody('await afterSheetTest();', 'render(<ConfirmSheet open />);')),
+      flagged(
+        [
+          'async function s(): Promise<void> {',
+          '  await focusReturned();',
+          '  render(<ConfirmSheet open />);',
+          '}',
+          afterBody('cleanup();', 'await s();'),
+        ].join('\n'),
+      ),
+      flagged(
+        blockUnder(
+          [],
+          'afterEach(() => {',
+          '  render(<ConfirmSheet open />);',
+          '});',
+          'afterEach(afterSheetTest);',
+        ),
+      ),
+    ]).toStrictEqual([['b'], ['b'], ['b']]);
+  });
+});
+
+/** A file whose aroundEach is its own function `wrap`, which does `after` after its test runs. */
+function aroundByName(after: string): string {
+  return [
+    IMPORTS,
+    'async function wrap(run: () => Promise<void>): Promise<void> {',
+    '  stubViewport(true);',
+    '  await run();',
+    `  ${after}`,
+    '}',
+    'aroundEach(wrap);',
+    "it('a', () => { expect(1).toBe(1); });",
+  ].join('\n');
+}
+
+/** A leaky block named `d`, opened with `opener` (vitest's `suite` imported). */
+function leakyUnder(opener: string): string {
+  return [
+    IMPORTS,
+    "import { suite } from 'vitest';",
+    `${opener}('d', () => {`,
+    '  afterEach(() => {',
+    '    cleanup();',
+    '  });',
+    "  it('a', () => { stubViewport(true); });",
+    '});',
+  ].join('\n');
+}
+
+describe('findUnsettledSheetTests: more of vitest’s names', () => {
+  it('reads an aroundEach given a function of the file’s by reference', () => {
+    expect([
+      flagged(aroundByName('await afterSheetTest();')),
+      flagged(aroundByName('cleanup();')),
+    ]).toStrictEqual([[], ['(file)']]);
+  });
+
+  it('reads test.describe, test.suite and an imported suite as describes', () => {
+    expect([
+      flagged(leakyUnder('test.describe')),
+      flagged(leakyUnder('test.suite')),
+      flagged(leakyUnder('suite')),
+    ]).toStrictEqual([['d'], ['d'], ['d']]);
+  });
+
+  it('reads a vitest name the file keeps under another, at any level', () => {
+    const source = file(
+      'const setup = beforeEach;',
+      'setup(() => { stubViewport(true); });',
+      ...PLAIN_CHILD.map((line) => line.slice(2)),
+    );
+    expect(flagged(source)).toStrictEqual(['child']);
+  });
+});
+
 describe('findUnsettledSheetTests: aroundEach and aroundAll', () => {
   it('opens through an aroundEach or an aroundAll, and settles only after an aroundEach’s await run()', () => {
     expect([

@@ -2,7 +2,7 @@
  * Test hygiene under vitest's `isolate: false`: a test that opens a sheet, picker or confirmation
  * must let Radix give focus back after it unmounts, before the next test starts, or that late focus
  * move lands in the next test. This finds each describe block (at any depth), and the file's own
- * top-level tests, that may open one but whose afterEach hooks never settle focus.
+ * top-level tests, that may open one but whose after hooks never settle focus.
  *
  * It reads each file's syntax tree from TypeScript's own parser (`./syntax`: 7.x runs it in its
  * native compiler, one process for the whole batch), so strings, regular expressions, comments and
@@ -11,8 +11,10 @@
  * version (DECISIONS).
  *
  * Vitest's names: `describe`, `it`, `test` and the hooks, bare (vitest's globals), imported under
- * another name (`beforeEach as setup`) or through a namespace import (`vitest.describe`); a hook as
- * a member of a test too (`test.beforeEach`, `sheetTest.afterEach`), which is a hook, not a test.
+ * another name (`beforeEach as setup`) or through a namespace import (`vitest.describe`), or kept
+ * under a name of the file's bound once (`const setup = beforeEach`). vitest's `suite` is its
+ * describe when imported, and so are `test.describe` and `test.suite`. A hook as a member of a test
+ * (`test.beforeEach`, `sheetTest.afterEach`) is a hook, not a test.
  *
  * Blocks and tests: `describe`, `it` and `test` calls, with their chains (`.each`, `.for`,
  * `.skipIf`, `.runIf`, a tagged-template `.each`), and the file's own names for them (`const
@@ -27,7 +29,8 @@
  * calls (`useSheetTeardown();`), with no `return` or `throw` before it that may end that body early.
  * A hook that runs before tests (beforeEach, beforeAll, and aroundEach and aroundAll, which run
  * around them) opens for the block it is written in wherever it is: in a loop, a condition, a
- * callback, or a function of the file's that the block uses.
+ * callback, or a function of the file's that the block uses. An aroundEach given a function of the
+ * file's by name (`aroundEach(wrap)`) is read as that function.
  *
  * May open one: its tests or hooks, a before hook of a block around it, or a function, class or
  * value of the file's that they use, call `stubViewport` (as a member, by an alias, through a
@@ -39,39 +42,44 @@
  * constant of the file's counts too. In a describe all of its own code counts, a `.each` table
  * included; in the file, only its tests and before hooks do.
  *
- * Settles focus: an afterEach of the block, of a block around it, or of the file, is `afterSheetTest`,
- * or its last unmount is an awaited teardown or is followed by an awaited teardown or settle call.
- * An unmount is a `cleanup()`, a teardown (`afterSheetTest`), or a call to a function of the file's
- * that makes one anywhere in its body; the last is the last anywhere in the hook, a condition or a
- * callback included. A settle call is `focusReturned` or `sheetsClosed`. That unmount and the call
- * after it are direct statements of the hook (`await f();`, `return f();`, `() => f()`) with no early
- * exit before them: a call the hook does not wait for, or one in a condition, a loop or a callback,
- * does not count. An aroundEach settles by what it does after its own `await run()`, the same way;
- * an aroundAll, which runs once around all of a block's tests, settles none of them (nor does an
- * afterAll). Settling before the unmount, or in a separate hook, does not count: Vitest runs after
- * hooks last registered first. Those names count only as imported from lib/testing/sheet (by name,
- * by alias or through a namespace import); a function of the file's own (an arrow function too)
- * counts by what its body does, the same way.
+ * Settles focus: what runs after each of a block's tests is judged as one chain, in the order Vitest
+ * runs it (its default `sequence.hooks: 'stack'`, which this repo keeps, with no setup file for the
+ * web tests): the block's afterEach hooks, last registered first; then each block's around it, inner
+ * to outer, and the file's; then the code after `await run()` in each aroundEach, inner to outer.
+ * The chain settles when its last unmount is a direct statement of its hook, an awaited teardown or
+ * settle call follows it in the chain (a teardown follows its own unmount), and nothing opens after
+ * the last of those. An unmount is a `cleanup()`, a teardown, or a call to a function of the file's
+ * that makes one anywhere in its body, and the last is the last anywhere in the chain, a condition or
+ * a callback included. A teardown is `afterSheetTest`, or a function of the file's whose own code
+ * settles that way; a settle call is `focusReturned`, `sheetsClosed`, or a function of the file's
+ * that awaits one with nothing opening or unmounting after it. A direct statement is one of the
+ * hook's own, with no early exit before it (`await f();`, `return f();`, `() => f()`): a call the
+ * hook does not wait for, or one in a condition, a loop or a callback, settles nothing. An afterEach
+ * given a name does what the name does (Vitest waits for it). An aroundAll runs once around all of a
+ * block's tests, so (as an afterAll) it settles none of them. Those names count only as imported from
+ * lib/testing/sheet (by name, by alias or through a namespace import).
  *
  * Known limits. These flag a block that may in fact settle:
  * - Names are matched by name, not by scope. A function's afterEach hooks count, and it settles,
- *   only when its name is bound once in the file (its overloads and implementation are one); any
- *   other binding of the name (a function declaration, a class declaration, a variable, a
- *   parameter, a destructured name, an import; a function or class expression's own name is not
- *   one),
- *   or any assignment to it after its declaration (`td = …`, `[td] = …`, `for (td of …)`), means
- *   neither counts. A name opens if anything of the file's bound to it does.
+ *   only when its name is bound once in the file (its overloads and implementation are one). Any
+ *   other binding of the name (a function declaration, a class declaration, a variable, a parameter,
+ *   a destructured name, an import; not a function or class expression's own name), or any
+ *   assignment to it after its declaration (`td = …`, `[td] = …`, `for (td of …)`), means neither
+ *   counts. A name opens if anything of the file's bound to it does.
  * - An afterEach that is not a direct statement of its block (in a loop, `forEach(suite)`, a
  *   condition, after an early `return`) counts for no block, and a before hook opens even where it
  *   may never run (`if (false) beforeEach(…)`).
- * - Settling in a `test.extend` fixture's own teardown, or in a `try`/`finally`, does not count; nor
- *   does an aroundEach that runs its test inside another call (`await wrap(() => run())`).
+ * - Settling in a `test.extend` fixture's own teardown, or in a `try`/`finally`, does not count. An
+ *   aroundEach that runs its test inside another call (`await wrap(() => run())`) settles nothing,
+ *   and all of its openings and unmounts count as after the test.
+ * - vitest's global `suite`, not imported, is not read as a describe: its hooks count for no block.
  * - A describe whose body is not in this file is reported even if that body settles itself.
  *
  * These miss a block that opens one:
  * - A helper imported from another file is not read (lib/testing/sheet's names aside), except as a
  *   describe's body (above). Wrapping one (`describe('t', () => { sharedSuite(); })`, or a function
- *   of the file's that calls it) sidesteps that report; `describe('t', sharedSuite)` is caught.
+ *   of the file's that calls it) sidesteps that report; `describe('t', sharedSuite)` is caught. An
+ *   aroundEach given an imported function, or a name bound more than once, is not read either.
  * - A lib/testing/sheet name rebound in a nested scope is still trusted as the import:
  *   `const afterSheetTest = () => {}`, a `({ afterSheetTest }) =>` parameter, a function with a
  *   parameter named like one (`async function settleWith(focusReturned) { … }`), or a namespace
@@ -83,6 +91,8 @@
  *   time, are not seen.
  * - A bare `cleanup()` counts as the unmount whatever the name is bound to, and an unmount under
  *   another name after the settle (`rtl.cleanup()`, `await act(cleanup)`) is not seen.
+ * - A hook from a setup file, or another `sequence.hooks` order, would change the chain; neither is
+ *   read (the web tests have neither).
  */
 import type { Node } from 'typescript/unstable/ast';
 import {
@@ -154,6 +164,8 @@ const AROUND = 'aroundEach';
 /** The hooks that run before tests (in part, for aroundEach and aroundAll), and so may open something. */
 const BEFORE: ReadonlySet<string> = new Set(['beforeEach', 'beforeAll', AROUND, 'aroundAll']);
 const HOOKS: ReadonlySet<string> = new Set([AFTER, 'afterAll', ...BEFORE]);
+/** The members of vitest's test that are its describe (`test.describe`, `test.suite`). */
+const DESCRIBE_MEMBERS: ReadonlySet<string> = new Set(['describe', 'suite']);
 /** vitest's names this reads: its tests and its hooks. */
 const VITEST_NAMES = [...TEST_API, ...HOOKS];
 /** lib/testing/sheet, as a path in the web app (`@/` is apps/web/src). */
@@ -189,24 +201,44 @@ function sheetImports(file: Parsed): Map<string, string> {
 
 /**
  * The file's names for vitest's tests and hooks, each → the one it stands for: the bare names
- * (vitest's globals), and each imported under another (`beforeEach as setup`, `vitest.describe`).
+ * (vitest's globals), each imported under another (`beforeEach as setup`, `vitest.describe`; vitest's
+ * `suite` is its describe), and each of the file's names bound once to one of those (`const setup =
+ * beforeEach`), to a fixed point.
  */
-function vitestNames(file: Parsed): Map<string, string> {
+function vitestNames(
+  file: Parsed,
+  values: ReadonlyMap<string, readonly Node[]>,
+  bindings: ReadonlyMap<string, number>,
+): Map<string, string> {
   const names = new Map(VITEST_NAMES.map((name) => [name, name]));
-  for (const [local, name] of importedNames(file, (specifier) => specifier === 'vitest', VITEST_NAMES)) {
-    names.set(local, name);
+  const imported = importedNames(file, (specifier) => specifier === 'vitest', [...VITEST_NAMES, 'suite']);
+  for (const [local, name] of imported) names.set(local, name === 'suite' ? 'describe' : name);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [name, [value]] of values) {
+      const kind = value === undefined ? undefined : names.get(referenceName(unwrap(value)) ?? '');
+      if (!names.has(name) && bindings.get(name) === 1 && kind !== undefined) {
+        names.set(name, kind);
+        changed = true;
+      }
+    }
   }
   return names;
 }
 
 /**
  * Which of `apis` a call chain is made with: `describe.each(x)(…)` → describe, `vitest.it.each(…)` →
- * it, `sheetTest(…)` → test; `pattern.test(…)` → none.
+ * it, `sheetTest(…)` → test, `test.describe(…)` and `test.suite(…)` → describe (vitest's test
+ * carries its describe); `pattern.test(…)` → none.
  */
 function apiKind(apis: ReadonlyMap<string, string>, callee: Node): string | undefined {
   const named = apis.get(referenceName(callee) ?? '');
   if (named !== undefined) return named;
-  if (isPropertyAccessExpression(callee) || isCallExpression(callee)) return apiKind(apis, callee.expression);
+  if (isPropertyAccessExpression(callee)) {
+    const kind = apiKind(apis, callee.expression);
+    return kind !== undefined && DESCRIBE_MEMBERS.has(callee.name.text) ? 'describe' : kind;
+  }
+  if (isCallExpression(callee)) return apiKind(apis, callee.expression);
   if (isTaggedTemplateExpression(callee)) return apiKind(apis, callee.tag);
   return undefined;
 }
@@ -297,43 +329,113 @@ interface Settlers {
 
 type Step = ReturnType<typeof stepsOf>[number];
 
-/**
- * Whether `steps`, direct statements of `hook`, end it in full: the hook's last unmount (the last
- * anywhere in it, a condition or a callback included) is one of them, and it is an awaited teardown,
- * or an awaited teardown or settle call follows it.
- */
-function settlesLast(hook: Node, steps: readonly Step[], known: Settlers): boolean {
-  const last = lastCall(hook, known.unmount);
-  const at = steps.findLastIndex((step) => step.call === last);
-  const unmount = steps[at];
-  if (last === undefined || unmount === undefined) return false;
-  const settles = (step: Step): boolean =>
-    step.awaited && (known.teardown.has(step.name) || known.settle.has(step.name));
-  return (
-    (unmount.awaited && known.teardown.has(unmount.name)) || steps.slice(at + 1).some((step) => settles(step))
-  );
+/** One thing an after hook does: opens something, unmounts, or awaits a teardown or settle call. */
+interface Mark {
+  kind: 'open' | 'unmount' | 'settle';
+  /** For an unmount: whether it is a direct statement of its hook, with no early exit before it. */
+  direct: boolean;
+  /** Where it is in its hook. At one place an opening comes first, then an unmount, then a settle. */
+  at: number;
+}
+
+const KIND_ORDER = { open: 0, unmount: 1, settle: 2 } as const;
+
+function markAt(kind: Mark['kind'], direct: boolean, node: Node): Mark {
+  return { kind, direct, at: node.pos };
+}
+
+/** Some code an after hook runs: `code` from `from` on, and its direct statements there. */
+interface Region {
+  code: Node;
+  /** Where it starts: after an aroundEach's `await run()`, or -1 for all of it. */
+  from: number;
+  steps: readonly Step[];
 }
 
 /**
- * Whether `hook`, an afterEach's argument or a function, ends a sheet test in full: a teardown by
- * reference, or a function whose last unmount is followed by (or is) an awaited settle.
+ * What `region` does, in source order: each sign that it opens something, each unmount (direct when
+ * it is the call of one of its direct statements), and each awaited teardown or settle among them.
  */
-function endsInFull(hook: Node, known: Settlers): boolean {
-  if (!isFunction(hook)) return known.teardown.has(referenceName(hook) ?? '');
-  return settlesLast(hook, stepsOf(hook), known);
+function marksOf(scan: Scan, known: Settlers, region: Region): Mark[] {
+  const direct = new Set(region.steps.map((step) => step.call));
+  const marks: Mark[] = [];
+  walk(region.code, (node) => {
+    if (node.pos < region.from) return;
+    if (signOf(scan, node, scan.openers) !== undefined) marks.push(markAt('open', false, node));
+    if (isCallExpression(node) && known.unmount.has(referenceName(node.expression) ?? '')) {
+      marks.push(markAt('unmount', direct.has(node), node));
+    }
+  });
+  for (const step of region.steps) {
+    if (step.awaited && (known.teardown.has(step.name) || known.settle.has(step.name))) {
+      marks.push(markAt('settle', true, step.call));
+    }
+  }
+  return marks.toSorted((a, b) => a.at - b.at || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 }
 
 /**
- * Whether an aroundEach's function ends each test in full: what it does after its own `await run()`
- * (its first parameter, awaited as a direct statement) settles, as an afterEach would.
+ * What an afterEach's argument does: a function's code; a name by what the name does (Vitest awaits
+ * the hook); anything else by its code, with no direct statement.
  */
-function aroundEnds(hook: Node, known: Settlers): boolean {
-  if (!isArrowFunction(hook) && !isFunctionExpression(hook)) return false;
-  const [run] = hook.parameters;
-  const name = run !== undefined && isIdentifier(run.name) ? run.name.text : undefined;
-  const steps = stepsOf(hook);
-  const ran = steps.findIndex((step) => step.awaited && step.name === name);
-  return ran !== -1 && settlesLast(hook, steps.slice(ran + 1), known);
+function afterMarks(scan: Scan, known: Settlers, hook: Node): Mark[] {
+  if (isFunction(hook)) return marksOf(scan, known, { code: hook, from: -1, steps: stepsOf(hook) });
+  const name = referenceName(hook);
+  if (name === undefined) return marksOf(scan, known, { code: hook, from: -1, steps: [] });
+  const marks: Mark[] = [];
+  if (signOf(scan, hook, scan.openers) !== undefined) marks.push(markAt('open', false, hook));
+  if (known.unmount.has(name)) marks.push(markAt('unmount', true, hook));
+  if (known.teardown.has(name) || known.settle.has(name)) marks.push(markAt('settle', true, hook));
+  return marks;
+}
+
+/** The function an aroundEach runs: given inline, or a function of the file's by a name bound once. */
+function aroundFunction(scan: Scan, hook: Node): Node | undefined {
+  if (isArrowFunction(hook) || isFunctionExpression(hook)) return hook;
+  return isIdentifier(hook) && boundOnce(scan, hook.text) ? scan.functions.get(hook.text)?.[0] : undefined;
+}
+
+/** The name a function gives its first parameter (an aroundEach's `run`), if it is a plain name. */
+function firstParameter(fn: Node): string | undefined {
+  if (!isArrowFunction(fn) && !isFunctionExpression(fn) && !isFunctionDeclaration(fn)) return undefined;
+  const [first] = fn.parameters;
+  return first !== undefined && isIdentifier(first.name) ? first.name.text : undefined;
+}
+
+/**
+ * What an aroundEach does after its test: its code after its own `await run()` (its first parameter,
+ * awaited as a direct statement). When it runs the test some other way (`await wrap(() => run())`),
+ * all of its openings and unmounts count as after the test, and none of its settles. A name that is
+ * not one function of the file's is not read.
+ */
+function aroundMarks(scan: Scan, known: Settlers, hook: Node): Mark[] {
+  const fn = aroundFunction(scan, hook);
+  // A name that is not one function of the file's is not read; other code, with no direct statement.
+  if (fn === undefined && isIdentifier(hook)) return [];
+  if (fn === undefined) return marksOf(scan, known, { code: hook, from: -1, steps: [] });
+  const steps = stepsOf(fn);
+  const run = firstParameter(fn);
+  const ran = steps.findIndex((step) => step.awaited && step.name === run);
+  const after = steps[ran];
+  if (after === undefined) return marksOf(scan, known, { code: fn, from: -1, steps: [] });
+  return marksOf(scan, known, { code: fn, from: after.call.end, steps: steps.slice(ran + 1) });
+}
+
+/**
+ * Whether marks, in the order they run, end a test in full: the last unmount is direct, an awaited
+ * teardown or settle follows it (a teardown follows its own unmount), and nothing opens after the
+ * last of those.
+ */
+function endsInFull(marks: readonly Mark[]): boolean {
+  const unmount = marks.findLastIndex((mark) => mark.kind === 'unmount');
+  const settle = marks.findLastIndex((mark) => mark.kind === 'settle');
+  const opensAfter = marks.slice(settle + 1).some((mark) => mark.kind === 'open');
+  return marks[unmount]?.direct === true && settle > unmount && !opensAfter;
+}
+
+/** Whether marks end with an awaited settle: nothing opens or unmounts after the last one. */
+function settlesAtEnd(marks: readonly Mark[]): boolean {
+  return marks.length > 0 && marks.findLastIndex((mark) => mark.kind === 'settle') === marks.length - 1;
 }
 
 /**
@@ -357,8 +459,8 @@ function unmounts(scan: Scan, teardown: ReadonlySet<string>): Set<string> {
 
 /**
  * What the file's names do, to a fixed point: which unmount (first, on their own), which end a test in
- * full, and which settle (await a settle call as a direct statement). A name bound more than once in
- * the file neither ends a test nor settles.
+ * full, and which settle (end with an awaited settle call, nothing opening or unmounting after it). A
+ * name bound more than once in the file neither ends a test nor settles.
  */
 function settlers(scan: Scan): Settlers {
   const { functions } = scan;
@@ -375,12 +477,12 @@ function settlers(scan: Scan): Settlers {
     changed = false;
     for (const [name, [body]] of functions) {
       if (body === undefined || !boundOnce(scan, name)) continue;
-      if (!known.teardown.has(name) && endsInFull(body, known)) {
+      const marks = marksOf(scan, known, { code: body, from: -1, steps: stepsOf(body) });
+      if (!known.teardown.has(name) && endsInFull(marks)) {
         known.teardown.add(name);
         changed = true;
       }
-      const settles = stepsOf(body).some((step) => step.awaited && known.settle.has(step.name));
-      if (!known.settle.has(name) && settles) {
+      if (!known.settle.has(name) && settlesAtEnd(marks)) {
         known.settle.add(name);
         changed = true;
       }
@@ -468,7 +570,8 @@ function boundOnce(scan: Scan, name: string): boolean {
 /** Everything about one parsed file that the walk reads. */
 function scanOf(file: Parsed): Scan {
   const values = ownDeclarations(file);
-  const vitest = vitestNames(file);
+  const bindings = bindingCounts(file);
+  const vitest = vitestNames(file, values, bindings);
   const names: Names = { file, imports: sheetImports(file), values };
   const functions = new Map(
     [...values]
@@ -479,7 +582,7 @@ function scanOf(file: Parsed): Scan {
     ...names,
     functions,
     functionNodes: new Set([...functions.values()].flat()),
-    bindings: bindingCounts(file),
+    bindings,
     vitest,
     apis: apiNames(values, vitest),
     openers: openingValues(names),
@@ -645,8 +748,13 @@ function visit(scan: Scan, node: Node, place: Place, direct: boolean): void {
 
 /** What a block takes from the blocks around it. */
 interface Around {
-  /** An afterEach around it settles focus. */
-  settled: boolean;
+  /**
+   * What the blocks around it do after each of its tests, in the order Vitest runs it (its default
+   * `sequence.hooks: 'stack'`): their afterEach hooks, inner block first, each block's last registered
+   * first; then the code after `await run()` in their aroundEach hooks, inner to outer.
+   */
+  after: readonly Mark[];
+  around: readonly Mark[];
   /** The first sign of a before hook around it, which runs before each of its tests too. */
   inherited: string | undefined;
   /** The first sign that a block around it (or the file) opens something. */
@@ -671,10 +779,16 @@ function judge(file: Parsed): UnsettledBlock[] {
   const beforeSign = (block: Block): string | undefined =>
     block.before.map((hook) => firstSign(scan, hook, scan.openers)).find((sign) => sign !== undefined);
   const report = (block: Block, around: Around): void => {
-    const settled =
-      around.settled ||
-      block.after.some((hook) => endsInFull(hook, known)) ||
-      block.aroundEach.some((hook) => aroundEnds(hook, known));
+    // This block's hooks run before those of the blocks around it, its last registered first.
+    const after = [
+      ...block.after.toReversed().flatMap((hook) => afterMarks(scan, known, hook)),
+      ...around.after,
+    ];
+    const wrap = [
+      ...block.aroundEach.toReversed().flatMap((hook) => aroundMarks(scan, known, hook)),
+      ...around.around,
+    ];
+    const settled = endsInFull([...after, ...wrap]);
     const inherited = around.inherited ?? beforeSign(block);
     const opens = block.signs.toSorted((a, b) => a.at - b.at)[0]?.text ?? inherited;
     const opening = around.opening ?? opens;
@@ -685,9 +799,9 @@ function judge(file: Parsed): UnsettledBlock[] {
     if (!settled && block.unread && opening !== undefined) {
       add({ line: block.line, title: block.title, opens: UNREAD });
     }
-    for (const child of block.children) report(child, { settled, inherited, opening });
+    for (const child of block.children) report(child, { after, around: wrap, inherited, opening });
   };
-  report(root, { settled: false, inherited: undefined, opening: undefined });
+  report(root, { after: [], around: [], inherited: undefined, opening: undefined });
   return [...found.values()].toSorted((a, b) => a.line - b.line);
 }
 
