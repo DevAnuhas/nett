@@ -250,8 +250,29 @@ Before `NEWS_SIGNUP_OPEN` or the onboarding box is switched on:
 1. **Auth confirms addresses.** `GET https://<project ref>.supabase.co/auth/v1/settings` shows `mailer_autoconfirm: false` (read so on 10 Dec 2026). Consent, the footer merge and confirm-to-account trust `email_confirmed_at` (D-188).
 2. **Resend for real:** one contact created, one email sent and one webhook delivery received, to a test address, with the `banks` and `setup` contact properties created first.
 3. **The welcome and the confirmation** read well in Gmail and Outlook, light and dark.
-4. **The per-IP limit sees the real address.** A subscribe request sent with a forged `X-Forwarded-For` lands in the sender's real address's bucket: send 11 from one machine, each with a different forged header, and the 11th says try tomorrow. Supabase's docs do not say which header a client cannot forge, so this proves it (D-189). If it fails, the IP limit is only as strong as the per-address limit and the day's cap.
-5. **The footer form** is behind Turnstile (the site's slice; it needs a Turnstile key).
+4. **The per-IP limit sees the real address, and only that** (D-189: nothing Supabase publishes says which header a client cannot forge). The check compares the keys the function stored, so it catches both ways it can fail: trusting a forged header, and seeing one shared address for everyone. **It costs 3 confirmation sends** from the day's budget: a pending signup is stored only with a send reserved, so no request reaches `news_pending` for free. Use three test addresses you can read, and force IPv4 (`curl -4`) so one network is one address:
+   - From one network (a home or office line), post two signups, each to its own test address and each with different forged headers:
+
+     ```sh
+     curl -4 https://<project ref>.supabase.co/functions/v1/news/subscribe -H 'Accept: application/json' \
+       -H 'CF-Connecting-IP: 203.0.113.7' -H 'X-Forwarded-For: 198.51.100.1' \
+       --data-urlencode 'email=<test address 1>' -d source=footer -d consent_version=<the footer's version>
+     ```
+
+     and the same for `<test address 2>` with `CF-Connecting-IP: 203.0.113.99` and `X-Forwarded-For: 198.51.100.2, 192.0.2.3`.
+
+   - From a second network (a phone's mobile data), post one for `<test address 3>` with exactly the first request's forged headers.
+   - Each answers `202 sent`; leave the three emails unconfirmed. Then, in the project's SQL editor:
+
+     ```sql
+     select a.address, p.ip_key
+     from (values ('<test address 1>'), ('<test address 2>'), ('<test address 3>')) a (address)
+     join nett.news_pending p on p.email_hash = nett.news_email_hash(a.address);
+     ```
+
+   - **It passes when** addresses 1 and 2 share one `ip_key` and address 3's differs. Keys 1 and 2 differ (or 1 and 3 match): a forged header is trusted. All three match: the function sees one shared address, not the sender's. Either way the per-IP limit is broken: signups stay closed and `clientIp` (`news/ip.ts`) is fixed first.
+   - Delete the three rows after: `delete from nett.news_pending where email_hash in (select nett.news_email_hash(a) from unnest(array['<test address 1>', '<test address 2>', '<test address 3>']) a);`
+5. **The footer form** is behind Turnstile (the site's slice; it needs a Turnstile key). This is the footer's real defence against scripted signups; the per-IP limit is a second line (D-189).
 
 ### DNS
 

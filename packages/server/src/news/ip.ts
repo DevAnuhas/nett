@@ -56,11 +56,15 @@ export function ipBucket(raw: string): string | null {
 
 /**
  * The sender's address as the platform saw it, keyed for the per-IP limit (null: unknown, one
- * shared bucket). Supabase's docs do not say which header a client cannot forge (read 10 Dec 2026).
- * Requests reach the Edge Functions through Cloudflare, which overwrites `CF-Connecting-IP`; the
- * platform appends the address it saw to `X-Forwarded-For`, after whatever the client sent
- * (github.com/orgs/supabase/discussions/34647, April 2025). So: CF-Connecting-IP, else the last
- * X-Forwarded-For entry, never the first. A deploy check proves it (docs/email.md).
+ * shared bucket). Nothing Supabase publishes says, for Edge Functions, which header carries the
+ * sender's address or which one a client cannot forge (read 10 Dec 2026). The one discussion found
+ * (github.com/orgs/supabase/discussions/34647, April 2025) is about requests to its REST API
+ * (PostgREST), where the platform appends the address it saw to `X-Forwarded-For`; it says nothing
+ * of Edge Functions. Cloudflare, in front of Supabase, sets `CF-Connecting-IP` to the address it saw.
+ * So: CF-Connecting-IP, else the last X-Forwarded-For entry (a platform's append, never the first,
+ * which a client writes). An assumption until the go-live check compares the stored keys from two
+ * networks with forged headers (docs/email.md, "Before news goes live"); signups stay closed until
+ * it passes.
  */
 export function clientIp(req: Request): string | null {
   const cloudflare = req.headers.get('cf-connecting-ip');
