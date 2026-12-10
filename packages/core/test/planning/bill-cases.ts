@@ -120,7 +120,7 @@ export function billCase(seed: number): BillCase {
 
 /**
  * One case read the way the properties need it, each reading worked out once: a day's bills (the
- * walk reads each day twice, as one step's next day and the following step's day), whether the
+ * walk needs a day's bills for that day's own checks and on both sides of each step), whether the
  * series is alive on a day, and each date's own window. Pure readings of a fixed case, so caching
  * changes no answer, only how often upcomingBills runs.
  */
