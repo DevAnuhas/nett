@@ -74,22 +74,49 @@ describe('importsOf, lazily', () => {
     ].join('\n');
     expect(importsOf(source).toSorted()).toStrictEqual(['./a$b.ts', './c$d.ts', './e$f.ts']);
   });
+
+  it('reads an import with a comment before its path, as the formatter keeps it', () => {
+    const source = [
+      "import /* side effects */ './a.ts';",
+      "export { b } from /* re-exported */ './b.ts';",
+      "const c = await import(/* lazily */ './c.ts');",
+    ].join('\n');
+    expect(importsOf(source).toSorted()).toStrictEqual(['./a.ts', './b.ts', './c.ts']);
+  });
 });
 
 describe('unfollowableImports', () => {
   it('reports every dynamic import whose path is not one literal, as written', () => {
     const source = [
-      "const a = await import(/* a note */ './a.ts');",
       "const b = await import('./b' + suffix);",
       `const c = await import(\`./\${name}.ts\`);`,
       'const d = await import(name);',
+      // Code inside a template's ${}, not text.
+      `const e = \`\${await import(name)}\`;`,
+      // A quote inside a pattern opens no string.
+      "const quote = /'/u; const f = await import(name);",
     ].join('\n');
     expect(unfollowableImports(source)).toStrictEqual([
-      "import(/* a note */ './a.ts');",
       "import('./b' + suffix);",
       `import(\`./\${name}.ts\`);`,
       'import(name);',
+      'import(name)}`;',
+      'import(name);',
     ]);
+  });
+
+  it('leaves alone a method named import, and import( in a comment, a string or a pattern', () => {
+    const source = [
+      'const loader = { import(file) { return file; } };',
+      'class Loader { import(file: string): string { return file; } }',
+      'class Private { #import(file) { return file; } run(x) { return this.#import(x); } }',
+      '// import(name) is not here',
+      '/* nor import(name) */',
+      "const words = 'call import(name) later';",
+      'const words2 = `call import(name) later`;',
+      'const pattern = /import(name)/u;',
+    ].join('\n');
+    expect(unfollowableImports(source)).toStrictEqual([]);
   });
 
   it('leaves literal imports, a method named import, import.meta and prose alone', () => {

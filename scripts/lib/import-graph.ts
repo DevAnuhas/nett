@@ -3,45 +3,72 @@
  * way the repo resolves them (relative paths, the web's `@/` alias and the `@nett/*` packages),
  * followed from a set of roots. Type-only imports are left out: they leave nothing at runtime. A
  * dynamic import whose path is not one literal can't be followed, so it is reported, never
- * skipped. A small scanner rather than a bundler, so the guard runs the same in Node and bun; it
- * reads more than it must (a comment that looks like an import counts too), never less. Pure:
- * files are read through `read`.
+ * skipped. A small scanner rather than a bundler, so the guard runs the same in Node and bun.
+ * Comments are left out (js-source.ts), so a comment before a path is read past; a string that
+ * looks like an import is still followed, so it reads more than it must, never less. Pure: files
+ * are read through `read`.
  */
+import { readJsSource } from './js-source.ts';
 
 /** `import … from 'x'`, `import 'x'`, `export … from 'x'`, but not `import type` or `export type`. */
 const STATIC = /(?:^|[\s;])(?:import|export)\s+(?!type\s)(?:[^'";]*?\sfrom\s*)?['"](?<path>[^'"\n]+)['"]/gu;
 /**
  * Every dynamic import as it opens: `import(`, as the formatter writes it (`bun run fmt:check` holds
- * every source to that), so prose like "the import (its id)" is no import. Not a method named
- * import (`loader.import(`).
+ * every source to that), so prose like "the import (its id)" is no import. Not a call of a method
+ * named import (`loader.import(`, `this.#import(`).
  */
-const ANY_DYNAMIC = /(?<![\w$.])import\(/gu;
+const ANY_DYNAMIC = /(?<![\w$.#])import\(/gu;
 /**
  * A dynamic import of one literal path: `import('x')`, `import("x")` or `` import(`x`) `` (a
  * template with no `${`; a `$` in a quoted path is just a character), with options after it or not
  * (`import('x', { with: … })`).
  */
 const DYNAMIC =
-  /(?<![\w$.])import\(\s*(?:'(?<single>[^'\n]+)'|"(?<double>[^"\n]+)"|`(?<template>(?:(?!\$\{)[^`\n])+)`)\s*[,)]/gu;
+  /(?<![\w$.#])import\(\s*(?:'(?<single>[^'\n]+)'|"(?<double>[^"\n]+)"|`(?<template>(?:(?!\$\{)[^`\n])+)`)\s*[,)]/gu;
 
 /** The specifiers a source file imports at runtime (unfollowableImports lists what this can't read). */
 export function importsOf(source: string): string[] {
-  const statics = [...source.matchAll(STATIC)].map((m) => m.groups?.path);
-  const dynamics = [...source.matchAll(DYNAMIC)].map(
+  const { code } = readJsSource(source);
+  const statics = [...code.matchAll(STATIC)].map((m) => m.groups?.path);
+  const dynamics = [...code.matchAll(DYNAMIC)].map(
     (m) => m.groups?.single ?? m.groups?.double ?? m.groups?.template,
   );
   return [...statics, ...dynamics].filter((path): path is string => path !== undefined);
 }
 
+/** After a method's parameters: its body, or a return type and then its body. */
+const METHOD_BODY = /^\s*(?:\{|:\s*[\w$][\w$<>[\]|&.,\s]*\{)/u;
+
+/**
+ * Whether the `import(` whose `(` is at `open` defines a method named import (`{ import(f) {…} }`,
+ * `import(f: string): string {…}`) rather than calling one: its `)` is followed by a body.
+ */
+function definesMethod(code: string, open: number, quoted: (index: number) => boolean): boolean {
+  let depth = 0;
+  for (let i = open; i < code.length; i += 1) {
+    if (quoted(i)) continue;
+    if (code[i] === '(') depth += 1;
+    if (code[i] === ')') depth -= 1;
+    if (depth === 0) {
+      const lineEnd = code.indexOf('\n', i + 1);
+      return METHOD_BODY.test(code.slice(i + 1, lineEnd === -1 ? code.length : lineEnd));
+    }
+  }
+  return false;
+}
+
 /**
  * Each dynamic import whose path is not one literal (`import(name)`, `import('./a' + b)`, a
- * template with `${`, a comment before the path), from `import` to the end of its line: the guard
- * can't tell what it loads, so it must fail rather than skip it.
+ * template with `${`), from `import` to the end of its line: the guard can't tell what it loads,
+ * so it must fail rather than skip it. Not `import(` in a comment, a string or a pattern, nor a
+ * method named import.
  */
 export function unfollowableImports(source: string): string[] {
-  const literal = new Set([...source.matchAll(DYNAMIC)].map((m) => m.index));
-  return [...source.matchAll(ANY_DYNAMIC)]
-    .filter((m) => !literal.has(m.index))
+  const { code, quoted } = readJsSource(source);
+  const literal = new Set([...code.matchAll(DYNAMIC)].map((m) => m.index));
+  return [...code.matchAll(ANY_DYNAMIC)]
+    .filter((m) => !literal.has(m.index) && !quoted(m.index))
+    .filter((m) => !definesMethod(code, m.index + 'import'.length, quoted))
     .map((m) => (source.slice(m.index).split('\n')[0] ?? '').trim());
 }
 
