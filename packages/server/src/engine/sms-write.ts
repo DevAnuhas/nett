@@ -30,7 +30,8 @@ export async function setSmsStatus(
   // next: an answer, a hold, a reprocess (D-139).
   await ctx.tx`
     update nett.originals set status = ${status},
-      parse = jsonb_strip_nulls(jsonb_build_object('masked', parse->'masked', 'stampedAt', parse->'stampedAt'))
+      parse = jsonb_strip_nulls(jsonb_build_object(
+                'masked', parse->'masked', 'stampedAt', parse->'stampedAt', 'cancelCard', parse->'cancelCard'))
               || ${ctx.tx.json(jsonValue(parse))}
     where id = ${id}`;
 }

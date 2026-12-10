@@ -92,7 +92,7 @@ describe('sampath sms: the opening of an alert it cannot read', () => {
       direction: 'out',
       occurredAt: '2026-11-26T14:14:01+05:30',
       stamp: '2026-11-26T14:14:01+05:30',
-      kept: 'LKR 500.00'.length,
+      figure: { start: 0, end: 'LKR 500.00'.length },
     });
   });
 
@@ -101,7 +101,7 @@ describe('sampath sms: the opening of an alert it cannot read', () => {
       amount: { minor: 125_000 },
       direction: 'in',
       occurredAt: null,
-      kept: 'Rs. 1,250.00'.length,
+      figure: { start: 0, end: 'Rs. 1,250.00'.length },
     });
   });
 
@@ -310,5 +310,16 @@ describe('sampath sms: where a held alert’s own text ends', () => {
   ])('is not ended by %s', (_name, merchant) => {
     const text = `LKR 500.00 debited from AC **0001 via POS at ${merchant} 40000001\n${STAMP} 000000`;
     expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:14:01+05:30');
+  });
+});
+
+describe('sampath sms: an alert read whole is stamped in Sri Lanka time', () => {
+  it('reads the stamp as Sri Lanka time for a profile in New York', () => {
+    const input = {
+      ...sms(SAMPATH_SAMPLES.pos),
+      timeZone: 'America/New_York',
+      receivedAt: '2026-11-26T08:45:00Z',
+    };
+    expect(parseSampathSms(input)).toMatchObject({ occurredAt: '2026-11-26T14:14:01+05:30' });
   });
 });

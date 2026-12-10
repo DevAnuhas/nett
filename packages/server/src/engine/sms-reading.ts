@@ -28,6 +28,8 @@ export interface StoredSms {
   text: string;
   sender: string;
   receivedAt: string;
+  /** A stored unread cancel's card (`parse.cancelCard`), for reprocessing its masked text (D-140). */
+  cancelCard?: string | null;
 }
 
 /** A code whoever sent it: ingest's first check, before any lookup (D-132). */

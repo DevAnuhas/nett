@@ -5,8 +5,10 @@
  * Capture health) is read on the real text first, then never again.
  */
 import { maskedSmsBody } from '@nett/core/formats/stored-sms.ts';
-import type { BankParser, ParsedSms, SmsOpening } from '@nett/core/types.ts';
+import { cleanText } from '@nett/core/parsers/shared/text.ts';
+import type { AccountRef, BankParser, ParsedSms, SmsOpening } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
+import type { StoredSms } from './sms-reading.ts';
 import { parserBySender } from './parsers.ts';
 import { setSmsStatus } from './sms-write.ts';
 
@@ -25,6 +27,8 @@ export function captureShape(text: string): CaptureShape {
 /** A plug-in's text it could not read: its opening, if any, and its shape, both read unmasked. */
 export interface UnreadText {
   opening: SmsOpening | null;
+  /** The card a cancellation names when nothing else of it reads: ask which purchase (D-140). */
+  cancel: AccountRef | null;
   shape: CaptureShape;
 }
 
@@ -39,12 +43,16 @@ export function unreadByPlugin(
   if (route.learned !== null || route.parsed.type !== 'unrecognised') return null;
   if (parserBySender(route.sender)?.bankCode !== route.parser.bankCode) return null;
   const input = { ...sms, sender: route.sender };
-  return { opening: route.parser.readSmsOpening?.(input) ?? null, shape: captureShape(sms.text) };
+  return {
+    opening: route.parser.readSmsOpening?.(input) ?? null,
+    cancel: route.parser.readUnreadCancel?.(input) ?? null,
+    shape: captureShape(sms.text),
+  };
 }
 
 /** The text as stored: as it came, or masked when its plug-in could not read it. */
 export function storedSmsText(text: string, unread: UnreadText | null): string {
-  return unread === null ? text : maskedSmsBody(text, unread.opening?.kept ?? 0);
+  return unread === null ? text : maskedSmsBody(text, unread.opening?.figure ?? null);
 }
 
 /**
@@ -53,12 +61,29 @@ export function storedSmsText(text: string, unread: UnreadText | null): string {
  */
 export function unreadRecord(unread: UnreadText): Record<string, string> {
   const at = unread.opening?.stamp ?? null;
-  return { masked: 'digits', ...(at === null ? {} : { stampedAt: at }) };
+  const card = unread.cancel?.kind === 'card_last4' ? unread.cancel.value : null;
+  return {
+    masked: 'digits',
+    ...(at === null ? {} : { stampedAt: at }),
+    ...(card === null ? {} : { cancelCard: card }),
+  };
+}
+
+/**
+ * What processing reads of an unread text: ingest's own reading, else, for a stored masked text
+ * reprocessed later (a card routed), the cancel its record kept. Its masked text reads no further.
+ */
+export function unreadOf(sms: StoredSms, given: UnreadText | undefined): UnreadText | undefined {
+  if (given !== undefined) return given;
+  const card = sms.cancelCard ?? null;
+  return card === null
+    ? undefined
+    : { opening: null, cancel: { kind: 'card_last4', value: card }, shape: 'unlabelled' };
 }
 
 /** A text no single bank claims, read unmasked for its shape alone (D-139). */
 export function unclaimedText(text: string): UnreadText {
-  return { opening: null, shape: captureShape(text) };
+  return { opening: null, cancel: null, shape: captureShape(text) };
 }
 
 /** Marks a stored unclaimed text unread and counted (Capture health), with no bank and no question. */
@@ -68,4 +93,17 @@ export async function keepUnclaimed(ctx: Ctx, id: string, unread: UnreadText): P
     ...unreadRecord(unread),
     captureShape: unread.shape,
   });
+}
+
+/**
+ * Whether a text starts as one of a bank's alerts, by its signatures: from its first word, past
+ * ComBank's own greeting, never an alert quoted after other words ('fwd: …', 'haha …', D-140).
+ */
+export function matchesSignature(parser: BankParser, text: string): boolean {
+  const clean = cleanText(text);
+  return Object.values(parser.smsAlertSignatures)
+    .flat()
+    .some((source) =>
+      new RegExp(String.raw`^\s*(?:dear\s+cardholder\s*,?\s*)?(?:${source})`, 'iu').test(clean),
+    );
 }

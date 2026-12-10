@@ -167,7 +167,11 @@ export function cancelAmbiguousQuestion(input: {
   const { options, bestOptionId } = buildOptions(choices);
   return {
     kind: 'cancel_ambiguous',
-    prompt: `A purchase at ${input.merchantPrefix} on ${input.placeName} was cancelled. Which one?`,
+    // A cancel that could not be read names no merchant it can be trusted with (D-140).
+    prompt:
+      input.merchantPrefix === ''
+        ? `A purchase on ${input.placeName} was cancelled. Which one?`
+        : `A purchase at ${input.merchantPrefix} on ${input.placeName} was cancelled. Which one?`,
     options,
     bestOptionId,
     urgent: isUrgent('cancel_ambiguous', null, input.env.thresholdMajor),
