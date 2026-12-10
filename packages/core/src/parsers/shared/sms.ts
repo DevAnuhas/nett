@@ -44,13 +44,13 @@ export function parseClock(
   return { hour, minute, second };
 }
 
-/** Date + clock text in the owner's zone -> ISO 8601 with offset, or null when invalid. */
 /**
- * How far ahead of the server a phone's clock may run: a received_at, or a bank's stamp, at most
- * this far after the moment it is compared with is still taken as now (ingest, D-139).
+ * How far two clocks may disagree: a received_at, or a bank's stamp, at most this far after the
+ * moment it is compared with is still taken as now (ingest, D-139).
  */
 export const MAX_CLOCK_SKEW_MS = 10 * 60_000;
 
+/** Date + clock text in the owner's zone -> ISO 8601 with offset, or null when invalid. */
 export function smsTimestamp(
   dateText: string,
   clockText: string,

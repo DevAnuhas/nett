@@ -27,6 +27,7 @@ describe('unreadByPlugin', () => {
         account: { kind: 'account_suffix', value: '0001' },
         direction: 'out',
         occurredAt: '2026-11-26T14:14:01+05:30',
+        stamp: '2026-11-26T14:14:01+05:30',
         kept: 'LKR 500.00'.length,
       },
       shape: 'amount_date',

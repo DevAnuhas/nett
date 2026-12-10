@@ -91,6 +91,7 @@ describe('sampath sms: the opening of an alert it cannot read', () => {
       account: { kind: 'account_suffix', value: '0001' },
       direction: 'out',
       occurredAt: '2026-11-26T14:14:01+05:30',
+      stamp: '2026-11-26T14:14:01+05:30',
       kept: 'LKR 500.00'.length,
     });
   });
@@ -248,5 +249,31 @@ describe('sampath sms: the stamp an alert it cannot read gives', () => {
       receivedAt: '2026-11-25T18:40:00Z',
     };
     expect(readSampathOpening(input)?.occurredAt).toBeNull();
+  });
+});
+
+describe('sampath sms: the stamp is the held alert’s own', () => {
+  it('takes no stamp from a second alert pasted after the first', () => {
+    const text = `${POS_HEAD}\n24/11/2026 09:00:00 000000\nLKR 7,250.00 debited from AC **0001 via POS at SAMPLE STORE 40000002\n26/11/2026 13:58:10\n${SAMPATH_FOOTER}`;
+    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-24T09:00:00+05:30');
+  });
+
+  it('takes no stamp from anything after the alert’s footer', () => {
+    const text = `${POS_HEAD}\n${STAMP} 000000\n${SAMPATH_FOOTER} ref 24/11/2026 09:00`;
+    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:14:01+05:30');
+  });
+
+  it.each([
+    ['exactly ten minutes ahead stands', '26/11/2026 14:25:00', '2026-11-26T14:25:00+05:30'],
+    ['ten minutes and a second ahead is refused', '26/11/2026 14:25:01', null],
+  ])('a stamp %s', (_name, stamp, expected) => {
+    expect(readSampathOpening(sms(`${POS_HEAD}\n${stamp} 000000`))?.occurredAt).toBe(expected);
+  });
+
+  it('keeps a stamp too far ahead to be the question’s day as the retry check’s key', () => {
+    expect(readSampathOpening(sms(`${POS_HEAD}\n26/11/2026 14:26:30 000000`))).toMatchObject({
+      occurredAt: null,
+      stamp: '2026-11-26T14:26:30+05:30',
+    });
   });
 });

@@ -52,7 +52,7 @@ export function storedSmsText(text: string, unread: UnreadText | null): string {
  * stamps, by which the retry check tells two held alerts of one masked shape apart.
  */
 export function unreadRecord(unread: UnreadText): Record<string, string> {
-  const at = unread.opening?.occurredAt ?? null;
+  const at = unread.opening?.stamp ?? null;
   return { masked: 'digits', ...(at === null ? {} : { stampedAt: at }) };
 }
 

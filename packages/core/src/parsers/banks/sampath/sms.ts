@@ -160,19 +160,32 @@ function money(currency: string, amount: string): Money | null {
 }
 
 /**
- * The moment an alert stamps, read in Sri Lanka where Sampath stamps it: the last date and time that
- * reads, since Sampath prints its stamp after the alert (a date in a merchant's name, or one that is
- * no date, never wins over it). A stamp after the text arrived, beyond a phone clock's skew, is no
- * moment, and the question takes the day the text arrived. However old a stamp is, it stands: an
- * old alert shared again is asked for the day it was stamped.
+ * Where a held alert's own text ends: the next alert's opening (texts pasted together), or this
+ * alert's inquiry line or footer, which Sampath prints after its stamp.
  */
-function stampedAt(text: string, input: SmsInput): string | null {
-  const read = [...text.matchAll(STAMP)].map(({ groups }) =>
+const ALERT_END =
+  /\b(?:to\s+inq\s+call|get\s+protected)\b|(?:\b[a-z]{3}|\brs\.?)\s*\d[\d,]*\.\d{2}\s+(?:debited\s+from|credited\s+to)\b/iu;
+
+/**
+ * The moment an alert stamps, read in Sri Lanka where Sampath stamps it: the last date and time that
+ * reads within the alert's own text, since Sampath prints its stamp after the alert (a date in a
+ * merchant's name, or one that is no date, never wins over it; a date after the stamp, in a second
+ * alert or past the footer, is not this alert's). However old a stamp is, it stands: an old alert
+ * shared again is asked for the day it was stamped.
+ */
+function lastStamp(afterOpening: string): string | null {
+  const end = afterOpening.search(ALERT_END);
+  const own = end === -1 ? afterOpening : afterOpening.slice(0, end);
+  const read = [...own.matchAll(STAMP)].map(({ groups }) =>
     smsTimestamp(groups?.date ?? '', groups?.time ?? '', undefined, BANK_TIME_ZONE),
   );
-  const at = read.findLast((moment) => moment !== null) ?? null;
-  if (at === null) return null;
-  return Date.parse(at) > Date.parse(input.receivedAt) + MAX_CLOCK_SKEW_MS ? null : at;
+  return read.findLast((moment) => moment !== null) ?? null;
+}
+
+/** A stamp more than two clocks' skew after the text arrived is no day to ask with: the arrival's is. */
+function dayToAsk(stamp: string | null, input: SmsInput): string | null {
+  if (stamp === null) return null;
+  return Date.parse(stamp) > Date.parse(input.receivedAt) + MAX_CLOCK_SKEW_MS ? null : stamp;
 }
 
 function parse(input: SmsInput): SampathSms {
@@ -199,11 +212,11 @@ export function readSampathOpening(input: SmsInput): SmsOpening | null {
     const amount = money(g.ccy ?? '', g.amount ?? '');
     const account = accountRefFromPrinted(g.acct ?? '');
     if (!amount || !account) return null;
-    const occurredAt = stampedAt(t.slice(opening[0].length), input);
+    const stamp = lastStamp(t.slice(opening[0].length));
     const direction = /^debited/iu.test(g.way ?? '') ? 'out' : 'in';
     const figure = RAW_FIGURE.exec(input.text);
     const kept = figure !== null && isCurrencyWord(figure.groups?.ccy ?? '') ? figure[0].length : 0;
-    return { amount, account, direction, occurredAt, kept };
+    return { amount, account, direction, occurredAt: dayToAsk(stamp, input), stamp, kept };
   } catch {
     return null;
   }

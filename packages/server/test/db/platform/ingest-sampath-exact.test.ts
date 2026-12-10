@@ -239,4 +239,18 @@ describe('ingest: Sampath alerts are read exactly, else held masked', () => {
     ).resolves.toStrictEqual({ status: 'accepted' });
     await expect(questions(p)).resolves.toHaveLength(2);
   });
+
+  it('takes a slow phone’s retry for the same message, whether or not the stamp stood', async () => {
+    const p = await phone(users);
+    const text = withCode('650.00');
+    // The stamp (08:44:01 UTC) is 11.5 minutes ahead of the first arrival, too far to be its day,
+    // and 8.5 minutes ahead of the retry: the retry check keys on the stamp as printed, both times.
+    await expect(send(p, text, 'SAMPATHTXN', { receivedAt: '2026-11-26T08:32:31Z' })).resolves.toStrictEqual({
+      status: 'accepted',
+    });
+    await expect(send(p, text, 'SAMPATHTXN', { receivedAt: '2026-11-26T08:35:31Z' })).resolves.toStrictEqual({
+      status: 'duplicate',
+    });
+    await expect(questions(p)).resolves.toHaveLength(1);
+  });
 });

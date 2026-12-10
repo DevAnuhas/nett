@@ -268,7 +268,7 @@ export async function ingestSms(ctx: Ctx, given: IngestSmsInput): Promise<Ingest
   const stored = await insertSms(ctx, input, {
     sender,
     body,
-    stampedAt: unread?.opening?.occurredAt ?? null,
+    stampedAt: unread?.opening?.stamp ?? null,
   });
   if (stored === null) return { status: 'duplicate' };
   const result = await processSms(

@@ -143,7 +143,10 @@ export interface SmsOpening {
   amount: Money;
   account: AccountRef;
   direction: 'out' | 'in';
+  /** The day to ask with: the alert's stamp, unless it is too far ahead of the arrival to be one. */
   occurredAt: string | null;
+  /** The stamp as printed, too far ahead or not: what tells two held texts apart on a retry. */
+  stamp: string | null;
   /** How many characters at the start of the raw text are the opening's figure ('LKR 500.00'). */
   kept: number;
 }
