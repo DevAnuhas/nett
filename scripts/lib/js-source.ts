@@ -149,7 +149,10 @@ class Lexer {
   /** The last character of code that isn't white space, and the word it ends, if any. */
   private last = '';
   private word = '';
-  /** Whether `word` is a member's name (after `.`, `?.` or `#`): `Symbol.for(` is a call, not a condition. */
+  /**
+   * Whether `word` is a member's name (after `.`, `?.` or `#`): `Symbol.for(` is a call, not a
+   * condition, and `bond.yield /` divides.
+   */
   private member = false;
   /** Whether white space came after `last`. */
   private gap = false;
@@ -233,7 +236,7 @@ class Lexer {
     return (
       this.last === '' ||
       BEFORE_PATTERN.has(this.last) ||
-      PATTERN_KEYWORDS.has(this.word) ||
+      (PATTERN_KEYWORDS.has(this.word) && !this.member) ||
       (this.last === ')' && this.conditionClosed)
     );
   }

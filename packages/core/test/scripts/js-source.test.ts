@@ -40,6 +40,10 @@ describe('readJsSource', () => {
     ['division after a member call named with', 'arr.with(0, n) / 2 / 4', '......................'],
     ['division after a private method named for', 'this.#for(x) / 2 / 3', '....................'],
     ['division after an optional call named for', 'a?.for(x) / 2 / 3', '.................'],
+    // A member named like a keyword that a pattern may follow (in, yield, return …) is a value: a / after it divides.
+    ['division after a member named in', 'a.in / b / 2', '............'],
+    ['division after a member named yield', 'bond.yield / b / 12', '...................'],
+    ['division after a member named return', 'p.return / b / 2', '................'],
   ])('marks %s', (_, source, mask) => {
     expect(quotedMask(source)).toBe(mask);
   });
