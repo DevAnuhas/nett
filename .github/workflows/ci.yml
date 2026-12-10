@@ -155,6 +155,9 @@ jobs:
           restore-keys: next-${{ runner.os }}-${{ hashFiles('bun.lock') }}-
       - name: Build web
         run: bun run build
+      # The MCP host as Vercel builds it (docs/mcp-server.md §5): xmcp's Vercel output for apps/mcp.
+      - name: Build MCP
+        run: bun run build:mcp
       - name: Budget (180 s)
         run: e=$(( $(date +%s) - JOB_START )); echo "job took ${e}s"; test "$e" -le 180
 

@@ -9,6 +9,9 @@ coverage/
 *.tsbuildinfo
 .turbo/
 .vercel/
+# xmcp's generated entry and its type reference (apps/mcp)
+.xmcp/
+xmcp-env.d.ts
 
 # secrets — never commit
 .env

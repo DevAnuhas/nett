@@ -9,11 +9,15 @@ export type { CallDeps, ToolResult } from './call.ts';
 export { authenticate, supabaseOAuth } from './auth.ts';
 export type { AuthConfig, AuthRefused, AuthResult, AuthUnavailable, OAuthConfig } from './auth.ts';
 export {
+  CORS,
+  MAX_PREVIEW_BYTES,
+  MAX_REQUEST_BYTES,
   SERVER_INFO,
   createNettMcpHandler,
   listedTools,
   metadataUrl,
   protectedResourceMetadata,
   unauthorized,
+  withCors,
 } from './server.ts';
 export type { NettMcpOptions } from './server.ts';

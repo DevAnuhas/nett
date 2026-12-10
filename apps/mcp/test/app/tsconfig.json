@@ -1,0 +1,5 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "include": ["src", "xmcp.config.ts", "../../src", "../parity-registry.ts"],
+  "exclude": [".xmcp", ".vercel"]
+}

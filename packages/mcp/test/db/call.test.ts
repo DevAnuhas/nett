@@ -13,6 +13,7 @@ import type { UseCases } from '../../src/tools.ts';
 import { createTestUser, deleteTestUsers, testSql } from '../../../server/test/db/helpers.ts';
 import type { TestUser } from '../../../server/test/db/helpers.ts';
 import { CASES } from '../cases.ts';
+import { EXPECTED_KEYS } from '../expected-keys.ts';
 import { IDS, fakeUseCases, sampleUseCases } from './fakes.ts';
 
 interface AuditRow {
@@ -39,82 +40,6 @@ function principal(user: TestUser, scope: 'read' | 'read_write', id = crypto.ran
 function textOf(result: ToolResult): string {
   return result.content.map((c) => c.text).join('');
 }
-
-/** Top-level keys of each tool's structured result (descriptions promise these). */
-const EXPECTED_KEYS: Record<(typeof TOOL_NAMES)[number], string[]> = {
-  preview_bank_feed: [
-    'status',
-    'batchId',
-    'sourceId',
-    'accountId',
-    'captureId',
-    'captureHash',
-    'previewFingerprint',
-    'verifiedAsOf',
-    'statementAnchorMatches',
-    'coverage',
-    'rows',
-  ],
-  apply_bank_feed: [
-    'status',
-    'batchId',
-    'sourceId',
-    'accountId',
-    'captureId',
-    'captureHash',
-    'previewFingerprint',
-    'appliedAt',
-    'verifiedAsOf',
-    'coverage',
-    'rows',
-  ],
-  get_bank_feed_status: ['status', 'batchId'],
-  get_balances: ['accounts', 'categories', 'incomeSources', 'people'],
-  list_transactions: ['items', 'nextCursor'],
-  get_spending: ['from', 'to', 'currency', 'total', 'groups'],
-  get_review_queue: ['groups', 'singles', 'progress'],
-  get_people_balances: ['people'],
-  get_safe_to_spend: [
-    'today',
-    'overBy',
-    'cycle',
-    'provisional',
-    'spendableBalance',
-    'explanation',
-    'state',
-    'upcomingBills',
-  ],
-  get_goals: ['goals'],
-  get_holdings: ['holdings'],
-  get_import_status: ['trackFrom', 'imports', 'accounts'],
-  list_memory: ['facts'],
-  add_transaction: ['transaction'],
-  resolve_question: ['questionId', 'transactionId', 'rule', 'autoResolvedQuestionIds'],
-  resolve_group: ['groupKey', 'rule', 'resolvedQuestionIds', 'transactionIds'],
-  add_rule: ['rule'],
-  undo_rule: ['ruleId', 'revertedTransactionIds'],
-  import_statement: ['import'],
-  record_cash_count: ['countId', 'expected', 'counted', 'gap', 'transactionId'],
-  attach_receipt: ['originalId', 'transactionId', 'created', 'joined'],
-  settle_person: ['transaction'],
-  set_plan: ['plan'],
-  explain_question: ['proposalId', 'version', 'understood', 'followUp', 'preview', 'remember'],
-  answer_proposal: ['proposalId', 'version', 'understood', 'followUp', 'preview', 'remember'],
-  confirm_proposal: ['proposalId', 'created', 'changed', 'undo'],
-  undo_proposal: ['proposalId', 'undone', 'voided', 'restored', 'archivedPeople'],
-  remember_proposal: [
-    'id',
-    'fact',
-    'originalWords',
-    'merchant',
-    'people',
-    'split',
-    'source',
-    'createdAt',
-    'updatedAt',
-    'replaced',
-  ],
-};
 
 function structuredKeys(result: ToolResult): string[] {
   return Object.keys(result.structuredContent ?? {}).toSorted();

@@ -44,6 +44,7 @@ export const CHECKED_PATHS: readonly string[] = [
   '.github/',
   'AGENTS.md',
   'CLAUDE.md',
+  'apps/mcp/',
   'apps/web/',
   'docs/',
   'e2e/',

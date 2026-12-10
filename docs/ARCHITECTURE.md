@@ -41,7 +41,7 @@ Pinned artefacts referenced below:
 ```
 apps/web/                     Next.js 16 App Router PWA (UI, server actions, route handlers), app.nettsavings.com
 apps/site/                    Next.js website on nettsavings.com (marketing, blog, MCP docs, legal); no sign-in, no data
-apps/mcp/                     MCP on mcp.nettsavings.com: xmcp, one thin file per tool over packages/mcp (docs/mcp-server.md)
+apps/mcp/                     MCP on mcp.nettsavings.com: an xmcp app serving packages/mcp's handler unchanged (docs/mcp-server.md, D-167)
 packages/core/                Pure domain logic. No IO.
   src/types.ts  money.ts      [orchestrator]  pinned contracts
   src/parsers/**              [parsers]       bank plug-ins + fixtures + merchant normaliser
@@ -427,6 +427,8 @@ Remote MCP, streamable HTTP, stateless (`@modelcontextprotocol/server` v2 `creat
 2. **OAuth 2.1** via Supabase Auth's OAuth server (dynamic client registration, PKCE). The function serves RFC 9728 protected-resource metadata and a `WWW-Authenticate` challenge; access tokens are Supabase JWTs verified against the project JWKS (issuer, audience `authenticated`, expiry), carrying `client_id`. Their session must still be live and be the user's grant session for that client (`nett.client_session_is_active` through `system.ts`, asked before the grant, D-118): after Sign out everywhere or account deletion the client's token is refused at once with the expired token's `401 invalid_token`, not up to an hour later. When the database can't answer within 8 s, that's `503` with `Retry-After`, as for the key set below, logged through `onSessionCheckError`. Nett's consent page `/oauth/consent` lets the user pick `read` or `read_write` and records it in `oauth_grants`; a client without an active grant is denied. When the JWKS cannot be read (Auth down or slow, a non-200, junk, a malformed set, unreachable), the token is checked neither way: `503` with `Retry-After` and no challenge, never `401 invalid_token`, so a client retries instead of dropping or re-authorising its connection. A bad signature, issuer, audience, expiry or unknown key is still `invalid_token`.
 
 Every tool call → `audited(..., { action: 'mcp.<tool>' })`. Write tools with a read scope → `permission_denied` before running (and the read-only transaction would refuse anyway).
+
+`apps/mcp` serves the same handler on `https://mcp.nettsavings.com/mcp` ([mcp-server.md](mcp-server.md)); this function is retired in the release after the switch.
 
 ### 8.4 Notifications and push
 
