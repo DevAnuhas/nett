@@ -1822,7 +1822,7 @@ Cost: a RevenueCat customer can outlive its Nett account by up to an hour, or by
 - **Start over keeps the entitlement.** A subscription is not workspace data; `nett.workspace_kept_tables()` lists it, so a reset never removes access someone paid for.
 - **The refresh limit counts reads that reached RevenueCat.** Ten an hour per person, counted in the activity log; a refused refresh does not count, a failed one does. There is no lock around the count (the row is written after RevenueCat answers, outside any transaction), so two refreshes sent at the same instant can both pass it: the limit protects RevenueCat's budget, and a handful over does not hurt it.
 - **The missed-renewal job skips rows read in the last 15 minutes**, which a webhook or the app's refresh just did.
-- **Each hourly job gets 30 seconds** and stops taking work when they are up, so a run ends inside the function's time limit; what is left waits an hour. A job whose previous run is still going is left alone.
+- **Each hourly job gets at most 30 seconds of the run's one deadline** (110 s, so the run answers inside the 120 s pg_net waits for it, D-180). It stops taking work 3 s before its limit, records what it did and leaves the rest for the next hour; one still running at its limit is recorded as timed out and the run moves on. A job whose previous run is still going is left alone.
 - **The admin panel counts states with the same rule as the server** (`nett.billing_state`, tested row by row against `accessFrom`), and keeps per-day counters (RevenueCat read errors, trials started and converted) because entitlement rows are replaced and keep no history.
 
 ## D-171 The App Store name is "Nett Savings"

@@ -106,7 +106,7 @@ describe('the hourly jobs runner', () => {
     await expect(runsOf(busy)).resolves.toHaveLength(1);
   });
 
-  it('gives each job its time budget, measured on the runner’s clock', async () => {
+  it('gives each job its time budget less its wrap-up, measured on the runner’s clock', async () => {
     const budgeted = name('budget');
     const clock = { ms: 1000 };
     const seen: boolean[] = [];
@@ -115,7 +115,8 @@ describe('the hourly jobs runner', () => {
       [
         job(budgeted, async (ctx: JobContext) => {
           seen.push(ctx.hasTime());
-          clock.ms += 29_999;
+          // A 30 s limit: work may start until 3 s before it (JOB_WRAP_UP_MS), then the job wraps up.
+          clock.ms += 26_999;
           seen.push(ctx.hasTime());
           clock.ms += 1;
           seen.push(ctx.hasTime());

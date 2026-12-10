@@ -226,7 +226,7 @@ The answers are the same for a new and an already-subscribed address: both get a
 
 ### The jobs it registers
 
-The hourly `jobs` function (D-180) runs news's jobs with the same key, each with at most 30 seconds of the run's one 140-second deadline (the deletion follow-ups first):
+The hourly `jobs` function (D-180) runs news's jobs with the same key, each with a limit of at most 30 seconds of the run's one 110-second deadline (the deletion follow-ups first; a job still running at its limit is recorded as timed out and the run moves on):
 
 | Job                     | Does                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

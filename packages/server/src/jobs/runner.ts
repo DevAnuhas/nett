@@ -6,12 +6,15 @@
  * Every job runs in its own try with its own record in nett.job_runs (outcome, counts, an error
  * code, never a message), for the admin panel's Jobs page. One job's failure never stops the next.
  * A job whose previous run is still going (started in the last 15 minutes, unfinished) is left
- * alone. The run has one deadline (RUN_BUDGET_MS, inside the function's 150 s), and each job gets at
- * most JOB_BUDGET_MS of what is left: a job checks `hasTime()` before each piece of work and leaves the
- * rest for the next hour. The deletion follow-up jobs run first; a job the deadline reaches is
- * recorded as skipped.
+ * alone. The run has one deadline (RUN_BUDGET_MS, inside the 120 s pg_net waits for the answer), and
+ * each job's limit is at most JOB_BUDGET_MS of what is left. A job checks `hasTime()` before each
+ * piece of work and passes `signal` to vendor calls; both end JOB_WRAP_UP_MS before its limit, so it
+ * can record what it did and return, leaving the rest for the next hour. A job still running at its
+ * limit (one that ignores both) is given up on, recorded as `timed_out`, and the run moves on. The
+ * deletion follow-up jobs run first; a job the deadline reaches is recorded as skipped.
  */
 import type { Sql } from '../db.ts';
+import { withinTime } from '../deadline.ts';
 import { beginJobRun, finishJobRun } from '../system.ts';
 
 export interface JobContext {
@@ -23,9 +26,9 @@ export interface JobContext {
    * a write never claims to be older than it is (D-164). Absent: use the real clock.
    */
   currentTime?: () => Date;
-  /** Whether the job's budget allows starting another piece of work. */
+  /** Whether the job's budget allows starting another piece of work (until JOB_WRAP_UP_MS before its limit). */
   hasTime: () => boolean;
-  /** Aborts at the end of the job's budget: pass it to vendor calls. */
+  /** Aborts JOB_WRAP_UP_MS before the job's limit: pass it to vendor calls. */
   signal: AbortSignal;
 }
 
@@ -56,7 +59,7 @@ export interface RunJobsOptions {
   now?: () => Date;
   /** Milliseconds, for the budget (tests inject it). Default Date.now. */
   clock?: () => number;
-  /** Each job's budget, at most. Default JOB_BUDGET_MS. */
+  /** Each job's limit, at most. Default JOB_BUDGET_MS. */
   budgetMs?: number;
   /** The whole run's budget. Default RUN_BUDGET_MS. */
   runBudgetMs?: number;
@@ -64,18 +67,22 @@ export interface RunJobsOptions {
   onError?: (job: string, error: unknown) => void;
 }
 
-/** Each job's share of a run, at most; a job that needs longer finishes next hour. */
+/** Each job's limit, at most; a job that needs longer finishes next hour. */
 export const JOB_BUDGET_MS = 30_000;
 
 /**
- * The whole run's budget. A hosted Edge Function may run for 150 s, and billing's and news's jobs
- * at 30 s each would take more, so the run has one deadline: each job gets at most what is left of
- * it, and a job it reaches is recorded as skipped (`run_deadline`), not failed: due again next hour.
+ * The whole run's budget. pg_cron's call (nett.call_function) waits 120 s for the answer, and the
+ * jobs at 30 s each would take more, so the run has one deadline that leaves 10 s for the last
+ * records and the answer: each job's limit is at most what is left of it, and a job it reaches is
+ * recorded as skipped (`run_deadline`), not failed: due again next hour.
  */
-export const RUN_BUDGET_MS = 140_000;
+export const RUN_BUDGET_MS = 110_000;
 
-/** A job starts only with at least this much of the run left. */
-const MIN_JOB_MS = 1000;
+/** `hasTime()` and `signal` end this long before a job's limit: its time to record what it did. */
+export const JOB_WRAP_UP_MS = 3000;
+
+/** A job starts only with at least this much of the run left: some work, then its wrap-up. */
+export const MIN_JOB_MS = JOB_WRAP_UP_MS + 2000;
 
 const CODE = /^[A-Za-z0-9_.:-]{1,64}$/u;
 
@@ -90,13 +97,23 @@ export function errorCode(error: unknown): string {
   return 'error';
 }
 
-class InvalidCountsError extends Error {
-  override name = 'InvalidCountsError';
-  readonly code = 'invalid_counts';
+/**
+ * A job recorded as failed by the runner itself: counts that are not whole numbers
+ * (`invalid_counts`), or still running at its limit (`timed_out`: given up on, the run moves on).
+ */
+class JobRunError extends Error {
+  override name = 'JobRunError';
+  readonly code: 'invalid_counts' | 'timed_out';
+
+  constructor(code: 'invalid_counts' | 'timed_out') {
+    super(code);
+    this.code = code;
+  }
 }
 
 function checkedCounts(counts: Record<string, number>): Record<string, number> {
-  if (!Object.values(counts).every((n) => Number.isSafeInteger(n) && n >= 0)) throw new InvalidCountsError();
+  const whole = Object.values(counts).every((n) => Number.isSafeInteger(n) && n >= 0);
+  if (!whole) throw new JobRunError('invalid_counts');
   return counts;
 }
 
@@ -105,18 +122,27 @@ async function runOne(sql: Sql, job: Job, opts: RunJobsOptions): Promise<JobOutc
   const runId = await beginJobRun(sql, job.name, now);
   if (runId === null) return 'busy';
   const clock = opts.clock ?? Date.now;
-  const budgetMs = opts.budgetMs ?? JOB_BUDGET_MS;
+  const limitMs = opts.budgetMs ?? JOB_BUDGET_MS;
+  const workMs = Math.max(0, limitMs - JOB_WRAP_UP_MS);
   const started = clock();
   // The run's clock moved on by the time spent: for stamping reads and the run's end.
   const runTime = (): Date => new Date(now.getTime() + Math.max(0, clock() - started));
   try {
-    const result = await job.run({
-      sql,
-      now,
-      currentTime: runTime,
-      hasTime: () => clock() - started < budgetMs,
-      signal: AbortSignal.timeout(budgetMs),
-    });
+    // A hard limit: a job that ignores hasTime() and its signal is given up on at its limit.
+    const result = await withinTime(
+      async () =>
+        job.run({
+          sql,
+          now,
+          currentTime: runTime,
+          hasTime: () => clock() - started < workMs,
+          signal: AbortSignal.timeout(workMs),
+        }),
+      limitMs,
+      () => new JobRunError('timed_out'),
+    );
+    // Returned, but after its limit by the run's clock: recorded as timed out all the same.
+    if (clock() - started > limitMs) throw new JobRunError('timed_out');
     const outcome = result.outcome ?? 'ok';
     await finishJobRun(sql, runId, {
       finishedAt: runTime(),

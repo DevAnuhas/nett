@@ -109,7 +109,7 @@ Only `POST /billing/revenuecat`: any other path is `404`, any other method `405`
 
 `TEST` events (RevenueCat's "Send test event") are answered `200 {"status":"test"}` after step 1, with nothing stored.
 
-**The hourly jobs.** Billing's scheduled work runs in the `jobs` Edge Function (D-180), which pg_cron calls hourly through pg_net (`nett.call_function('jobs', '/hourly')`, at :17): `billing.missed_renewals` (§4), `billing.revenuecat_deletions` (§6) and `billing.prune_events` (events and daily counters older than 90 days). Each job has at most 30 seconds of the run's one 140-second deadline (the deletion follow-ups go first; a job the deadline reaches is recorded as `skipped`) and records its run in `nett.job_runs` (outcome, counts, an error code); without the RevenueCat key the first two record `skipped`. Every RevenueCat call Nett makes runs in the Supabase functions, so the secret key lives in one place.
+**The hourly jobs.** Billing's scheduled work runs in the `jobs` Edge Function (D-180), which pg_cron calls hourly through pg_net (`nett.call_function('jobs', '/hourly')`, at :17): `billing.missed_renewals` (§4), `billing.revenuecat_deletions` (§6) and `billing.prune_events` (events and daily counters older than 90 days). Each job has a limit of at most 30 seconds of the run's one 110-second deadline, which answers inside the 120 s pg_net waits (the deletion follow-ups go first; a job still running at its limit is recorded as `timed_out`; a job the deadline reaches is recorded as `skipped`) and records its run in `nett.job_runs` (outcome, counts, an error code); without the RevenueCat key the first two record `skipped`. Every RevenueCat call Nett makes runs in the Supabase functions, so the secret key lives in one place.
 
 ## 6. The API
 
