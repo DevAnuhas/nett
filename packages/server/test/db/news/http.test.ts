@@ -12,7 +12,7 @@ import type { NewsHandlerDeps } from '../../../src/news/http.ts';
 import { unsubscribeToken } from '../../../src/news/tokens.ts';
 import { fakeResend } from '../../support/resend-fake.ts';
 import type { FakeResend } from '../../support/resend-fake.ts';
-import { TEST_DATABASE_URL, deleteTestUsers, supabaseAdminSql } from '../helpers.ts';
+import { TEST_DATABASE_URL, asUser, deleteTestUsers, supabaseAdminSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import {
   TOKEN_SECRET,
@@ -231,7 +231,7 @@ describe('news function', () => {
         ),
       ),
       await seen(await handle(form('/news/unsubscribe', { u: tokenB }, { origin: SITE }))),
-      await seen(await handle(form('/news/unsubscribe', { u: 'forged' }))),
+      await seen(await handle(form('/news/unsubscribe', { u: 'forged' }, { origin: SITE }))),
     ];
     const states = await Promise.all([subscriberOf(oneClick.userId), subscriberOf(fromPage.userId)]);
     expect({ results, states: states.map((s) => s?.state) }).toStrictEqual({
@@ -367,8 +367,96 @@ describe('news function', () => {
 
 /** The person's own opt-in, as onboarding's save records it. */
 async function testOptIn(user: TestUser, at: Date): Promise<void> {
-  const { asUser } = await import('../helpers.ts');
   await asUser(user, async (ctx) => {
     await ctx.tx`select * from nett.news_record_my_consent(true, 'settings', 'settings-v1', ${at})`;
   });
 }
+
+/** RFC 8058 §8.3's example body, as printed (CRLF line ends): its delimiter lacks the leading `--`. */
+const RFC8058_BOUNDARY = '---FormBoundaryjWmhtjORrn';
+const RFC8058_BODY = [
+  '---FormBoundaryjWmhtjORrn',
+  'Content-Disposition: form-data; name="List-Unsubscribe"',
+  '',
+  'One-Click',
+  '---FormBoundaryjWmhtjORrn--',
+  '',
+].join('\r\n');
+
+/** A mail provider's one-click POST to the List-Unsubscribe URL: no Origin, no Accept, no cookies. */
+function oneClickPost(token: string, body: { type: string | null; text: string }): Request {
+  const headers: Record<string, string> = {};
+  if (body.type !== null) headers['content-type'] = body.type;
+  return new Request(`${BASE}/news/unsubscribe?u=${encodeURIComponent(token)}`, {
+    method: 'POST',
+    headers,
+    body: body.text,
+  });
+}
+
+describe('news function: one-click unsubscribe (RFC 8058)', () => {
+  const users: TestUser[] = [];
+
+  afterAll(async () => {
+    await deleteTestUsers(...users);
+  });
+
+  it('unsubscribes for every body a mail provider may send, with a plain 200 and never a redirect', async () => {
+    const at = ownDay();
+    const bodies = [
+      { type: `multipart/form-data; boundary=${RFC8058_BOUNDARY}`, text: RFC8058_BODY },
+      { type: 'application/x-www-form-urlencoded', text: 'List-Unsubscribe=One-Click' },
+      { type: null, text: '' },
+      { type: 'text/plain', text: 'One-Click' },
+    ];
+    const people = await Promise.all(bodies.map(async (_, i) => confirmedUser(`news-oneclick-${String(i)}`)));
+    users.push(...people);
+    for (const person of people) {
+      // oxlint-disable-next-line no-await-in-loop -- one after another, each their own subscriber
+      await testOptIn(person, at);
+    }
+    const ids = await Promise.all(people.map(async (p) => subscriberOf(p.userId)));
+    const tokens = await Promise.all(ids.map(async (row) => unsubscribeToken(TOKEN_SECRET, String(row?.id))));
+    const handle = handlerFor(fakeResend(), new Date(at.getTime() + 60_000));
+    const results = await Promise.all(
+      bodies.map(async (body, i) => seen(await handle(oneClickPost(String(tokens[i]), body)))),
+    );
+    const states = await Promise.all(people.map(async (p) => subscriberOf(p.userId)));
+    expect({ results, states: states.map((s) => s?.state) }).toStrictEqual({
+      results: bodies.map(() => ({ status: 200, location: null, body: { status: 'unsubscribed' } })),
+      states: bodies.map(() => 'withdrawn'),
+    });
+  });
+
+  it('answers a forged token with a plain 400, never a redirect, and changes nothing', async () => {
+    const handle = handlerFor(fakeResend(), ownDay());
+    const forged = await unsubscribeToken('a-different-secret-0123456789abcdefgh', crypto.randomUUID());
+    const res = await handle(
+      oneClickPost(forged, { type: `multipart/form-data; boundary=${RFC8058_BOUNDARY}`, text: RFC8058_BODY }),
+    );
+    await expect(seen(res)).resolves.toStrictEqual({
+      status: 400,
+      location: null,
+      body: { status: 'invalid' },
+    });
+  });
+
+  it('reads the token from a multipart body when the website’s page posts it', async () => {
+    const at = ownDay();
+    const person = await confirmedUser('news-unsub-multipart');
+    users.push(person);
+    await testOptIn(person, at);
+    const row = await subscriberOf(person.userId);
+    const body = new FormData();
+    body.set('u', await unsubscribeToken(TOKEN_SECRET, String(row?.id)));
+    const handle = handlerFor(fakeResend(), new Date(at.getTime() + 60_000));
+    const res = await handle(
+      new Request(`${BASE}/news/unsubscribe`, { method: 'POST', headers: { origin: SITE }, body }),
+    );
+    const after = await subscriberOf(person.userId);
+    expect({ answer: await seen(res), state: after?.state }).toStrictEqual({
+      answer: { status: 303, location: `${SITE}/news/unsubscribed`, body: null },
+      state: 'withdrawn',
+    });
+  });
+});

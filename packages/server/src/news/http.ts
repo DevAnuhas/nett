@@ -9,15 +9,15 @@
  *   POST /news/resend-webhook  Resend's event, Svix-signed
  *
  * - **Answers.** A form post is answered with 303 to a result page on the website; a request with
- *   `Accept: application/json` gets `{ status }` with its code. The one-click POST a mail provider
- *   sends (`List-Unsubscribe=One-Click`) always gets a 200 with no redirect. A database or Resend
- *   failure is `unavailable` (503), never a stack or a detail.
+ *   `Accept: application/json` gets `{ status }` with its code. An unsubscribe POST without
+ *   `Origin` is a mail provider's one click (RFC 8058): whatever its body, it gets a plain status
+ *   (200 unsubscribed, 400 invalid for a token that is not one), never a redirect. A database or
+ *   Resend failure is `unavailable` (503), never a stack or a detail.
  * - **Origins.** CORS allows the website's origin only. A browser post from any other origin
  *   (`Origin` present and not the website's) is refused, so another site cannot make its visitors
  *   sign addresses up; a mail provider's one-click and Resend send no Origin.
  * - **Limits.** Bodies of the website's calls are at most 8 KiB; the webhook's 64 KiB (Resend's events
- *   are small, but its bounce diagnostics vary). Only `application/x-www-form-urlencoded` and
- *   `application/json` bodies are read.
+ *   are small, but its bounce diagnostics vary). URL-encoded, multipart and JSON bodies are read.
  * - **The webhook** checks the signature over the raw body before reading it as JSON; a missing
  *   secret refuses everything (401). An event it cannot apply for a database failure is 503, so
  *   Resend retries.
@@ -89,11 +89,28 @@ function mediaType(req: Request): string {
   return (req.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
 }
 
-/** The body's fields as strings (a form, or a JSON object's string values); null when it is neither. */
-function fieldsOf(req: Request, bytes: Uint8Array): Map<string, string> | null {
+/** The string fields of a parsed form (files are not fields here). */
+function stringFields(form: FormData): Map<string, string> {
+  return new Map([...form.entries()].filter((e): e is [string, string] => typeof e[1] === 'string'));
+}
+
+/**
+ * The body's fields as strings: a URL-encoded or multipart form (RFC 8058 §3.2: a one-click POST
+ * SHOULD be multipart), or a JSON object's string values. Null when it is none of them, or broken.
+ */
+async function fieldsOf(req: Request, bytes: Uint8Array): Promise<Map<string, string> | null> {
   const type = mediaType(req);
   if (type === 'application/x-www-form-urlencoded') {
     return new Map(new URLSearchParams(new TextDecoder().decode(bytes)).entries());
+  }
+  if (type === 'multipart/form-data') {
+    try {
+      const contentType = req.headers.get('content-type') ?? '';
+      const parsed = new Response(new Uint8Array(bytes), { headers: { 'content-type': contentType } });
+      return stringFields(await parsed.formData());
+    } catch {
+      return null;
+    }
   }
   if (type === 'application/json') {
     const body = parseJsonBytes(bytes);
@@ -121,29 +138,24 @@ async function bodyOf(req: Request, max: number): Promise<Uint8Array | 'too_larg
 
 async function formCall(
   req: Request,
-  route: FormRoute,
+  route: Exclude<FormRoute, '/news/unsubscribe'>,
   fields: Map<string, string>,
   deps: NewsHandlerDeps,
-): Promise<{ word: Answer; json?: boolean }> {
+): Promise<Answer> {
   if (route === '/news/subscribe') {
-    const word = await subscribeFromFooter(deps, {
+    return subscribeFromFooter(deps, {
       email: fields.get('email'),
       source: fields.get('source'),
       consentVersion: fields.get('consent_version'),
       ip: clientIp(req),
     });
-    return { word };
   }
-  if (route === '/news/confirm') return { word: await confirm(deps, fields.get('t')) };
-  const token = new URL(req.url).searchParams.get('u') ?? fields.get('u');
-  // A mail provider's one-click POST (RFC 8058) is answered plainly, never redirected.
-  const oneClick = fields.get('List-Unsubscribe') === 'One-Click';
-  return { word: await unsubscribeOneClick(deps, token), json: oneClick };
+  return confirm(deps, fields.get('t'));
 }
 
 async function handleForm(
   req: Request,
-  route: FormRoute,
+  route: Exclude<FormRoute, '/news/unsubscribe'>,
   deps: NewsHandlerDeps,
   site: string,
 ): Promise<Response> {
@@ -151,14 +163,37 @@ async function handleForm(
   if (origin !== null && origin !== site) return answer(req, site, 'forbidden');
   const bytes = await bodyOf(req, NEWS_BODY_MAX_BYTES);
   if (bytes === 'too_large') return answer(req, site, 'too_large');
-  const fields = fieldsOf(req, bytes);
+  const fields = await fieldsOf(req, bytes);
   if (fields === null) return answer(req, site, 'invalid');
   try {
-    const { word, json: plain } = await formCall(req, route, fields, deps);
-    return answer(req, site, word, { json: plain });
+    return answer(req, site, await formCall(req, route, fields, deps));
   } catch (error) {
     deps.onError?.(`news ${route}`, error);
     return answer(req, site, 'unavailable');
+  }
+}
+
+/**
+ * POST /news/unsubscribe. A request without `Origin` is a mail provider's one-click POST (RFC 8058),
+ * whatever its body (multipart, URL-encoded, empty, a type Nett does not read): the token is in
+ * the List-Unsubscribe URL's query, and the answer is a plain status, never a redirect (§3.1). The
+ * website's page posts from its own origin and gets the usual 303. The token is read from the query,
+ * else from the body.
+ */
+async function handleUnsubscribe(req: Request, deps: NewsHandlerDeps, site: string): Promise<Response> {
+  const origin = req.headers.get('origin');
+  const oneClick = origin === null;
+  if (!oneClick && origin !== site) return answer(req, site, 'forbidden');
+  const bytes = await bodyOf(req, NEWS_BODY_MAX_BYTES);
+  if (bytes === 'too_large') return answer(req, site, 'too_large', { json: oneClick });
+  const fromQuery = new URL(req.url).searchParams.get('u');
+  const fields = fromQuery === null ? await fieldsOf(req, bytes) : null;
+  const token = fromQuery ?? fields?.get('u') ?? null;
+  try {
+    return answer(req, site, await unsubscribeOneClick(deps, token), { json: oneClick });
+  } catch (error) {
+    deps.onError?.('news /news/unsubscribe', error);
+    return answer(req, site, 'unavailable', { json: oneClick });
   }
 }
 
@@ -214,6 +249,7 @@ export function createNewsHandler(deps: NewsHandlerDeps): (req: Request) => Prom
         ...corsHeaders(req, site),
       });
     }
+    if (path === '/news/unsubscribe') return handleUnsubscribe(req, deps, site);
     return handleForm(req, path, deps, site);
   };
 }
