@@ -1,4 +1,4 @@
-# Edge Functions: `ingest`, `mcp`, `app`, `billing` and `jobs`
+# Edge Functions: `ingest`, `mcp`, `app`, `billing`, `jobs` and `news`
 
 All are thin adapters. The logic lives in `packages/server/src/platform/ingest-http.ts` and `packages/mcp/src/server.ts`, tested in Node with real `Request`s (`bun run test:db`).
 
@@ -26,6 +26,11 @@ bun run bundle:functions          # writes supabase/functions/{ingest,mcp}/bundl
 | `REVENUECAT_PROJECT_ID`                    | `billing` (and `jobs`), **required for `billing`**: the RevenueCat project the key belongs to.                                                                                                                                                                                           |
 | `JOBS_SECRET`                              | `jobs` only, **required there**: the bearer secret pg_cron sends (the vault's `nett_jobs_secret`), 32+ characters, no spaces.                                                                                                                                                            |
 | `NETT_BILLING_ENFORCE`                     | `on` turns the subscription check on (docs/billing.md §4); anything else, unset included, leaves it off. Ships off. Today only `mcp` reads it (every tool call, and the AI gate).                                                                                                        |
+| `RESEND_NEWS_API_KEY`                      | `news` (and the hourly `jobs`), **required for `news`**: Resend's full-access key (`re_…`) for the news sender (docs/email.md, D-158). Never in the web app, `apps/mcp` or a test; never the sign-in key.                                                                                |
+| `NEWS_TOKEN_SECRET`                        | `news` and `jobs`, **required for `news`**: random, 32+ characters, no spaces. Signs unsubscribe links and keys IP addresses; changing it breaks every unsubscribe link already sent.                                                                                                    |
+| `RESEND_WEBHOOK_SECRET`                    | `news`: the signing secret (`whsec_…`) of Resend's webhook. Unset, every webhook delivery is refused (401) and the function still serves the website.                                                                                                                                    |
+| `NEWS_DAILY_CAP`                           | `news` and `jobs`: sends a UTC day (confirmations, welcomes, tips together). Default 40 (docs/email.md "One daily budget"); `0` sends nothing.                                                                                                                                           |
+| `NEWS_SITE_URL`                            | `news` and `jobs`: the website's origin, default `https://nettsavings.com`: its confirm and unsubscribe pages, CORS, and where form posts land. Set it only to run the website elsewhere (locally).                                                                                      |
 
 Production: `supabase secrets set NETT_DB_URL=… SUPABASE_SECRET_KEY=… NETT_APP_URL=https://nett-ledger.vercel.app`.
 
@@ -74,9 +79,25 @@ The RevenueCat webhook (`docs/billing.md` §5, D-154). A thin adapter: authentic
 
 The work that needs a vendor's key, so the key stays in the functions. A thin adapter: the runner (`packages/server/src/jobs/runner.ts`), the route (`jobs/http.ts`) and each area's jobs live in `packages/server`, tested in Node. `POST /functions/v1/jobs/hourly` with `Authorization: Bearer <JOBS_SECRET>`; requests arrive as `/jobs/hourly`.
 
-- Each job runs in its own try with a 30 s budget and records a run in `nett.job_runs` (outcome, counts, an error code). Registered today: `billing.missed_renewals`, `billing.revenuecat_deletions`, `billing.prune_events`. Without the RevenueCat key and project, the first two record `skipped`.
+- Each job runs in its own try with a 30 s budget and records a run in `nett.job_runs` (outcome, counts, an error code). Registered today: `billing.missed_renewals`, `billing.revenuecat_deletions`, `billing.prune_events`, then `news.sync_contacts`, `news.welcome`, `news.resend_deletions`, `news.prune`. Without the RevenueCat key and project, billing's first two record `skipped`; without `RESEND_NEWS_API_KEY` and `NEWS_TOKEN_SECRET`, news's first three do.
 - **Before the first deploy:** apply `20261210120000_hourly_jobs.sql`; set `JOBS_SECRET` (random, 32+ characters, no spaces; the function refuses to start without it) and, for billing's jobs, the RevenueCat key and project as above.
 - **Schedule it, once, as postgres:** `select vault.create_secret('https://<project ref>.supabase.co/functions/v1', 'nett_functions_url');`, `select vault.create_secret('<JOBS_SECRET>', 'nett_jobs_secret');`, then `select nett.schedule_jobs();` (adds `nett-jobs-hourly` at :17). Without pg_net or the secrets, `nett.call_function` sends nothing.
+
+## News (`supabase/functions/news`)
+
+The website's news signup, its confirmation, the one-click unsubscribe and Resend's webhook (docs/email.md, D-176, D-188..D-191). A thin adapter: everything lives in `packages/server/src/news/` (`http.ts` and the modules beside it), tested in Node with real `Request`s (`bun run test:db`). Requests arrive as `/news/<route>`.
+
+| Call                                     | Answers                                                                                                                                                  |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /functions/v1/news/subscribe`      | form post: 303 to the website's result page; `Accept: application/json`: `202 sent`, `429 try_tomorrow`, `400 invalid`, `503 unavailable`                |
+| `POST /functions/v1/news/confirm`        | 303, or `200 confirmed`, `410 expired`, `503 unavailable`                                                                                                |
+| `POST /functions/v1/news/unsubscribe`    | the one-click POST (`List-Unsubscribe=One-Click`): always `200 unsubscribed`, no redirect; the website's page: 303, or `200 unsubscribed`, `400 invalid` |
+| `POST /functions/v1/news/resend-webhook` | `200 applied`, `duplicate` or `ignored`; `400 invalid`; a bare `401` for a bad signature; `503` (Resend retries)                                         |
+
+- **Before the first deploy:** apply `20261210130000_news.sql`; set `RESEND_NEWS_API_KEY` and `NEWS_TOKEN_SECRET` (the function refuses to start without them) and `RESEND_WEBHOOK_SECRET`.
+- **In Resend, once:** verify `news.nettsavings.com` (DNS: docs/email.md); create the contact properties `banks` and `setup` (Audience › Properties, both strings), which the sync fills; add a webhook to `https://<project ref>.supabase.co/functions/v1/news/resend-webhook` for `contact.updated`, `email.bounced` and `email.complained`, and set its signing secret as `RESEND_WEBHOOK_SECRET`.
+- **The website** posts its forms straight from the browser to these URLs (never through a server of its own: the per-IP limit reads the visitor's address), and serves the pages the answers name: `/news/check-your-email`, `/news/try-tomorrow`, `/news/form-error`, `/news/confirm` (GET shows a button that posts `t`), `/news/confirmed`, `/news/link-expired`, `/news/unsubscribe` (GET shows a button that posts `u`) and `/news/unsubscribed`.
+- The hourly `jobs` function runs news's jobs (`news.sync_contacts`, `news.welcome`, `news.resend_deletions`, `news.prune`) with the same key and secret; without them the Resend jobs record `skipped`.
 
 ## App API (`supabase/functions/app`)
 

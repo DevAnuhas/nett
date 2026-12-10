@@ -10,6 +10,13 @@
  * one warning that names the variable, never its value.
  */
 
+// Relative, not @nett/core: Node's tests load this file directly, where the functions' import map
+// does not apply. The bundler inlines it either way.
+import { parseDailyCap } from '../../../packages/core/src/news.ts';
+
+/** The website (docs/domains.md §1). */
+const NEWS_SITE_DEFAULT = 'https://nettsavings.com';
+
 export interface FunctionEnv {
   /**
    * Runtime role nett_app through the Supavisor pooler (D-021), set with `supabase secrets set`.
@@ -56,6 +63,19 @@ export interface FunctionEnv {
   NETT_BILLING_ENFORCE: boolean;
   /** The `jobs` function's bearer secret, as pg_cron sends it (D-180): 32+ characters. */
   JOBS_SECRET: string | null;
+  /**
+   * Resend's full-access key for news (`re_…`, docs/email.md): only the `news` and `jobs` functions
+   * use it (D-158, D-180). Null when unset or not one.
+   */
+  RESEND_NEWS_API_KEY: string | null;
+  /** The signing secret of Resend's webhook (`whsec_…`): the `news` function checks every delivery. */
+  RESEND_WEBHOOK_SECRET: string | null;
+  /** The key of unsubscribe links and IP keys (32+ characters, no spaces): `news` and `jobs`. */
+  NEWS_TOKEN_SECRET: string | null;
+  /** Sends the `news` function makes a UTC day (default 40, docs/email.md "One daily budget"). */
+  NEWS_DAILY_CAP: number;
+  /** The website's origin: its confirm and unsubscribe pages, and where form posts land. */
+  NEWS_SITE_URL: string;
 }
 
 /** The environment and what is worth one log line at cold start (never a value). */
@@ -125,6 +145,16 @@ function isProjectId(value: string): boolean {
   return /^[A-Za-z0-9_-]{1,40}$/u.test(value);
 }
 
+/** A Resend API key: `re_` and more, no spaces. */
+function isResendKey(value: string): boolean {
+  return /^re_\S{8,}$/u.test(value);
+}
+
+/** A Svix signing secret: `whsec_` and its base64. */
+function isWebhookSecret(value: string): boolean {
+  return /^whsec_[A-Za-z0-9+/]{8,}={0,2}$/u.test(value);
+}
+
 /** One address: something@domain, no spaces. The demo sign-in still checks it is the demo. */
 function isEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value);
@@ -167,6 +197,14 @@ export function parseFunctionEnv(get: (name: string) => string | undefined): Par
     return null;
   }
 
+  function dailyCap(): number {
+    const { cap, valid } = parseDailyCap(read('NEWS_DAILY_CAP'));
+    if (!valid) {
+      warnings.push(`NEWS_DAILY_CAP is not a whole number from 0; the default ${String(cap)} applies`);
+    }
+    return cap;
+  }
+
   function billingEnforced(): boolean {
     const value = read('NETT_BILLING_ENFORCE');
     if (value === null || value === 'on') return value === 'on';
@@ -190,6 +228,11 @@ export function parseFunctionEnv(get: (name: string) => string | undefined): Par
     REVENUECAT_PROJECT_ID: optionalChecked('REVENUECAT_PROJECT_ID', isProjectId),
     NETT_BILLING_ENFORCE: billingEnforced(),
     JOBS_SECRET: optionalChecked('JOBS_SECRET', isSecret),
+    RESEND_NEWS_API_KEY: optionalChecked('RESEND_NEWS_API_KEY', isResendKey),
+    RESEND_WEBHOOK_SECRET: optionalChecked('RESEND_WEBHOOK_SECRET', isWebhookSecret),
+    NEWS_TOKEN_SECRET: optionalChecked('NEWS_TOKEN_SECRET', isSecret),
+    NEWS_DAILY_CAP: dailyCap(),
+    NEWS_SITE_URL: optionalUrl('NEWS_SITE_URL') ?? NEWS_SITE_DEFAULT,
   };
   return { env, warnings };
 }

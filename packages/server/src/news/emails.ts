@@ -30,6 +30,18 @@ export interface NewsLinks {
   functionUrl: string;
 }
 
+/** The web app when NETT_APP_URL is unset (docs/domains.md §1). */
+const APP_DEFAULT = 'https://app.nettsavings.com';
+
+/** The links from the functions' environment: the website, the web app, and this project's functions. */
+export function newsLinks(input: { siteUrl: string; appUrl: string | null; supabaseUrl: string }): NewsLinks {
+  return {
+    site: trimSlash(input.siteUrl),
+    app: trimSlash(input.appUrl ?? APP_DEFAULT),
+    functionUrl: `${trimSlash(input.supabaseUrl)}/functions/v1/news`,
+  };
+}
+
 const MINT = '#86e3a8';
 const ON_MINT = '#0e1a14';
 const HAIRLINE = '#8c8c86';
