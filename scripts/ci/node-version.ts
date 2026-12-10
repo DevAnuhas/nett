@@ -9,6 +9,8 @@
  * it as TypeScript from 22.18 and 23.6 on; an older Node refuses the file, which fails the step too.
  */
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { errorAnnotation } from './annotations.ts';
 
 const ANNOTATION_TITLE = 'Node version';
@@ -69,6 +71,16 @@ export function enginesNode(manifest: unknown): string {
   return typeof node === 'string' ? node : '';
 }
 
+/**
+ * Whether this module is the file Node was asked to run. `import.meta.main` says so where Node has
+ * it (22.18 and 24.2 on); Node 23.6 to 23.11 and 24.0 to 24.1 run TypeScript without it, so there
+ * the module's own path is compared with the script Node was given. Without that, the check would
+ * never run on those versions, and so pass.
+ */
+export function isEntry(runAsMain: boolean | undefined, moduleUrl: string, script?: string): boolean {
+  return runAsMain ?? (script !== undefined && fileURLToPath(moduleUrl) === path.resolve(script));
+}
+
 function write(line: string): void {
   process.stdout.write(`${line}\n`);
 }
@@ -86,8 +98,8 @@ async function main(): Promise<number> {
   return problems.length === 0 ? 0 : 1;
 }
 
-// Every Node that can run this file as TypeScript (22.18 and 23.6 on) has import.meta.main.
-if (import.meta.main) {
+// Typed boolean, but undefined at run time on the Nodes that predate it (see isEntry).
+if (isEntry(import.meta.main, import.meta.url, process.argv[1])) {
   try {
     // oxlint-disable-next-line node/no-top-level-await -- a CLI entrypoint, never loaded with require()
     process.exitCode = await main();
