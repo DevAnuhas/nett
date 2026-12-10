@@ -238,12 +238,21 @@ export interface NewsWelcomeRow {
   attempts: number;
   /** When it was first due: retries never move it, so a welcome that keeps failing is given up. */
   dueSince: Date;
+  /** A footer subscriber (no account, no bank picks). */
+  footer: boolean;
 }
 
 export async function claimNewsWelcomes(sql: Sql, now: Date, limit: number): Promise<NewsWelcomeRow[]> {
-  const rows = await sql<{ id: string; email: string | null; attempts: number; due_since: Date }[]>`
-    select id, email, attempts, due_since from nett.news_claim_welcome(${now}, ${limit})`;
-  return rows.map((r) => ({ id: r.id, email: r.email, attempts: r.attempts, dueSince: r.due_since }));
+  const rows = await sql<
+    { id: string; email: string | null; attempts: number; due_since: Date; footer: boolean }[]
+  >`select id, email, attempts, due_since, footer from nett.news_claim_welcome(${now}, ${limit})`;
+  return rows.map((r) => ({
+    id: r.id,
+    email: r.email,
+    attempts: r.attempts,
+    dueSince: r.due_since,
+    footer: r.footer,
+  }));
 }
 
 /** The welcome went (`sent`) or is given up: never due again. */

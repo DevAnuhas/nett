@@ -302,6 +302,38 @@ describe('news jobs', () => {
       });
     });
 
+    it('welcomes a footer subscriber with the footer’s words, then lets the address go', async () => {
+      const resend = fakeResend();
+      const email = `news-welcome-footer-${hex64().slice(0, 8)}@nett.test`;
+      const contact = await resend.upsertContact({
+        email,
+        unsubscribed: false,
+        properties: { banks: '', setup: '' },
+      });
+      const outcome = await rolledBack(async (tx) => {
+        const id = await subscriber(tx, {
+          email,
+          contactId: contact.id,
+          contactEmail: email,
+          welcomeDue: ERA,
+        });
+        const result = await runJob(tx, jobDeps(resend), 'news.welcome', at(HOUR));
+        return { counts: result.counts, row: await stateOf(tx, id) };
+      });
+      const [sent] = resend.sent;
+      expect({
+        counts: outcome.counts,
+        to: sent?.to,
+        words: sent?.text.includes('on nettsavings.com'),
+        row: [outcome.row?.welcome_sent_at, outcome.row?.email],
+      }).toStrictEqual({
+        counts: { claimed: 1, sent: 1, failed: 0, given_up: 0, waiting: 0 },
+        to: email,
+        words: true,
+        row: [at(HOUR), null],
+      });
+    });
+
     it('never welcomes someone who withdrew before it went', async () => {
       const user = await person('news-welcome-withdrawn');
       const resend = fakeResend();

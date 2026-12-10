@@ -61,6 +61,7 @@ describe('the confirmation email', () => {
 
 describe('the welcome email', () => {
   const email = welcomeEmail({
+    kind: 'account',
     to: 'reader@nett.test',
     subscriberId: SUBSCRIBER,
     unsubscribeToken: UNSUBSCRIBE,
@@ -92,10 +93,33 @@ describe('the welcome email', () => {
   });
 });
 
+describe('the footer subscriber’s welcome', () => {
+  const footer = welcomeEmail({
+    kind: 'footer',
+    to: 'reader@nett.test',
+    subscriberId: SUBSCRIBER,
+    unsubscribeToken: UNSUBSCRIBE,
+    links: LINKS,
+  });
+
+  it('says where they subscribed and promises no tips for banks they never picked', () => {
+    expect(footer.text).toContain('on nettsavings.com');
+    expect(footer.text).not.toMatch(/banks you picked/u);
+  });
+
+  it('carries the same one-click unsubscribe and is sent once per subscriber', () => {
+    expect([footer.headers['List-Unsubscribe-Post'], footer.idempotencyKey]).toStrictEqual([
+      'List-Unsubscribe=One-Click',
+      `news-welcome-${SUBSCRIBER}`,
+    ]);
+  });
+});
+
 describe('both emails', () => {
   const both = [
     confirmationEmail({ to: 'reader@nett.test', token: TOKEN, pendingId: PENDING, links: LINKS }),
     welcomeEmail({
+      kind: 'account',
       to: 'reader@nett.test',
       subscriberId: SUBSCRIBER,
       unsubscribeToken: UNSUBSCRIBE,

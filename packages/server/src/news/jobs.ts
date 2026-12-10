@@ -3,7 +3,8 @@
  *
  * - news.sync_contacts: every subscriber whose state Resend has not heard yet gets its contact
  *   created, updated, replaced (an account's address changed) or unsubscribed (sync.ts).
- * - news.welcome: the welcome email after an onboarding opt-in, inside the day's cap; over it, the
+ * - news.welcome: the welcome email after the first subscribe (onboarding, Settings or the footer),
+ *   inside the day's cap; over it, the
  *   rest wait for the next UTC day. A refused send is given back to the day; after 7 days without
  *   success a welcome is given up (it is no longer a welcome).
  * - news.resend_deletions: the Resend contacts deleted accounts left (`resend_contact` follow-ups,
@@ -89,6 +90,7 @@ async function welcomeOne(ctx: JobContext, deps: NewsJobDeps, row: NewsWelcomeRo
   }
   if (!(await reserveNewsSend(ctx.sql, 'welcomes', ctx.now, deps.dailyCap))) return 'over_cap';
   const message = welcomeEmail({
+    kind: row.footer ? 'footer' : 'account',
     to: row.email,
     subscriberId: row.id,
     unsubscribeToken: await unsubscribeToken(deps.tokenSecret, row.id),

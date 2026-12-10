@@ -174,19 +174,35 @@ export function confirmationEmail(input: {
   };
 }
 
-/** The welcome after an onboarding opt-in: once per subscriber (its id is the idempotency key). */
+/**
+ * The welcome's words for who subscribed: an account (tips for the banks it picked) or an address
+ * from the website's footer (no bank picks, so news only). Copy pending approval.
+ */
+const WELCOME_WORDS = {
+  account: {
+    intro:
+      'You are subscribed to Nett news. Nett will send you tips for the banks you picked, and a note when something new arrives.',
+    why: 'You get this because you asked for tips and Nett news in your Nett account.',
+  },
+  footer: {
+    intro: 'You are subscribed to Nett news. Nett will send you a note when something new arrives.',
+    why: 'You get this because you asked for Nett news on nettsavings.com.',
+  },
+} as const;
+
+/** The welcome, once per subscriber (its id is the idempotency key), after the first subscribe. */
 export function welcomeEmail(input: {
   to: string;
   subscriberId: string;
   unsubscribeToken: string;
   links: NewsLinks;
+  /** An account, or an address that subscribed in the footer. */
+  kind: 'account' | 'footer';
 }): OutgoingEmail {
   const page = unsubscribePage(input.links, input.unsubscribeToken);
   const app = trimSlash(input.links.app);
-  const intro =
-    'Thanks for saving your Nett account. Nett will send you tips for the banks you picked, and a note when something new arrives.';
+  const { intro, why } = WELCOME_WORDS[input.kind];
   const privacy = 'These emails never include your balances or your spending.';
-  const why = 'You get this because you asked for tips and Nett news when you saved your account.';
   return {
     from: NEWS_FROM,
     to: input.to,
@@ -194,7 +210,7 @@ export function welcomeEmail(input: {
     subject: 'Welcome to Nett news',
     html: html({
       title: 'Welcome to Nett news',
-      preview: 'Tips for your banks, and what is new in Nett.',
+      preview: 'What is new in Nett, and how to stop it.',
       heading: 'You are on the list',
       paragraphs: [intro, privacy],
       button: { label: 'Open Nett', href: app },

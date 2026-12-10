@@ -236,7 +236,7 @@ describe('news footer', () => {
     });
   });
 
-  it('confirms once: records the consent, makes the contact, drops the address; a second tap says confirmed', async () => {
+  it('confirms once: records the consent, makes the contact, keeps the address for the welcome; a second tap says confirmed', async () => {
     const resend = fakeResend();
     const at = ownDay();
     const email = own('news-confirm');
@@ -255,6 +255,7 @@ describe('news footer', () => {
         email: subscriber?.email,
         contact: subscriber?.resend_contact_id,
         synced: subscriber?.synced_revision === subscriber?.revision,
+        welcomeDue: subscriber?.welcome_due_at,
       },
       consents: await consentsOf(subscriber?.id),
       contact: { unsubscribed: contact?.unsubscribed, properties: contact?.properties },
@@ -262,7 +263,14 @@ describe('news footer', () => {
     }).toStrictEqual({
       first: 'confirmed',
       again: 'confirmed',
-      subscriber: { state: 'subscribed', email: null, contact: contact?.id, synced: true },
+      // The address stays until the welcome goes (D-189 as amended), then goes too.
+      subscriber: {
+        state: 'subscribed',
+        email,
+        contact: contact?.id,
+        synced: true,
+        welcomeDue: new Date(at.getTime() + 60_000),
+      },
       consents: [
         { state: 'subscribed', source: 'footer', consent_version: VERSION, reason: null, owner_id: null },
       ],

@@ -43,7 +43,7 @@ create table nett.news_subscribers (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid unique references auth.users (id) on delete cascade,
   email_hash text unique check (email_hash ~ '^[0-9a-f]{64}$'),
-  -- A footer subscriber's address, only until Resend holds it.
+  -- A footer subscriber's address, only until Resend holds it and the welcome is done.
   email text check (
     email is null
     or (length(email) between 3 and 254 and email = lower(email) and email !~ '[[:space:][:cntrl:]]')
@@ -66,7 +66,7 @@ create table nett.news_subscribers (
   properties_checked_at timestamptz,
   sync_attempts integer not null default 0 check (sync_attempts >= 0),
   sync_error text check (sync_error is null or sync_error ~ '^[A-Za-z0-9_.:-]{1,64}$'),
-  -- The welcome email after an onboarding opt-in (accounts only): due, sent, failed tries.
+  -- The welcome email, once, after the first subscribe from anywhere: due, sent, failed tries.
   welcome_due_at timestamptz,
   -- When the welcome was first due: retries move welcome_due_at, never this, so a welcome that keeps
   -- failing is given up 7 days after it, as every job gives up.
@@ -76,8 +76,7 @@ create table nett.news_subscribers (
   created_at timestamptz not null,
   constraint news_subscribers_who check (num_nonnulls(owner_id, email_hash) = 1),
   constraint news_subscribers_email_footer_only check (email is null or owner_id is null),
-  constraint news_subscribers_synced check (synced_revision <= revision),
-  constraint news_subscribers_welcome check (welcome_due_at is null or owner_id is not null)
+  constraint news_subscribers_synced check (synced_revision <= revision)
 );
 create index news_subscribers_sync_due_idx on nett.news_subscribers (next_sync_at)
   where synced_revision < revision;
@@ -275,8 +274,9 @@ $$;
 -- Records one consent change for a subscriber (locked here): a consent row and the subscriber's
 -- new state, when nett.news_change_applies says it applies. `p_reaffirm`: a subscribe that changes
 -- nothing is still recorded (a confirmed footer signup is an act of consent with its own wording).
--- A change Resend must hear about bumps the revision and makes the sync due at once. A withdrawal
--- cancels a welcome not yet sent, and drops a footer address Resend never received.
+-- A change Resend must hear about bumps the revision and makes the sync due at once. A subscribe
+-- makes the welcome due, once ever (D-189 as amended); a withdrawal cancels a welcome not yet sent
+-- and drops a footer address (Resend's contact, if any, is reached by its id).
 -- Returns whether the state changed.
 create function nett.news_record(
   p_subscriber uuid, p_state text, p_source text, p_version text, p_reason text, p_at timestamptz,
@@ -307,8 +307,12 @@ begin
     next_sync_at = p_at,
     sync_attempts = 0,
     sync_error = null,
-    welcome_due_at = case when p_state = 'withdrawn' then null else welcome_due_at end,
-    email = case when p_state = 'withdrawn' and resend_contact_id is null then null else email end
+    welcome_due_at = case when p_state = 'withdrawn' then null
+                          when welcome_sent_at is null then coalesce(welcome_due_at, p_at)
+                          else welcome_due_at end,
+    welcome_first_due_at = case when p_state = 'subscribed' and welcome_sent_at is null and welcome_due_at is null
+                                then p_at else welcome_first_due_at end,
+    email = case when p_state = 'withdrawn' then null else email end
   where id = p_subscriber;
   return true;
 end $$;
@@ -408,7 +412,7 @@ create trigger nett_news_subscriber_deleted after delete on nett.news_subscriber
 --   'unchanged'         the state already was that; nothing written;
 --   'email_unconfirmed' an opt-in for an account whose address is not confirmed: nothing written;
 --   'demo'              an opt-in from the demo workspace: nothing written.
--- A withdrawal is always accepted. An onboarding opt-in makes the welcome email due once.
+-- A withdrawal is always accepted. A first subscribe makes the welcome email due (news_record).
 -- Returns the outcome and the state afterwards (null: never subscribed).
 create function nett.news_record_my_consent(
   p_opt_in boolean, p_source text, p_version text, p_at timestamptz
@@ -451,10 +455,6 @@ begin
   end if;
   v_changed := nett.news_record(v_id, case when p_opt_in then 'subscribed' else 'withdrawn' end,
                                 p_source, p_version, null, p_at, false);
-  if v_changed and p_opt_in and p_source = 'onboarding' then
-    update nett.news_subscribers s set welcome_due_at = p_at, welcome_first_due_at = p_at
-    where s.id = v_id and s.welcome_sent_at is null;
-  end if;
   return query select case when v_changed then 'recorded' else 'unchanged' end,
                       (select s.state from nett.news_subscribers s where s.id = v_id);
 end $$;
@@ -563,7 +563,7 @@ begin
       v_sub := nett.news_new_subscriber(null, v_pending.email_hash, v_pending.email, p_now);
     else
       update nett.news_subscribers s set email = v_pending.email
-      where s.id = v_sub and s.resend_contact_id is null;
+      where s.id = v_sub and (s.resend_contact_id is null or s.welcome_sent_at is null);
     end if;
   end if;
   perform nett.news_record(v_sub, 'subscribed', 'footer', v_pending.consent_version, null, p_now, true);
@@ -800,7 +800,7 @@ begin
     synced_properties = p_synced_properties,
     resend_contact_id = p_contact_id,
     contact_email_hash = case when p_contact_id is null then null else p_contact_email_hash end,
-    email = case when p_contact_id is null then email else null end,
+    email = case when p_contact_id is not null and welcome_due_at is null then null else email end,
     sync_attempts = 0,
     sync_error = null,
     next_sync_at = case when revision > p_revision then p_now else next_sync_at end
@@ -816,10 +816,11 @@ language sql security definer set search_path = '' as $$
   where id = p_id and synced_revision < revision
 $$;
 
--- Claims up to p_limit welcome emails due (subscribed accounts, never sent), each leased for 15
--- minutes: the subscriber, its address, the failed tries so far, and when it was first due.
+-- Claims up to p_limit welcome emails due (subscribed, never sent), each leased for 15 minutes: the
+-- subscriber, its address (an account's, or a footer address kept for it), the failed tries so far,
+-- when it was first due, and whether it is a footer subscriber (no bank picks: a shorter welcome).
 create function nett.news_claim_welcome(p_now timestamptz, p_limit integer)
-returns table (id uuid, email text, attempts integer, due_since timestamptz)
+returns table (id uuid, email text, attempts integer, due_since timestamptz, footer boolean)
 language plpgsql security definer set search_path = '' as $$
 begin
   if p_limit is null or p_limit < 1 or p_limit > 500 then
@@ -830,25 +831,27 @@ begin
       select s.id, s.welcome_due_at, coalesce(s.welcome_first_due_at, s.welcome_due_at) as first_due
       from nett.news_subscribers s
       where s.welcome_due_at <= p_now and s.welcome_sent_at is null and s.state = 'subscribed'
-        and s.owner_id is not null
       order by s.welcome_due_at, s.id
       limit p_limit
       for update skip locked
     ), leased as (
       update nett.news_subscribers s set welcome_due_at = p_now + interval '15 minutes'
       from due where s.id = due.id
-      returning s.id, s.owner_id, s.welcome_attempts, due.welcome_due_at as was_due, due.first_due
+      returning s.id, s.owner_id, s.email, s.welcome_attempts, due.welcome_due_at as was_due, due.first_due
     )
-    select l.id, (select lower(u.email) from auth.users u where u.id = l.owner_id), l.welcome_attempts, l.first_due
+    select l.id, coalesce(l.email, (select lower(u.email) from auth.users u where u.id = l.owner_id)),
+      l.welcome_attempts, l.first_due, l.owner_id is null
     from leased l
     order by l.was_due, l.id;
 end $$;
 
--- The welcome email went (or, `p_sent` false, is given up): it is never due again.
+-- The welcome email went (or, `p_sent` false, is given up): it is not due again, and a footer
+-- address goes once Resend holds the contact.
 create function nett.news_finish_welcome(p_id uuid, p_sent boolean, p_at timestamptz) returns void
 language sql security definer set search_path = '' as $$
   update nett.news_subscribers
-  set welcome_sent_at = case when p_sent then p_at else welcome_sent_at end, welcome_due_at = null
+  set welcome_sent_at = case when p_sent then p_at else welcome_sent_at end, welcome_due_at = null,
+      email = case when resend_contact_id is not null then null else email end
   where id = p_id
 $$;
 
