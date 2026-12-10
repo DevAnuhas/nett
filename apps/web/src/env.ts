@@ -43,7 +43,8 @@ const serverSchema = publicSchema.extend({
     const problem = databaseUrlProblem(value);
     if (problem !== null) ctx.addIssue({ code: 'custom', message: problem });
   }),
-  SUPABASE_SECRET_KEY: z.string().min(10),
+  // Trimmed as the functions trim theirs: the PDF function's key is derived from it (D-135).
+  SUPABASE_SECRET_KEY: z.string().trim().min(10),
   VAPID_PRIVATE_KEY: z.string().min(10).optional(),
   VAPID_SUBJECT: z.string().min(5).optional(),
   CRON_SECRET: z.string().min(24).optional(),

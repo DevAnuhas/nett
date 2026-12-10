@@ -4,6 +4,7 @@
  * codes or invisible separators introduced when text is copied. Preserve ordinary words and
  * short unmasked numbers such as store numbers.
  */
+import { replaceInLetterRuns } from '@nett/core/parsers/shared/text.ts';
 import { PARSERS } from '@nett/core/parsers/index.ts';
 import { EXPLICIT_CODE_SIGNAL_SOURCE, OTP_SIGNAL_SOURCE } from '@nett/core/parsers/otp.ts';
 import { SHORTCUT_ALERT_PATTERN, shortcutRegExp } from '@nett/core/parsers/shortcut.ts';
@@ -256,6 +257,12 @@ export function withoutName(
       ranges.push({ start: word.index, end: word.index + word[0].length, replacement: keepMask ? '' : '#' });
     }
   }
-  const redacted = redact(text, recognized.offsets, ranges);
+  // A name word printed one letter at a time ("P E R E R A"), found anywhere inside the run, goes
+  // letter by letter, its spaces kept.
+  const redacted = replaceInLetterRuns(
+    redact(text, recognized.offsets, ranges),
+    (letters) => names.has(foldedWord(letters)),
+    () => (keepMask ? '' : '#'),
+  );
   return keepMask ? redacted : redacted.replaceAll(MARKS, '#');
 }

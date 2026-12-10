@@ -10,7 +10,7 @@ import type { CsvDelimiter } from '../parsers/shared/csv.ts';
 import type { DateFormat, RowOrder } from './dates.ts';
 import type { StatementSample } from './sample.ts';
 import type { StatementTable, TableContainer } from './table.ts';
-import { normLabel, rowLabels } from './table.ts';
+import { locateHeader, normLabel, rowLabels } from './table.ts';
 
 /** Bump when the template's shape changes: code reads only schemas it knows (§3.4). */
 export const STATEMENT_TEMPLATE_SCHEMA = 1;
@@ -74,6 +74,11 @@ export interface StatementTemplate {
   schema: typeof STATEMENT_TEMPLATE_SCHEMA;
   container: TableContainer;
   delimiter: CsvDelimiter | null;
+  /**
+   * PDF only: the version of the reader that made the cells (`pdf-1`). Column numbers mean
+   * something only to that reader, so a template is read only with a table of the same reader.
+   */
+  reader?: string;
   /** The header row's labels (normalised): a file matches when one of its rows equals this. */
   header: string[];
   columns: { date: number; valueDate: number | null; description: number[]; balance: number | null };
@@ -468,6 +473,23 @@ function amountColumns(amount: TemplateAmount): number[] {
   return [amount.column];
 }
 
+/** A PDF template's reader version (§3.2); nothing for other containers. */
+function readerOf(table: StatementTable): { reader?: string } {
+  return table.reader === null ? {} : { reader: table.reader };
+}
+
+/** Learning reads from where apply will find the heading again, never from another of its repeats. */
+function checkHeadingPosition(
+  header: readonly string[],
+  at: { sheet: number; row: number },
+  table: StatementTable,
+): void {
+  const found = locateHeader(header, table);
+  if (found === null || found.sheet !== at.sheet || found.row !== at.row) {
+    refuse('the heading is not the first one inside the heading window');
+  }
+}
+
 function build(
   out: StatementLayoutOutput,
   sample: StatementSample,
@@ -479,6 +501,7 @@ function build(
   if (row === undefined || headerCells === undefined) refuse('header_row');
   const header = rowLabels(headerCells);
   if (header.filter((h) => h !== '').length < 2) refuse('header has fewer than two labels');
+  checkHeadingPosition(header, { sheet: sample.sheet, row }, table);
   if (header.some((h) => h.length > MAX_LABEL * 2 || DIGIT_RUN.test(h))) refuse('header holds data');
   const amount = amountOf(out, header);
   const date = column(out.date_column, header, 'date');
@@ -526,6 +549,7 @@ function build(
       schema: STATEMENT_TEMPLATE_SCHEMA,
       container: table.container,
       delimiter: table.delimiter,
+      ...readerOf(table),
       header,
       columns: { date, valueDate, description, balance },
       amount,

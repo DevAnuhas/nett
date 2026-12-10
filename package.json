@@ -16,6 +16,7 @@
     "test": "vitest run --project core --project server-unit --project mcp-unit --project app-api-unit --project web",
     "test:db": "vitest run --project server-db --project mcp-db --project app-api-db",
     "test:all": "vitest run",
+    "test:deno": "(cd packages/core && deno test -A test/formats/pdf-golden.deno.ts test/formats/pdf-scan.deno.ts && deno run --v8-flags=--max-old-space-size=32 test/formats/pdf-scan-memory.deno.ts) && (cd packages/server && deno test -A test/unit/formats/learn-off.deno.ts)",
     "e2e": "playwright test",
     "db:start": "bun run bundle:functions && supabase start",
     "db:reset": "supabase db reset",
@@ -25,10 +26,10 @@
     "typecheck:tsc": "bun run typegen && tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
     "typegen": "bun --filter web typegen",
     "deno:types": "mkdir -p supabase/functions/_types && deno types > supabase/functions/_types/deno.d.ts",
-    "check:functions": "cd supabase/functions && deno check --allow-import=cdn.sheetjs.com ingest/index.ts mcp/index.ts app/index.ts billing/index.ts jobs/index.ts",
+    "check:functions": "cd supabase/functions && deno check --allow-import=cdn.sheetjs.com $(bun ../../scripts/functions.ts --index)",
     "bundle:functions": "scripts/bundle-functions.sh",
     "gen:vapid": "bun scripts/gen-vapid.ts",
-    "deploy:functions": "bun run bundle:functions && supabase functions deploy ingest mcp app billing jobs --use-api --import-map supabase/functions/deno.json"
+    "deploy:functions": "bun run bundle:functions && supabase functions deploy $(bun scripts/functions.ts) --use-api --import-map supabase/functions/deno.json"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

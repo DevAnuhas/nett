@@ -41,7 +41,7 @@ import { boundDemoSignIn } from './demo.ts';
 import type { DemoConfig } from './demo.ts';
 import { countRequest, isFirstRefusal, overLimit, retryAfterSeconds } from './rate.ts';
 // oxlint-disable-next-line import/max-dependencies -- the handler wires every stage of a request: Start over's file clean-up (shared with the web) and the demo's sign-in included
-import { apiPath, matchRoute } from './routes.ts';
+import { apiPath, matchRoute, requestedCapability } from './routes.ts';
 import type {
   Call,
   Feature,
@@ -86,6 +86,13 @@ export interface AppApiOptions {
   ai?: OwnServices['ai'];
   /** Optional server-side dependency for the scripted contract tests. */
   explanationUseCases?: OwnServices['explanationUseCases'];
+  /**
+   * Reads a PDF for `POST /v1/imports?capability=statement-files-v1`: the PDF function
+   * (statement-files-client.ts httpPdfReader). Absent: a PDF that would be read answers 503.
+   */
+  readPdf?: OwnServices['readPdf'];
+  /** A test seam for statement uploads; production leaves it unset (routes.ts StatementSeams). */
+  statementSeams?: OwnServices['statementSeams'];
   /**
    * A test seam, never set from a request: the DB tests make Start over's counting fail on purpose.
    * Production leaves it unset (workspace.countStartOverThings).
@@ -289,7 +296,7 @@ async function handle(deps: Deps, auth: AppAuthConfig, req: Request): Promise<Re
   const url = new URL(req.url);
   const path = apiPath(url.pathname);
   if (path === null) return errorResponse({ code: 'not_found', message: 'No such endpoint.' });
-  const match = matchRoute(ROUTES, req.method, path);
+  const match = matchRoute(ROUTES, req.method, path, requestedCapability(url.searchParams));
   if (match.kind === 'not_found') return errorResponse({ code: 'not_found', message: 'Not found.' });
   if (match.kind === 'method_not_allowed') {
     return errorResponse(
@@ -344,6 +351,8 @@ export function createAppApiHandler(opts: AppApiOptions): (req: Request) => Prom
       accountDeletion: opts.accountDeletion ?? null,
       ai: opts.ai ?? null,
       explanationUseCases: opts.explanationUseCases,
+      ...(opts.readPdf === undefined ? {} : { readPdf: opts.readPdf }),
+      ...(opts.statementSeams === undefined ? {} : { statementSeams: opts.statementSeams }),
     },
     readEnv: {
       report: (error) => opts.onError?.(error),

@@ -7,8 +7,10 @@
  * removes the owner's name words before sending. Pure, never throws.
  */
 import { cellText } from '../parsers/shared/sheet.ts';
+import { replaceInLetterRuns } from '../parsers/shared/text.ts';
+import { isDateName, LETTER_WORD } from './date-names.ts';
 import type { Cell, StatementTable, TableContainer } from './table.ts';
-import { isBlankRow } from './table.ts';
+import { inHeaderWindow, isBlankRow, locateHeader, rowLabels } from './table.ts';
 
 /** At most this many non-empty rows above the header go in the sample. */
 export const SAMPLE_ROWS_ABOVE = 10;
@@ -41,122 +43,6 @@ const EMAIL = new RegExp(
  * Sinhala, a zero-width space), so 'FT1234ABCD' is one word and '1,250.00' is three.
  */
 const WORD = /[^\p{White_Space}\p{P}\p{S}]+/gu;
-/**
- * A word, for names: letters and marks (Sinhala and Tamil vowel signs are marks), joined only by
- * invisible format characters. Its edges are any other character, '_' and '.' included, so
- * '03_Nov_2026' has the word 'Nov' where \b found none.
- */
-const LETTER_WORD = /[\p{L}\p{M}]+(?:\p{Cf}+[\p{L}\p{M}]+)*/gu;
-const FORMAT_CHAR = /\p{Cf}/gu;
-
-/** Each month and weekday with its common short forms. */
-const ENGLISH_MONTHS = [
-  ['January', 'Jan'],
-  ['February', 'Feb'],
-  ['March', 'Mar'],
-  ['April', 'Apr'],
-  ['May'],
-  ['June', 'Jun'],
-  ['July', 'Jul'],
-  ['August', 'Aug'],
-  ['September', 'Sep', 'Sept'],
-  ['October', 'Oct'],
-  ['November', 'Nov'],
-  ['December', 'Dec'],
-].flat();
-const ENGLISH_DAYS = [
-  ['Monday', 'Mon'],
-  ['Tuesday', 'Tue', 'Tues'],
-  ['Wednesday', 'Wed', 'Weds'],
-  ['Thursday', 'Thu', 'Thur', 'Thurs'],
-  ['Friday', 'Fri'],
-  ['Saturday', 'Sat'],
-  ['Sunday', 'Sun'],
-].flat();
-/**
- * Gregorian months as written in Sri Lanka. April is usually written with a zero-width joiner
- * (U+200D) after the al-lakuna of ප්; here without one, since a word matches with or without it.
- */
-const SINHALA_MONTHS = [
-  'ජනවාරි', // January
-  'පෙබරවාරි', // February
-  'මාර්තු', // March
-  'අප්රේල්', // April
-  'මැයි', // May
-  'ජූනි', // June
-  'ජුනි', // June, short u
-  'ජූලි', // July
-  'ජුලි', // July, short u
-  'අගෝස්තු', // August
-  'සැප්තැම්බර්', // September
-  'ඔක්තෝබර්', // October
-  'නොවැම්බර්', // November
-  'දෙසැම්බර්', // December
-];
-/** Thursday, like April, is usually written with a zero-width joiner (U+200D) after බ්. */
-const SINHALA_DAYS = [
-  'ඉරිදා', // Sunday
-  'සඳුදා', // Monday
-  'අඟහරුවාදා', // Tuesday
-  'බදාදා', // Wednesday
-  'බ්රහස්පතින්දා', // Thursday
-  'සිකුරාදා', // Friday
-  'සෙනසුරාදා', // Saturday
-];
-/** Gregorian months, with the spellings Sri Lanka uses for February, August and October too. */
-const TAMIL_MONTHS = [
-  'ஜனவரி', // January
-  'பிப்ரவரி', // February
-  'பெப்ரவரி', // February, Sri Lanka
-  'மார்ச்', // March
-  'ஏப்ரல்', // April
-  'மே', // May
-  'ஜூன்', // June
-  'ஜூலை', // July
-  'ஆகஸ்ட்', // August
-  'ஓகஸ்ட்', // August, Sri Lanka
-  'செப்டம்பர்', // September
-  'அக்டோபர்', // October
-  'ஒக்டோபர்', // October, Sri Lanka
-  'நவம்பர்', // November
-  'டிசம்பர்', // December
-];
-/** Each weekday short and in full, with கிழமை (day) joined on as dates print it. */
-const TAMIL_DAYS = [
-  'ஞாயிறு', // Sunday
-  'ஞாயிற்றுக்கிழமை',
-  'திங்கள்', // Monday
-  'திங்கட்கிழமை',
-  'செவ்வாய்', // Tuesday
-  'செவ்வாய்க்கிழமை',
-  'புதன்', // Wednesday
-  'புதன்கிழமை',
-  'வியாழன்', // Thursday
-  'வியாழக்கிழமை',
-  'வெள்ளி', // Friday
-  'வெள்ளிக்கிழமை',
-  'சனி', // Saturday
-  'சனிக்கிழமை',
-];
-
-/**
- * How a word is looked up: without invisible format characters (a zero-width joiner or not), in
- * NFKC (a composed or decomposed vowel sign, full-width letters) and lower case.
- */
-function nameKey(word: string): string {
-  return word.replaceAll(FORMAT_CHAR, '').normalize('NFKC').toLowerCase();
-}
-
-const DATE_NAMES: ReadonlySet<string> = new Set(
-  [ENGLISH_MONTHS, ENGLISH_DAYS, SINHALA_MONTHS, SINHALA_DAYS, TAMIL_MONTHS, TAMIL_DAYS]
-    .flat()
-    .map((name) => nameKey(name)),
-);
-
-/** A month or weekday name or short form, in English, Sinhala or Tamil ('Nov', 'Saturday'). */
-export function isDateName(word: string): boolean {
-  return DATE_NAMES.has(nameKey(word));
-}
 
 /** Any one character (code point), line breaks included. */
 const CODE_POINT = /./gsu;
@@ -178,10 +64,16 @@ function maskEvery(text: string, mask: '#' | '@'): string {
  * inside a word included.
  */
 export function maskValues(text: string): string {
-  return text
+  const masked = text
     .replaceAll(EMAIL, '#')
     .replaceAll(WORD, (word) => (HAS_DIGIT.test(word) ? maskEvery(word, '#') : word))
     .replaceAll(LETTER_WORD, (word) => (isDateName(word) ? maskEvery(word, '@') : word));
+  // A month or day name printed one letter at a time ("N O V"), found anywhere inside the run.
+  return replaceInLetterRuns(
+    masked,
+    (letters) => isDateName(letters),
+    (unit) => maskEvery(unit, '@'),
+  );
 }
 
 /** What the model sees, and where each of its rows came from. */
@@ -193,6 +85,11 @@ export interface StatementSample {
   sheet: number;
   /** For each sample row, its row index in that sheet. */
   rowIndex: number[];
+  /**
+   * The row of the sheet the sample is anchored on: the heading apply will find again (§3.2), or
+   * null when no heading was found. Never sent.
+   */
+  headingRow: number | null;
 }
 
 /**
@@ -245,12 +142,19 @@ interface HeaderGuess {
   run: number;
 }
 
-/** The header-like row followed by the longest run of rows with digits (the transactions). */
-function guessHeader(rows: readonly Cell[][], filled: readonly number[]): HeaderGuess | null {
+/**
+ * The header-like row followed by the longest run of rows with digits (the transactions); only a
+ * row `canHead` allows (inside the heading window) may be the header, its run may go past it.
+ */
+function guessHeader(
+  rows: readonly Cell[][],
+  filled: readonly number[],
+  canHead: (row: number) => boolean,
+): HeaderGuess | null {
   let best: HeaderGuess | null = null;
   for (const [k, at] of filled.entries()) {
     const row = rows[at];
-    if (row === undefined || !looksLikeHeader(row)) continue;
+    if (row === undefined || !canHead(at) || !looksLikeHeader(row)) continue;
     let run = 0;
     for (const next of filled.slice(k + 1)) {
       const r = rows[next];
@@ -262,12 +166,18 @@ function guessHeader(rows: readonly Cell[][], filled: readonly number[]): Header
   return best;
 }
 
-function sampleOf(table: StatementTable, sheet: number, indexes: readonly number[]): StatementSample {
+function sampleOf(
+  table: StatementTable,
+  at: { sheet: number; headingRow: number | null },
+  indexes: readonly number[],
+): StatementSample {
+  const { sheet, headingRow } = at;
   const rows = table.sheets[sheet] ?? [];
   const width = Math.min(SAMPLE_COLUMNS, Math.max(0, ...indexes.map((i) => rows[i]?.length ?? 0)));
   return {
     container: table.container,
     sheet,
+    headingRow,
     rowIndex: [...indexes],
     rows: indexes.map((i) => Array.from({ length: width }, (_, c) => maskedCell(rows[i]?.[c]))),
   };
@@ -283,23 +193,37 @@ function sampleOf(table: StatementTable, sheet: number, indexes: readonly number
  * test reads these constants): change the two together.
  */
 export function statementSample(table: StatementTable): StatementSample | null {
-  let chosen: { sheet: number; guess: HeaderGuess; filled: number[] } | null = null;
+  const anchor = anchorOf(table);
+  if (anchor !== null) {
+    const filled = filledRows(table.sheets[anchor.sheet] ?? []);
+    const k = filled.indexOf(anchor.row);
+    const indexes = filled.slice(Math.max(0, k - SAMPLE_ROWS_ABOVE), k + 1 + SAMPLE_DATA_ROWS);
+    return sampleOf(table, { sheet: anchor.sheet, headingRow: anchor.row }, indexes);
+  }
   for (const [sheet, rows] of table.sheets.entries()) {
     const filled = filledRows(rows);
-    const guess = guessHeader(rows, filled);
-    if (guess !== null && (chosen === null || guess.run > chosen.guess.run)) {
-      chosen = { sheet, guess, filled };
+    if (filled.length > 0) {
+      return sampleOf(table, { sheet, headingRow: null }, filled.slice(0, SAMPLE_FALLBACK_ROWS));
     }
   }
-  if (chosen !== null) {
-    const { sheet, guess, filled } = chosen;
-    const k = filled.indexOf(guess.at);
-    const indexes = filled.slice(Math.max(0, k - SAMPLE_ROWS_ABOVE), k + 1 + SAMPLE_DATA_ROWS);
-    return sampleOf(table, sheet, indexes);
-  }
-  for (const [sheet, rows] of table.sheets.entries()) {
-    const filled = filledRows(rows);
-    if (filled.length > 0) return sampleOf(table, sheet, filled.slice(0, SAMPLE_FALLBACK_ROWS));
-  }
   return null;
+}
+
+/**
+ * Where the sample is anchored (§3.2): a PDF's table heading as its reader chose it; otherwise the
+ * heading guess with the longest run of data rows, found only inside the heading window and moved
+ * to the first row with the same labels, which is where apply finds it again (`locateHeader`).
+ */
+function anchorOf(table: StatementTable): { sheet: number; row: number } | null {
+  if (table.pdf !== null) {
+    return table.pdf.headingRow === null ? null : { sheet: 0, row: table.pdf.headingRow };
+  }
+  let chosen: { sheet: number; guess: HeaderGuess } | null = null;
+  for (const [sheet, rows] of table.sheets.entries()) {
+    const guess = guessHeader(rows, filledRows(rows), (row) => inHeaderWindow(table, row));
+    if (guess !== null && (chosen === null || guess.run > chosen.guess.run)) chosen = { sheet, guess };
+  }
+  if (chosen === null) return null;
+  const heading = table.sheets[chosen.sheet]?.[chosen.guess.at] ?? [];
+  return locateHeader(rowLabels(heading), table) ?? { sheet: chosen.sheet, row: chosen.guess.at };
 }
