@@ -10,7 +10,7 @@ import { loadSmsInput } from './sms-load.ts';
 import { accountFor, askUnsure } from './sms-unsure.ts';
 import { readSms, senderReader } from './sms-reading.ts';
 import type { LearnedReading, StoredSms } from './sms-reading.ts';
-import { captureShape, unreadRecord } from './sms-unread.ts';
+import { captureShape, unreadOf, unreadRecord } from './sms-unread.ts';
 import type { UnreadText } from './sms-unread.ts';
 import { setSmsStatus, writeSmsFeedOverlap, writeSmsPlan } from './sms-write.ts';
 import type { SmsWriteResult } from './sms-write.ts';
@@ -195,7 +195,7 @@ export async function processSms(
   const reading = preloaded?.parsed
     ? { parsed: preloaded.parsed, learned: preloaded.learned ?? null }
     : await readSms(ctx, parser, { sms, profile });
-  const unread = preloaded?.unread;
+  const unread = unreadOf(sms, preloaded?.unread);
   const meta = parseRecord(parser, reading.parsed, reading.learned, unread);
   const read = await notRead(ctx, sms, {
     parsed: reading.parsed,

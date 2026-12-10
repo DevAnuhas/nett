@@ -17,10 +17,26 @@ import {
   onlyStored,
   phone,
   questions,
+  onlyQuestionOf,
   questionsOf,
+  optionOf,
+  transactionsOf,
   send,
   storedBy,
 } from './sampath-kit.ts';
+
+/** A documented ComBank purchase on card 1234, read whole, two days before the cancel. */
+const READ_PURCHASE =
+  'Dear Cardholder, Purchase at SAMPLE BAKERY for LKR 720.00 on 24/11/26 02:34 PM has been authorised on your debit card ending #1234.';
+/** A Sampath alert, read whole on its own. */
+const SAMPATH_ALERT =
+  'LKR 610.00 debited from AC **0001 via POS at SAMPLE STORE 40000002 26/11/2026 13:58:10';
+/** A Sampath alert with a code after its time: it opens like one and reads no further. */
+const HELD_SAMPATH =
+  'LKR 640.00 debited from AC **0001 via POS at SAMPLE CAFE 40000001 26/11/2026 14:14:01 000000';
+/** Two alerts pasted together, each opening like its own bank's: the first decides. */
+const COMBANK_THEN_SAMPATH = `Dear Cardholder, Purchase at SAMPLE CAFE 482913 for LKR 895.00 on 17/11/26 02:34 PM has been authorised on your debit card ending #1234. ${SAMPATH_ALERT}`;
+const SAMPATH_THEN_COMBANK = `${HELD_SAMPATH} ${READ_PURCHASE}`;
 
 /** A ComBank cancel with a code in its merchant: its card reads, its merchant does not. */
 const UNREAD_CANCEL = 'YOUR TRANSACTION AT SAMPLE 482913 ON YOUR CARD ENDING WITH 1234 HAS BEEN CANCELLED.';
@@ -101,15 +117,40 @@ describe('ingest: ComBank alerts are read whole, else held masked', () => {
     await expect(questions(p)).resolves.toHaveLength(1);
   });
 
-  it('asks which purchase an unread cancel cancelled, after a held purchase was answered', async () => {
+  it('offers a read purchase on its card to an unread cancel, and never voids it', async () => {
     const p = await phone(users);
-    await send(p, heldPurchase('890.00'), 'COMBANK');
-    const { card, first } = await onlyQuestion(p);
-    await answer(p, card, first.id);
+    // Stamped two days before the cancel: inside the window a cancel looks back over.
+    await send(p, READ_PURCHASE, 'COMBANK');
+    const [purchase] = await transactionsOf(p);
     await expect(
       send(p, UNREAD_CANCEL, 'COMBANK', { receivedAt: '2026-11-26T14:20:00+05:30' }),
     ).resolves.toStrictEqual({ status: 'accepted' });
+    const card = await onlyQuestionOf(p, 'cancel_ambiguous');
+    expect(card.options.map((o) => o.action)).toContainEqual({
+      type: 'void_transaction',
+      transactionId: purchase?.id,
+    });
+    await expect(transactionsOf(p)).resolves.toStrictEqual([{ id: purchase?.id, state: 'estimated' }]);
+  });
+
+  it('asks an unread cancel on a card not yet added once its card is routed', async () => {
+    const p = await phone(users);
+    await send(p, UNREAD_CANCEL.replace('1234', '5678'), 'COMBANK');
+    const route = await onlyQuestionOf(p, 'route_account');
+    await answer(p, route, optionOf(route, 'route_account').id);
     await expect(questionsOf(p, 'cancel_ambiguous')).resolves.toHaveLength(1);
+  });
+
+  it.each([
+    ['a held ComBank purchase, a Sampath alert pasted after it', COMBANK_THEN_SAMPATH, 'COMBANK'],
+    ['a held Sampath alert, a ComBank alert pasted after it', SAMPATH_THEN_COMBANK, 'SAMPATHTXN'],
+  ])('holds %s under the bank it opens like', async (_name, text, bank) => {
+    const p = await phone(users);
+    await expect(send(p, text, 'Bank')).resolves.toStrictEqual({ status: 'accepted' });
+    await expect(storedBy(p)).resolves.toMatchObject([
+      { sender: bank, status: 'unrouted', masked: 'digits' },
+    ]);
+    await expect(questions(p)).resolves.toHaveLength(1);
   });
 
   it('asks an unread cancel from a contact’s name under ComBank’s id, its text masked', async () => {

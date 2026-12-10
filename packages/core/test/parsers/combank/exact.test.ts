@@ -164,6 +164,10 @@ describe('combank sms: only a phone number glued to its mask is no code', () => 
     ['glued to letters', 'MAXX482913 STORE'],
     ['with four digits before the mask', 'SAMPLE +1000****0000'],
     ['with five digits after the mask', 'SAMPLE +100****00000'],
+    ['with no plus', 'SAMPLE 100****0000'],
+    ['masked with x', 'SAMPLE +100xxxx0000'],
+    ['masked with dots', 'SAMPLE +100••••0000'],
+    ['glued to a letter', 'SAMPLE A+100****0000'],
   ])('a code %s is no merchant', (_name, merchant) => {
     expect(parseComBankSms(sms(PURCHASE(merchant)))).toStrictEqual({ type: 'unrecognised' });
   });
@@ -235,5 +239,13 @@ describe('combank sms: a cancel it cannot read', () => {
     ['a purchase', PURCHASE('SAMPLE CAFE 482913')],
   ])('gives nothing for %s', (_name, text) => {
     expect(readComBankUnreadCancel(sms(text))).toBeNull();
+  });
+});
+
+describe('combank sms: a held alert’s stamp is the first after its figure', () => {
+  it('takes no stamp when that one is no date, not a later one', () => {
+    const text =
+      'Dear Cardholder, Purchase at SAMPLE CAFE 482913 for LKR 850.00 on 31/02/26 02:34 PM has been authorised on your debit card ending #1234. Earlier alert on 10/11/26 09:00 AM';
+    expect(readComBankOpening(sms(text))?.occurredAt).toBeNull();
   });
 });

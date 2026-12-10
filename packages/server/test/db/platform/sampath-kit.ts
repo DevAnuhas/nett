@@ -128,6 +128,15 @@ export async function onlyStored(p: Phone): Promise<Stored> {
   return row;
 }
 
+/** The one open question of a kind this person was asked; throws unless there is exactly one. */
+export async function onlyQuestionOf(p: Phone, kind: string): Promise<QuestionCard> {
+  const [card, ...more] = await questionsOf(p, kind);
+  if (card === undefined || more.length > 0) {
+    throw new Error(`expected one ${kind} question`);
+  }
+  return card;
+}
+
 /** The open questions of one kind this person was asked. */
 export async function questionsOf(p: Phone, kind: string): Promise<QuestionCard[]> {
   const open = await asUser(p.user, async (ctx) => listOpenQuestions(ctx), { now: NOW });
@@ -178,4 +187,11 @@ export async function linesOn(p: Phone, account: string): Promise<{ amount: stri
     select amount_minor::text as amount, currency from nett.ledger_lines
     where owner_id = ${p.user.userId} and account_id = ${account}`;
   return [...lines];
+}
+
+/** Each transaction booked for this person, with its state. */
+export async function transactionsOf(p: Phone): Promise<{ id: string; state: string }[]> {
+  const rows = await testSql()<{ id: string; state: string }[]>`
+    select id, state::text as state from nett.transactions where owner_id = ${p.user.userId}`;
+  return [...rows];
 }

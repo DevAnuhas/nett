@@ -9,12 +9,19 @@ import { combank } from '@nett/core/parsers/banks/combank/index.ts';
 import { SAMPATH_SAMPLES } from '@nett/core/parsers/banks/sampath/fixtures/sms.ts';
 import { sampath } from '@nett/core/parsers/banks/sampath/index.ts';
 import type { BankParser, ParsedSms } from '@nett/core/types.ts';
-import { storedSmsText, unreadByPlugin, unreadRecord } from '../../../src/engine/sms-unread.ts';
+import {
+  matchesSignature,
+  storedSmsText,
+  unreadByPlugin,
+  unreadRecord,
+} from '../../../src/engine/sms-unread.ts';
 import type { UnreadText } from '../../../src/engine/sms-unread.ts';
 
 const HELD = `LKR 500.00 debited from AC **0001 via POS at SAMPLE CAFE 40000001\n26/11/2026 14:14:01 000000`;
 const AT = { receivedAt: '2026-11-26T14:15:00+05:30', timeZone: 'Asia/Colombo' };
 const UNREAD: ParsedSms = { type: 'unrecognised' };
+const COMBANK_DECLINE =
+  'Dear Cardholder, your card was declined due to insufficient funds. The attempted transaction amount was LKR 1,250.00 at SAMPLE 482913 LK on 26/11/26 02:10 PM.';
 
 function route(parser: BankParser, sender: string, parsed: ParsedSms, learned: unknown = null) {
   return { parser, parsed, learned, sender };
@@ -101,5 +108,28 @@ describe('unreadRecord', () => {
       masked: 'digits',
       stampedAt: '2026-11-26T14:26:30+05:30',
     });
+  });
+});
+
+describe('matchesSignature', () => {
+  it.each([
+    [
+      'an alert as the bank sends it',
+      'YOUR TRANSACTION AT SAMPLE 482913 ON YOUR CARD ENDING WITH 1234 HAS BEEN CANCELLED.',
+      true,
+    ],
+    ['an alert after ComBank’s greeting', COMBANK_DECLINE, true],
+    [
+      'an alert quoted after other words',
+      'fwd: YOUR TRANSACTION AT SAMPLE ON YOUR CARD ENDING WITH 1234 HAS BEEN CANCELLED. is this yours?',
+      false,
+    ],
+    [
+      'a message that only mentions one',
+      'haha Your transaction at the pharmacy on your card ending 1234 has been cancelled',
+      false,
+    ],
+  ])('reads %s as the bank’s: %s', (_name, text, expected) => {
+    expect(matchesSignature(combank, text)).toBe(expected);
   });
 });

@@ -204,14 +204,16 @@ function routeByContent(input: IngestSmsInput, places: Places, timeZone: string)
     });
   const readers = read.filter((r) => isSmsAlertType(r.parsed.type));
   if (readers.length > 0) return readers.length === 1 ? (readers[0] ?? null) : null;
-  // No bank reads it whole: one whose alert it opens like, or whose alert signature it matches (a
-  // decline or a cancel moves no money, so has no opening), is held or counted under its id (D-140).
+  // No bank reads it whole: the one whose alert it opens like holds it (D-139). Only when none
+  // does, the one whose alert signature it starts with (a decline or a cancel moves no money, so
+  // has no opening) counts or asks it under its id (D-140). Two of either, and none is guessed.
   const opened = read.filter((r) => {
     const sms = { text: input.text, sender: r.sender, receivedAt: input.receivedAt, timeZone };
-    return (r.parser.readSmsOpening?.(sms) ?? null) !== null || matchesSignature(r.parser, input.text);
+    return (r.parser.readSmsOpening?.(sms) ?? null) !== null;
   });
-  if (opened.length === 0) return null;
-  return opened.length === 1 ? (opened[0] ?? null) : UNCLAIMED;
+  const claimed = opened.length > 0 ? opened : read.filter((r) => matchesSignature(r.parser, input.text));
+  if (claimed.length === 0) return null;
+  return claimed.length === 1 ? (claimed[0] ?? null) : UNCLAIMED;
 }
 
 /**

@@ -147,7 +147,6 @@ function atmWithdrawal(g: Groups, timeZone: string): ComBankSms | null {
   };
 }
 
-/** The credit SMS has a time but no date: take the receive date, or the day before if the time is later. */
 /**
  * A credit's moment from its time alone: on the day it arrived, or the day before when that time is
  * later than the arrival (beyond two clocks' skew). Null when the arrival does not read.
@@ -227,7 +226,7 @@ const CANCEL_OPENING = new RegExp(
 /** The figure in the raw text, where it sits ('… for LKR 850.00', 'Credit for Rs. 5,000.00'). */
 const RAW_FIGURE = /\bfor\s+(?<figure>(?<ccy>[a-z]{3}|rs\.?)\s*\d[\d,]*\.\d{2})(?!\d)/diu;
 const CARD_NAMED = new RegExp(CARD, 'iu');
-const STAMPS = new RegExp(WHEN, 'giu');
+const STAMPS_ONE = new RegExp(WHEN, 'iu');
 /** Where a held ComBank alert's own text ends: another ComBank alert, or a Sampath one, begins. */
 const NEXT_ALERT =
   /(?<![a-z])(?:dear\s+cardholder|purchase\s+at|(?:cash\s+)?withdrawal\s+at|credit\s+for|your\s+card\s+was\s+declined|your\s+transaction\s+at)(?![a-z])/iu;
@@ -247,10 +246,11 @@ function heldStamp(out: boolean, own: string, receivedAt: string): string | null
     const clock = g === undefined ? null : parseClock(g.time ?? '', g.ampm);
     return clock === null ? null : creditMoment(clock, receivedAt, SRI_LANKA_TIME_ZONE);
   }
-  const read = [...own.matchAll(STAMPS)].map(({ groups }) =>
-    smsTimestamp(groups?.date ?? '', groups?.time ?? '', groups?.ampm, SRI_LANKA_TIME_ZONE),
-  );
-  return read.find((moment) => moment !== null) ?? null;
+  // Only the first: one that is no date gives no stamp (the arrival's day), never a later one.
+  const first = own.match(STAMPS_ONE)?.groups;
+  return first === undefined
+    ? null
+    : smsTimestamp(first.date ?? '', first.time ?? '', first.ampm, SRI_LANKA_TIME_ZONE);
 }
 
 /** The account an opening names: a purchase's or withdrawal's card, if printed; a credit's account. */

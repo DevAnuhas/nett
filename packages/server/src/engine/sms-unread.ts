@@ -8,6 +8,7 @@ import { maskedSmsBody } from '@nett/core/formats/stored-sms.ts';
 import { cleanText } from '@nett/core/parsers/shared/text.ts';
 import type { AccountRef, BankParser, ParsedSms, SmsOpening } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
+import type { StoredSms } from './sms-reading.ts';
 import { parserBySender } from './parsers.ts';
 import { setSmsStatus } from './sms-write.ts';
 
@@ -60,7 +61,24 @@ export function storedSmsText(text: string, unread: UnreadText | null): string {
  */
 export function unreadRecord(unread: UnreadText): Record<string, string> {
   const at = unread.opening?.stamp ?? null;
-  return { masked: 'digits', ...(at === null ? {} : { stampedAt: at }) };
+  const card = unread.cancel?.kind === 'card_last4' ? unread.cancel.value : null;
+  return {
+    masked: 'digits',
+    ...(at === null ? {} : { stampedAt: at }),
+    ...(card === null ? {} : { cancelCard: card }),
+  };
+}
+
+/**
+ * What processing reads of an unread text: ingest's own reading, else, for a stored masked text
+ * reprocessed later (a card routed), the cancel its record kept. Its masked text reads no further.
+ */
+export function unreadOf(sms: StoredSms, given: UnreadText | undefined): UnreadText | undefined {
+  if (given !== undefined) return given;
+  const card = sms.cancelCard ?? null;
+  return card === null
+    ? undefined
+    : { opening: null, cancel: { kind: 'card_last4', value: card }, shape: 'unlabelled' };
 }
 
 /** A text no single bank claims, read unmasked for its shape alone (D-139). */
@@ -77,10 +95,15 @@ export async function keepUnclaimed(ctx: Ctx, id: string, unread: UnreadText): P
   });
 }
 
-/** Whether a text matches one of a bank's alert signatures: its shape, read or not (D-140). */
+/**
+ * Whether a text starts as one of a bank's alerts, by its signatures: from its first word, past
+ * ComBank's own greeting, never an alert quoted after other words ('fwd: …', 'haha …', D-140).
+ */
 export function matchesSignature(parser: BankParser, text: string): boolean {
   const clean = cleanText(text);
   return Object.values(parser.smsAlertSignatures)
     .flat()
-    .some((source) => new RegExp(source, 'iu').test(clean));
+    .some((source) =>
+      new RegExp(String.raw`^\s*(?:dear\s+cardholder\s*,?\s*)?(?:${source})`, 'iu').test(clean),
+    );
 }
