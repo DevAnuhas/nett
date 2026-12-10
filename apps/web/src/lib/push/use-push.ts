@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, useTransition } from 'react';
 import { publicVapidKey } from '@/env';
 import { isIos } from '@/lib/pwa/install';
+import { subscribeNever } from '@/lib/use-hydrated';
 import { base64UrlToBytes, pushState, pushStateAtOnce, rememberedOnOff } from './keys';
 import type { PushEnvironmentAtOnce, PushState } from './keys';
 
@@ -58,13 +59,6 @@ function stateAtOnce(): PushState | null {
   return pushStateAtOnce(environmentNow()) ?? readRemembered();
 }
 
-/** Nothing to subscribe to: what stateAtOnce reads changes only through this hook. */
-function subscribeNever(): () => void {
-  return () => {
-    // Nothing to undo.
-  };
-}
-
 /** The server cannot know the device: "Checking this device.", as before. */
 function onServer(): null {
   return null;
@@ -85,6 +79,7 @@ async function detect(): Promise<PushState> {
  * Only a first visit's on or off waits for the subscription.
  */
 export function usePush() {
+  // Nothing to subscribe to: what stateAtOnce reads changes only through this hook.
   const atOnce = useSyncExternalStore(subscribeNever, stateAtOnce, onServer);
   const [checked, setChecked] = useState<PushState | null>(null);
   const [error, setError] = useState<string | null>(null);

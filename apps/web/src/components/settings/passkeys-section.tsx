@@ -52,8 +52,11 @@ export function PasskeysSection({ fixture, initial, today, demo }: PasskeysSecti
         </ul>
       ) : null}
       {error === null ? null : (
+        // Its text arrives once the page is live (ready), on the render that also enables its
+        // buttons: a screen reader announces an alert when text arrives in it, not one already there
+        // in the server's HTML (a list the server could not read).
         <p role="alert" className="text-sm font-medium text-attention">
-          {error}
+          {ready ? error : null}
         </p>
       )}
       {actions.canAdd ? (

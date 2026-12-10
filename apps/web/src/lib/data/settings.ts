@@ -5,6 +5,7 @@ import type { AccountKind } from '@nett/core/types.ts';
 import { access, accounts, ai, capture, formats, workspace } from '@nett/server';
 import type { MemoryFact } from '@nett/server/contracts-ai.ts';
 import type { BankSmsCapture } from '@nett/server/contracts-capture.ts';
+import { withinTime } from '@nett/server/deadline.ts';
 import type { StartOverLineText } from '@nett/server/workspace.ts';
 import type {
   AgentTokenView,
@@ -15,6 +16,7 @@ import type {
 } from '@nett/server/contracts.ts';
 import { FIXTURE_PASSKEYS, passkeyItem } from '@/lib/auth/passkey-items';
 import type { PasskeysRead } from '@/lib/auth/passkey-items';
+import { READ_ACQUIRE_TIMEOUT_MS } from '@/lib/server/db';
 import { logServerError } from '@/lib/server/log';
 import { LEARNING_OFF } from '@/lib/settings/learn-sms';
 import type { UnreadSmsView } from '@/lib/settings/learn-sms';
@@ -145,7 +147,46 @@ export async function loadStartOverCounts(): Promise<Loaded<StartOverLineText[]>
   });
 }
 
-/** Everything the Settings page shows, loaded together. Each part fails on its own. */
+/**
+ * How long Settings waits for its passkeys: as long as for its database reads, and no longer, so a
+ * Supabase Auth that does not answer never holds the whole page.
+ */
+export const PASSKEY_READ_TIMEOUT_MS = READ_ACQUIRE_TIMEOUT_MS;
+
+/** Supabase Auth's answer to `GET /passkeys` (`auth.passkey.list()`). */
+type PasskeyListAnswer =
+  | { data: Parameters<typeof passkeyItem>[0][]; error: null }
+  | { data: null; error: Error };
+
+/**
+ * The passkeys `list` answers, given up on after `ms` with "could not load": the section says so,
+ * and the rest of Settings renders. supabase-js takes no signal for this call, so a late answer is
+ * not cancelled, only dropped.
+ */
+export async function readPasskeys(
+  list: () => Promise<PasskeyListAnswer>,
+  ms: number,
+): Promise<PasskeysRead> {
+  try {
+    const { data, error } = await withinTime(
+      async () => list(),
+      ms,
+      () => new Error(`no Supabase Auth answer within ${ms} ms`),
+    );
+    if (error !== null) throw error;
+    return { ok: true, data: data.map((passkey) => passkeyItem(passkey)) };
+  } catch (error) {
+    logServerError('settings.passkeys', error);
+    return { ok: false, error: toUiError(error) };
+  }
+}
+
+/** This request's own passkeys, from Supabase Auth: the session's access token, in its cookies. */
+async function listOwnPasskeys(): Promise<PasskeyListAnswer> {
+  const supabase = await createSupabaseServer();
+  return supabase.auth.passkey.list();
+}
+
 /**
  * The signed-in person's passkeys, read with the rest of Settings so the section is final when it
  * shows: a skeleton that the list, or its absence, replaced after a network call moved every section
@@ -157,17 +198,10 @@ export async function loadPasskeys(): Promise<PasskeysRead> {
   if (viewer.kind === 'fixture') {
     return fixtureLoaded(viewer, (scenario) => (scenario === 'empty' ? [] : [...FIXTURE_PASSKEYS]));
   }
-  try {
-    const supabase = await createSupabaseServer();
-    const { data, error } = await supabase.auth.passkey.list();
-    if (error !== null) throw error;
-    return { ok: true, data: data.map((passkey) => passkeyItem(passkey)) };
-  } catch (error) {
-    logServerError('settings.passkeys', error);
-    return { ok: false, error: toUiError(error) };
-  }
+  return readPasskeys(listOwnPasskeys, PASSKEY_READ_TIMEOUT_MS);
 }
 
+/** Everything the Settings page shows, loaded together. Each part fails on its own. */
 export async function loadSettings() {
   const [
     viewer,

@@ -2,10 +2,14 @@
 import { useSyncExternalStore } from 'react';
 
 function unsubscribe(): void {
-  // Nothing to undo: once true, the value never changes.
+  // Nothing to undo: nothing was subscribed to.
 }
 
-function subscribe(): () => void {
+/**
+ * useSyncExternalStore's subscribe for a value with nothing to listen to: one that differs only
+ * between the server (and hydration) and the client, or changes only through its own hook.
+ */
+export function subscribeNever(): () => void {
   return unsubscribe;
 }
 
@@ -18,5 +22,6 @@ const onServer = (): boolean => false;
  * this is true. Components that mount later (client navigation) get true at once: no flicker.
  */
 export function useHydrated(): boolean {
-  return useSyncExternalStore(subscribe, onClient, onServer);
+  // Once true, the value never changes.
+  return useSyncExternalStore(subscribeNever, onClient, onServer);
 }

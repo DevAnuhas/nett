@@ -5,7 +5,9 @@
  * network call moved every section below it: on a phone, Start over moved 76 px between a press and
  * its release, and the press was lost (J16).
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PasskeyItem, PasskeysRead } from '@/lib/auth/passkey-items';
 import { deferred } from '@/lib/testing/deferred';
@@ -40,6 +42,8 @@ function skeletons(): number {
 describe('<PasskeysSection>', () => {
   afterEach(() => {
     cleanup();
+    // What a hydration test put in the page, even when it failed before taking it out.
+    document.body.replaceChildren();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -70,5 +74,26 @@ describe('<PasskeysSection>', () => {
       0,
       0,
     ]);
+  });
+
+  it('announces a failed read: its alert is empty in the server HTML and filled once the page is live', async () => {
+    stubNetwork();
+    const page = <PasskeysSection fixture={false} today="2026-12-10" demo={false} initial={UNREAD} />;
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(page);
+    document.body.append(container);
+    // A screen reader announces an alert when text arrives in it, not one already there at load.
+    const before = within(container).getByRole('alert').textContent;
+    const root = await act(async () => hydrateRoot(container, page));
+    try {
+      expect([before, within(container).getByRole('alert').textContent]).toStrictEqual([
+        '',
+        'Passkeys could not be loaded.',
+      ]);
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+    }
   });
 });
