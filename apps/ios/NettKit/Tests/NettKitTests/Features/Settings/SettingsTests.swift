@@ -419,6 +419,17 @@ struct AgentsTests {
 struct PasskeysTests {
   let clock = TestClock()
 
+  @Test("the preview's passkeys: two synthetic ones listed, and every change fails as offline")
+  func previewSample() async {
+    let (_, sessions, _, _) = Shell.auth([], clock: clock)
+    let model = PasskeysModel(account: .sample(sessions: sessions), isDemo: false)
+    await model.load()
+    #expect(model.items?.map(\.friendlyName) == ["Sample iPhone", "Sample Mac"])
+    #expect(model.error == nil)
+    let renamed = await model.rename(model.items?.first ?? PasskeyInfo(id: "x", friendlyName: nil, createdAt: "", lastUsedAt: nil), to: "Work phone")
+    #expect(!renamed, "a change reaches no server in the preview")
+  }
+
   func model(_ replies: [RecordingTransport.Reply], isDemo: Bool = false) -> (PasskeysModel, RecordingTransport) {
     let (client, sessions, transport, _) = Shell.auth(replies, clock: clock)
     return (PasskeysModel(account: PasskeyAccount(client: client, sessions: sessions), isDemo: isDemo), transport)

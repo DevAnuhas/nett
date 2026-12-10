@@ -23,6 +23,9 @@ struct NettApp: App {
             .environment(\.opensAccountEditForPreview, accountEdit != nil)
             .task {
               await shell.signInForPreview()
+              // This iPhone registers as a capture device after sign-in; waiting for it makes every
+              // capture show the same phones and the same activity (review of #117, 10 Dec 2026).
+              await shell.gate.waitForDeviceSetup()
               shell.syncQuestions()
               await shell.questions?.load()
               if let accountEdit, let isSpendable = accountEdit.isSpendable {

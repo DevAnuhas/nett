@@ -18,14 +18,27 @@ public struct PasskeyAccount: Sendable {
     self.sessions = sessions
   }
 
-  /// Previews: every call fails as if offline.
-  public static func offline(sessions: SessionManager) -> PasskeyAccount {
+  /// Previews (the screen tour): the list is two synthetic passkeys, so a capture shows the list and
+  /// not "No connection" (review of #117, 10 Dec 2026); renaming, removing and adding fail as if
+  /// offline.
+  public static func sample(sessions: SessionManager) -> PasskeyAccount {
     PasskeyAccount(
       client: GoTrueClient(
         config: NettConfig.preview.goTrue(publishableKey: "preview"),
-        transport: RecordingTransport(handler: { _ in .failure(.offline) })),
+        transport: RecordingTransport(handler: { request in
+          request.httpMethod == "GET" && request.url?.path.hasSuffix("/passkeys") == true
+            ? .json(200, PasskeyAccount.samplePasskeys) : .failure(.offline)
+        })),
       sessions: sessions)
   }
+
+  /// Two synthetic passkeys, as GoTrue lists them.
+  static let samplePasskeys = """
+    [{"id":"0b000000-0000-4000-8000-000000000001","friendly_name":"Sample iPhone",\
+    "created_at":"2026-11-12T08:30:00Z","last_used_at":"2026-12-03T05:00:00Z"},\
+    {"id":"0b000000-0000-4000-8000-000000000002","friendly_name":"Sample Mac",\
+    "created_at":"2026-11-20T10:15:00Z","last_used_at":null}]
+    """
 
   public func list() async throws(AuthError) -> [PasskeyInfo] {
     try await withToken { token throws(AuthError) in try await client.listPasskeys(accessToken: token) }

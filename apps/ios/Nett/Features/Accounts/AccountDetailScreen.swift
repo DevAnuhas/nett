@@ -345,7 +345,8 @@ private struct AccountEditSheet: View {
       }
       if let kind {
         let copy = InstitutionSearch.copy(kind)
-        Section(copy.label) {
+        // No section header: the row's own label already says "Bank" (or "Wallet").
+        Section {
           NavigationLink {
             InstitutionPicker(
               kind: kind, options: list.options(kind), state: list.state, needsLoad: list.needsLoad, retry: list.load,

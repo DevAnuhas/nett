@@ -17,8 +17,7 @@ struct RowSourceScanTests {
   static let chevronComponent = "Nett/Components/RowChevron.swift"
   static let retryComponent = "Nett/Components/LoadFailed.swift"
 
-  /// Files another builder owns that still draw their own chevron or plain "Try again", from before
-  /// these rules: remove a file once it uses the shared view. No other file may.
+  // No file is exempt: every chevron is `RowChevron` and every "Try again" is `RetryButton`.
 
   static func sources() throws -> [SwiftSource] { try SwiftSource.files(in: folders) }
 
