@@ -104,11 +104,9 @@ async function revenueCatDeletions(ctx: JobContext, port: RevenueCatPort): Promi
   return runFollowups(ctx, {
     kind: 'revenuecat_customer',
     perRun: DELETIONS_PER_RUN,
-    ownerOf: (subject) => (isAppUserId(subject) ? subject : null),
-    act: async (subject, signal) => {
-      await port.deleteCustomer(subject, { signal });
-      return 'done';
-    },
+    read: (subject) => (isAppUserId(subject) ? { ownerId: subject, item: subject } : null),
+    act: async (customer, signal) =>
+      (await port.deleteCustomer(customer, { signal })) === 'absent' ? 'already_gone' : 'done',
     isStop: isAborted,
     askedWaitMs: (error) => (error instanceof RevenueCatError ? error.retryAfterMs : null),
     isRateLimited,

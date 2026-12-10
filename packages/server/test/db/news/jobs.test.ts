@@ -381,7 +381,7 @@ describe('news jobs', () => {
         leaving: outcome.leaving,
         contacts: [resend.contacts.has(kept.id), resend.contacts.has(gone.id)],
       }).toStrictEqual({
-        counts: { claimed: 2, done: 1, skipped: 1, failed: 0, given_up: 0 },
+        counts: { claimed: 2, done: 1, already_gone: 0, skipped: 1, failed: 0, given_up: 0 },
         staying: [{ subject: `${staying.userId}:${kept.id}`, attempts: 0, given_up: false }],
         leaving: [],
         contacts: [true, false],
@@ -399,12 +399,12 @@ describe('news jobs', () => {
         return { counts: result.counts, left: await followupsOf(tx, user.userId) };
       });
       expect(outcome).toStrictEqual({
-        counts: { claimed: 1, done: 0, skipped: 0, failed: 1, given_up: 0 },
+        counts: { claimed: 1, done: 0, already_gone: 0, skipped: 0, failed: 1, given_up: 0 },
         left: [{ subject: `${user.userId}:contact-c`, attempts: 1, given_up: false }],
       });
     });
 
-    it('retries after Resend fails, and counts a contact Resend no longer has as done', async () => {
+    it('retries after Resend fails, and counts a contact Resend no longer has as already gone', async () => {
       const [failing, missing] = await Promise.all([person('news-del-fail'), person('news-del-missing')]);
       const resend = fakeResend();
       resend.failNext('delete', resendOutage());
@@ -420,7 +420,7 @@ describe('news jobs', () => {
         };
       });
       expect(outcome).toStrictEqual({
-        result: { counts: { claimed: 2, done: 1, skipped: 0, failed: 1, given_up: 0 } },
+        result: { counts: { claimed: 2, done: 0, already_gone: 1, skipped: 0, failed: 1, given_up: 0 } },
         failing: [{ subject: `${failing.userId}:contact-a`, attempts: 1, given_up: false }],
         missing: [],
       });

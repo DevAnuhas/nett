@@ -160,13 +160,12 @@ async function contactDeletions(ctx: JobContext, deps: NewsJobDeps): Promise<Job
   return runFollowups(ctx, {
     kind: 'resend_contact',
     perRun: CONTACT_DELETIONS_PER_RUN,
-    ownerOf: (subject) => readContactSubject(subject)?.ownerId ?? null,
-    act: async (subject, signal) => {
+    read: (subject) => {
       const parsed = readContactSubject(subject);
-      if (parsed === null) throw new RangeError('news: not a resend_contact subject');
-      await deps.resend.deleteContact(parsed.contactId, { signal });
-      return 'done';
+      return parsed === null ? null : { ownerId: parsed.ownerId, item: parsed.contactId };
     },
+    act: async (contactId, signal) =>
+      (await deps.resend.deleteContact(contactId, { signal })) === 'absent' ? 'already_gone' : 'done',
     isStop: isResendStop,
     askedWaitMs: resendWaitMs,
     isRateLimited: isResendRateLimited,

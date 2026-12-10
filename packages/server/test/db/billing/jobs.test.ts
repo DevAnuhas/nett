@@ -98,7 +98,7 @@ describe('billing’s hourly jobs', () => {
       const run = await runBilling(store, 'billing.revenuecat_deletions', at(HOUR));
       expect(run).toStrictEqual({
         outcome: 'ok',
-        counts: { claimed: 1, done: 1, skipped: 0, failed: 0, given_up: 0 },
+        counts: { claimed: 1, done: 1, already_gone: 0, skipped: 0, failed: 0, given_up: 0 },
       });
       expect(store.deletes).toStrictEqual([gone]);
       await expect(followup(gone)).resolves.toBeNull();
@@ -119,12 +119,12 @@ describe('billing’s hourly jobs', () => {
       await admin`delete from nett.deletion_followups where kind = 'revenuecat_customer' and subject = ${live}`;
     });
 
-    it('counts a customer RevenueCat no longer has as deleted', async () => {
+    it('counts a customer RevenueCat no longer has as already gone, apart from deleted', async () => {
       const gone = await queued('job-absent', at(0), true);
       const store = fakeRevenueCat();
       store.answerDelete(gone, 'absent');
       const run = await runBilling(store, 'billing.revenuecat_deletions', at(HOUR));
-      expect(run.counts).toMatchObject({ done: 1 });
+      expect(run.counts).toMatchObject({ done: 0, already_gone: 1 });
       await expect(followup(gone)).resolves.toBeNull();
     });
 
@@ -189,7 +189,14 @@ describe('billing’s hourly jobs', () => {
       const store = fakeRevenueCat();
       store.answerDelete(gone, new RevenueCatError('aborted'));
       const run = await runBilling(store, 'billing.revenuecat_deletions', at(HOUR));
-      expect(run.counts).toStrictEqual({ claimed: 1, done: 0, skipped: 0, failed: 0, given_up: 0 });
+      expect(run.counts).toStrictEqual({
+        claimed: 1,
+        done: 0,
+        already_gone: 0,
+        skipped: 0,
+        failed: 0,
+        given_up: 0,
+      });
       await expect(followup(gone)).resolves.toMatchObject({
         attempts: 0,
         last_error: null,
