@@ -263,6 +263,21 @@ export const PICTURE_VECTORS: readonly PictureVector[] = [
     ),
   },
   {
+    why: 'several unknown keys in one object are listed in code-point order, never in the order sent',
+    // JavaScript keeps integer-like keys first ('9', '10'); UTF-16 order would put the house (U+1F3E0)
+    // before the fullwidth A (U+FF21). Code points: '10' < '9' < 'Beta' < 'alpha' < 'zeta' < U+FF21 < U+1F3E0.
+    input: usualWith({ zeta: 1, '\u{1F3E0}': 2, alpha: 3, '\uFF21': 4, Beta: 5, '10': 6, '9': 7 }),
+    expected: refused(
+      ['10', 'unknown_key'],
+      ['9', 'unknown_key'],
+      ['Beta', 'unknown_key'],
+      ['alpha', 'unknown_key'],
+      ['zeta', 'unknown_key'],
+      ['\uFF21', 'unknown_key'],
+      ['\u{1F3E0}', 'unknown_key'],
+    ),
+  },
+  {
     why: 'a picture without a payday',
     input: { version: 1, institutions: [], salary: null, monthly: [] },
     expected: refused(['payday', 'missing']),
@@ -339,6 +354,27 @@ export const PICTURE_VECTORS: readonly PictureVector[] = [
     why: 'a payday written as text',
     input: usualWith({ payday: '25' }),
     expected: refused(['payday', 'wrong_type']),
+  },
+  // JSON's true is no number, though Swift's JSONSerialization reads it as 1 (`true as? Int`).
+  {
+    why: 'version true is not version 1',
+    input: usualWith({ version: true }),
+    expected: refused(['version', 'unsupported_version']),
+  },
+  {
+    why: 'a payday of true is not a number',
+    input: usualWith({ payday: true }),
+    expected: refused(['payday', 'wrong_type']),
+  },
+  {
+    why: 'minor units of true are not a number',
+    input: usualWith({ salary: { minor: true, currency: 'LKR' } }),
+    expected: refused(['salary.minor', 'wrong_type']),
+  },
+  {
+    why: 'a percent of true is not a number',
+    input: savingsItem({ kind: 'savings', label: 'Savings', percentBp: true }),
+    expected: refused(['monthly.2.percentBp', 'wrong_type']),
   },
   {
     why: 'a payday with a fraction',
@@ -442,6 +478,20 @@ export const PICTURE_VECTORS: readonly PictureVector[] = [
       monthly: [{ kind: 'savings', label: 'Savings', amount: lkr(200) }],
     }),
     expected: refused(['salary.note', 'unknown_key']),
+  },
+  {
+    why: 'a savings amount with an unknown key is reported once, never as above the salary too',
+    input: savingsItem({
+      kind: 'savings',
+      label: 'Savings',
+      amount: { minor: 20_000_000, currency: 'LKR', note: 'x' },
+    }),
+    expected: refused(['monthly.2.amount.note', 'unknown_key']),
+  },
+  {
+    why: 'a savings item with an unknown key is reported once, never as above the salary too',
+    input: savingsItem({ kind: 'savings', label: 'Savings', amount: lkr(20_000_000), dueDay: 1 }),
+    expected: refused(['monthly.2.dueDay', 'unknown_key']),
   },
   // Refused: labels.
   {

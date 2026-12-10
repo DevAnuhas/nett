@@ -140,7 +140,26 @@ function isKnown<T extends string>(list: readonly T[], value: unknown): value is
   return typeof value === 'string' && (list as readonly string[]).includes(value);
 }
 
-/** The object at `path` with its unknown keys reported, or undefined (wrong_type) when it is not one. */
+/**
+ * Orders text by Unicode code point, then by length: what Swift compares when it sorts the scalar
+ * values of each key. JavaScript's default sort compares UTF-16 units, which puts a character above
+ * U+FFFF before U+E000–U+FFFF, and an object's own key order (integer-like keys first) is JavaScript's
+ * alone, so neither can be matched on the iPhone.
+ */
+function byCodePoint(left: string, right: string): number {
+  const a = Array.from(left, (char) => char.codePointAt(0) ?? 0);
+  const b = Array.from(right, (char) => char.codePointAt(0) ?? 0);
+  for (let i = 0; i < Math.min(a.length, b.length); i += 1) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return a.length - b.length;
+}
+
+/**
+ * The object at `path` with its unknown keys reported, in code-point order of their names, or
+ * undefined (wrong_type) when it is not one.
+ */
 function objectAt(
   value: unknown,
   path: string,
@@ -151,9 +170,10 @@ function objectAt(
     problems.add(path, 'wrong_type');
     return undefined;
   }
-  for (const key of Object.keys(value)) {
-    if (!keys.includes(key)) problems.add(at(path, key), 'unknown_key');
-  }
+  const unknown = Object.keys(value)
+    .filter((key) => !keys.includes(key))
+    .toSorted(byCodePoint);
+  for (const key of unknown) problems.add(at(path, key), 'unknown_key');
   return value;
 }
 

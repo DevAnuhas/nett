@@ -207,6 +207,31 @@ const PROMISED: readonly (readonly [string, (v: PictureVector) => boolean])[] = 
     },
   ],
   ['two savings items refused', refusedWith('second_savings')],
+  [
+    'several unknown keys in one object, listed in code-point order',
+    (v) => {
+      const unknown = problemsOf(v)
+        .filter((p) => p.code === 'unknown_key' && !p.path.includes('.'))
+        .map((p) => p.path);
+      return unknown.length >= 5 && unknown.some((key) => codePoints(key) < key.length);
+    },
+  ],
+  ...(['version', 'payday', 'salary.minor', 'monthly.2.percentBp'] as const).map(
+    (path) =>
+      [
+        `true where a number belongs, at ${path}`,
+        (v: PictureVector) =>
+          problemsOf(v).some((p) => p.path === path) && JSON.stringify(v.input).includes(':true'),
+      ] as const,
+  ),
+  [
+    'a bad savings amount reported once, never as above the salary too',
+    (v) => refusedWith('unknown_key', /^monthly\.\d+\.amount\./u)(v) && problemsOf(v).length === 1,
+  ],
+  [
+    'a bad savings item reported once, never as above the salary too',
+    (v) => refusedWith('unknown_key', /^monthly\.\d+\.[^.]+$/u)(v) && problemsOf(v).length === 1,
+  ],
   ...LABEL_BREAKERS.map(
     ([name, char]) =>
       [
