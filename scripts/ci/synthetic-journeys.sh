@@ -129,8 +129,17 @@ printf '::add-mask::%s\n' "$publishable"
 password=$(openssl rand -hex 24)
 printf '::add-mask::%s\n' "$password"
 printf "alter role nett_app with login password '%s';\n" "$password" | psql "$admin_db" -Xq -v ON_ERROR_STOP=1
+# The billing function and the hourly jobs refuse to start without their secrets: random ones here,
+# used only so both are served and answer 401 to the probes below. No vault secret points pg_cron at
+# the jobs route in this stack, so no job runs, and RevenueCat is never called.
+webhook_auth=$(openssl rand -hex 24)
+jobs_secret=$(openssl rand -hex 24)
+revenuecat_key="sk_$(openssl rand -hex 16)"
+printf '::add-mask::%s\n' "$webhook_auth" "$jobs_secret" "$revenuecat_key"
 printf '%s\n' "NETT_DB_URL=postgresql://nett_app:$password@db:5432/postgres" \
   "NETT_PUBLIC_SUPABASE_URL=$api" "NETT_MCP_URL=$api/functions/v1/mcp" "NETT_APP_URL=$NETT_APP_URL" \
+  "REVENUECAT_WEBHOOK_AUTH=$webhook_auth" "REVENUECAT_SECRET_KEY=$revenuecat_key" \
+  "REVENUECAT_PROJECT_ID=synthetic" "JOBS_SECRET=$jobs_secret" \
   "DENO_DIR=$edge_cache_dir" \
   > "$scratch/edge.env"
 curl -fsS --max-time 5 --header "apikey: $publishable" "$api/auth/v1/health" >/dev/null
@@ -151,9 +160,10 @@ bun run build
 web_pid=$!
 
 http_status() { curl --silent --max-time 5 --output /dev/null --write-out '%{http_code}' "$@" || true; }
+# The web, then each of the six functions without its credential: every one answers 401.
 ready() {
-  endpoint_statuses="$(http_status "$NETT_APP_URL/sign-in") $(http_status --header "apikey: $publishable" "$api/functions/v1/mcp") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/ingest") $(http_status --header "apikey: $publishable" "$api/functions/v1/app/v1/me") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/statement-files")"
-  [[ $endpoint_statuses == '200 401 401 401 401' ]]
+  endpoint_statuses="$(http_status "$NETT_APP_URL/sign-in") $(http_status --header "apikey: $publishable" "$api/functions/v1/mcp") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/ingest") $(http_status --header "apikey: $publishable" "$api/functions/v1/app/v1/me") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/statement-files") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/billing/revenuecat") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/jobs/hourly")"
+  [[ $endpoint_statuses == '200 401 401 401 401 401 401' ]]
 }
 for _ in {1..45}; do
   if ready; then break; fi
