@@ -175,8 +175,7 @@ jobs:
 
   synthetic-journeys:
     runs-on: ubuntu-24.04
-    # DIAGNOSTIC, temporary: 120 repeats of J19 on mobile take about half an hour.
-    timeout-minutes: 50
+    timeout-minutes: 30
     env:
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
