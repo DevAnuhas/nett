@@ -232,11 +232,11 @@ export function importedNames(
   return names;
 }
 
-/** The last call under `node` (itself included, in source order) made by `name` (`f`, or `ns.f`). */
-export function lastCall(node: Node, name: string): Node | undefined {
+/** The last call under `node` (itself included, in source order) made by one of `names` (`f`, `ns.f`). */
+export function lastCall(node: Node, names: ReadonlySet<string>): Node | undefined {
   const calls: Node[] = [];
   walk(node, (inner) => {
-    if (isCallExpression(inner) && referenceName(inner.expression) === name) calls.push(inner);
+    if (isCallExpression(inner) && names.has(referenceName(inner.expression) ?? '')) calls.push(inner);
   });
   return calls.at(-1);
 }

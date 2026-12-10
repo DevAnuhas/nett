@@ -926,7 +926,54 @@ describe('findUnsettledSheetTests: a settle call counts only as an awaited state
   });
 });
 
-describe('findUnsettledSheetTests: a settle call counts only after the hook’s last cleanup()', () => {
+/** A file function that ends a sheet test in full, and one that only unmounts. */
+const OWN_TEARDOWNS = [
+  'async function td(): Promise<void> {',
+  '  cleanup();',
+  '  await focusReturned();',
+  '}',
+  'function unmountAll(): void {',
+  '  cleanup();',
+  '}',
+];
+
+describe('findUnsettledSheetTests: a hook settles only after its last unmount (a cleanup(), a teardown, or a function of the file’s that unmounts)', () => {
+  it('flags a sheet rendered and unmounted again after a teardown, the file’s own one too', () => {
+    expect([
+      flagged(afterBody('await afterSheetTest();', 'render(<ConfirmSheet open />);', 'cleanup();')),
+      flagged(
+        [...OWN_TEARDOWNS, afterBody('await td();', 'render(<ConfirmSheet open />);', 'cleanup();')].join(
+          '\n',
+        ),
+      ),
+      flagged(afterBody('await afterSheetTest();', 'cleanup();')),
+    ]).toStrictEqual([['b'], ['b'], ['b']]);
+  });
+
+  it('flags an unmount through a function of the file’s after the settle', () => {
+    expect(
+      flagged(
+        [
+          ...OWN_TEARDOWNS,
+          afterBody(
+            'cleanup();',
+            'await focusReturned();',
+            'render(<ConfirmSheet open />);',
+            'unmountAll();',
+          ),
+        ].join('\n'),
+      ),
+    ).toStrictEqual(['b']);
+  });
+
+  it('passes a teardown or a settle after the last unmount, whichever unmounts last', () => {
+    expect([
+      flagged(afterBody('await sheetsClosed();', 'await afterSheetTest();')),
+      flagged([...OWN_TEARDOWNS, afterBody('cleanup();', 'await td();')].join('\n')),
+      flagged([...OWN_TEARDOWNS, afterBody('unmountAll();', 'await focusReturned();')].join('\n')),
+    ]).toStrictEqual([[], [], []]);
+  });
+
   it('flags a sheet rendered and unmounted again after the settle, and a cleanup() after it in a condition', () => {
     expect([
       flagged(
@@ -967,6 +1014,70 @@ function namespacedVitest(teardown: string): string {
     '});',
   ].join('\n');
 }
+
+/** The titles flagged in a file of `hook` and one top-level test that opens nothing itself. */
+function aroundFlagged(...hook: string[]): string[] {
+  return flagged([IMPORTS, ...hook, "it('a', () => { expect(1).toBe(1); });"].join('\n'));
+}
+
+describe('findUnsettledSheetTests: aroundEach and aroundAll', () => {
+  it('opens through an aroundEach or an aroundAll, and settles only after an aroundEach’s await run()', () => {
+    expect([
+      aroundFlagged('aroundEach(async (run) => {', '  stubViewport(true);', '  await run();', '});'),
+      aroundFlagged(
+        'aroundEach(async (run) => {',
+        '  stubViewport(true);',
+        '  await run();',
+        '  await afterSheetTest();',
+        '});',
+      ),
+      aroundFlagged(
+        'aroundEach(async (run) => {',
+        '  await afterSheetTest();',
+        '  stubViewport(true);',
+        '  await run();',
+        '});',
+      ),
+      aroundFlagged(
+        'aroundEach(async (run) => {',
+        '  stubViewport(true);',
+        '  await wrap(() => run());',
+        '  await afterSheetTest();',
+        '});',
+      ),
+      aroundFlagged(
+        'aroundAll(async (runSuite) => {',
+        '  stubViewport(true);',
+        '  await runSuite();',
+        '  await afterSheetTest();',
+        '});',
+      ),
+    ]).toStrictEqual([['(file)'], [], ['(file)'], ['(file)'], ['(file)']]);
+  });
+});
+
+describe('findUnsettledSheetTests: hooks on a test', () => {
+  it('reads test.beforeEach as a hook that opens, not as a test', () => {
+    const source = file(
+      "describe('parent', () => {",
+      '  test.beforeEach(() => { stubViewport(true); });',
+      ...PLAIN_CHILD,
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual(['child']);
+  });
+
+  it('reads an extended test’s afterEach as a hook that settles', () => {
+    const source = file(
+      'const sheetTest = test.extend({});',
+      "describe('x', () => {",
+      '  sheetTest.afterEach(afterSheetTest);',
+      "  sheetTest('a', () => { stubViewport(true); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual([]);
+  });
+});
 
 describe('findUnsettledSheetTests: vitest’s names under the file’s own', () => {
   it('reads describe, it and the hooks imported under another name, or through a namespace', () => {

@@ -234,16 +234,20 @@ describe('lastCall', () => {
       'cleanup(1); a(); if (x) { cleanup(2); } [1].forEach(() => cleanup(3)); b.cleanup(4);',
       (file) => {
         expect([
-          textOfFound(file, lastCall(file.tree, 'cleanup')),
-          lastCall(file.tree, 'missing'),
+          textOfFound(file, lastCall(file.tree, new Set(['cleanup']))),
+          lastCall(file.tree, new Set(['missing'])),
         ]).toStrictEqual(['cleanup(3)', undefined]);
       },
     );
   });
 
-  it('finds a call made through a namespace', () => {
-    withFile('ns.settle(1); ns.settle(2);', (file) => {
-      expect(textOfFound(file, lastCall(file.tree, 'ns.settle'))).toBe('ns.settle(2)');
+  it('finds the last call made by any of several names, or through a namespace', () => {
+    withFile('cleanup(1); unmountAll(2); cleanup(3); ns.settle(4); ns.settle(5);', (file) => {
+      expect([
+        textOfFound(file, lastCall(file.tree, new Set(['cleanup', 'unmountAll']))),
+        textOfFound(file, lastCall(file.tree, new Set(['unmountAll']))),
+        textOfFound(file, lastCall(file.tree, new Set(['ns.settle']))),
+      ]).toStrictEqual(['cleanup(3)', 'unmountAll(2)', 'ns.settle(5)']);
     });
   });
 });
@@ -458,22 +462,22 @@ describe('statementsOf', () => {
   });
 
   it('does not take a return or a throw inside a function or a class of its own for the body’s', () => {
-    const source = [
-      'function n() {',
-      '  const f1 = () => { return 1; };',
-      '  const f2 = function () { throw x; };',
-      '  const o = { m() { return 1; }, get g() { return 1; }, set s(v: number) { return; } };',
-      '  class K { m() { return 1; } }',
-      '  const C = class { m() { return 1; } };',
-      '  a();',
-      '}',
-    ].join('\n');
+    // One function per kind of scope, each ending in a(): a constructor is no scope of its own here,
+    // so only the class itself stops its return.
+    const scopes = [
+      'const f1 = () => { return 1; };',
+      'const f2 = function () { throw x; };',
+      'const o1 = { m() { return 1; } };',
+      'const o2 = { get g() { return 1; } };',
+      'const o3 = { set s(v: number) { return; } };',
+      'class K { constructor() { return; } }',
+      'const C = class { constructor() { return; } };',
+    ];
+    const source = scopes.map((scope, index) => `function n${index}() {\n  ${scope}\n  a();\n}`).join('\n');
     withFile(source, (file) => {
-      expect(shown(file, one(file, isFunctionDeclaration)).at(-1)).toStrictEqual({
-        text: 'a()',
-        direct: true,
-        awaited: false,
-      });
+      expect(nodes(file, isFunctionDeclaration).map((fn) => shown(file, fn).at(-1)?.direct)).toStrictEqual(
+        scopes.map(() => true),
+      );
     });
   });
 });
