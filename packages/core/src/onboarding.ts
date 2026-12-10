@@ -416,8 +416,14 @@ export function parsePicture(input: unknown, catalog: readonly CatalogRow[]): Pi
 
 /** The zone every platform reads when it is given no zone it knows. */
 const FALLBACK_ZONE = 'Asia/Colombo';
-/** An IANA zone name's shape: letter-led segments joined by '/'. Never an offset such as '+05:30'. */
-const ZONE_NAME = /^[A-Za-z][\w+-]*(?:\/[A-Za-z][\w+-]*)*$/u;
+/**
+ * The zone names every platform reads alike (D-196): `UTC`, `GMT`, or an IANA Area/Location name,
+ * letter-led segments joined by at least one '/'. Never an offset ('+05:30'), and never another
+ * one-word name: Swift reads `GMT+5`, `UTC+5` and `GMT+05:30` as fixed offsets and ICU's
+ * abbreviations (`PST`, `IST`) as zones, which JavaScript's engines read otherwise or not at all, and
+ * IANA's one-word legacy links (`Japan`, `EST5EDT`) go with them, since no device reports one.
+ */
+const ZONE_NAME = /^(?:UTC|GMT|[A-Za-z][\w+-]*(?:\/[A-Za-z][\w+-]*)+)$/u;
 
 /** The name Intl writes for a zone, or null when it does not know it. */
 function intlZoneName(timeZone: string): string | null {
@@ -429,9 +435,10 @@ function intlZoneName(timeZone: string): string | null {
 }
 
 /**
- * The zone as Swift's `TimeZone(identifier:)` reads it (D-196): an IANA name exactly as the zone
- * database writes it, else Asia/Colombo. Intl also reads offsets ('+05:30') and any letter case
- * ('america/new_york'), so those fall back here. A name some engine rewrites to another name
+ * The zone the estimate reads (D-196): a name of ZONE_NAME's shape, exactly as the zone database
+ * writes it, that the platform knows, else Asia/Colombo. Intl also reads offsets ('+05:30') and any
+ * letter case ('america/new_york'), so those fall back here; the Swift port applies the same shape
+ * before `TimeZone(identifier:)`, which reads more than Intl does. A name some engine rewrites to another name
  * ('Europe/Kyiv' as 'Europe/Kiev') is no case slip and stays as it is.
  */
 function knownZone(timeZone: string): string {

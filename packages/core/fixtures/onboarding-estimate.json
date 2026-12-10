@@ -2166,6 +2166,183 @@
       }
     },
     {
+      "why": "a fixed offset written as a name, GMT+5, reads as Colombo, not five hours ahead of UTC",
+      "picture": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-24T18:45:00.000Z",
+      "timeZone": "GMT+5",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-04-25",
+        "nextPayday": "2027-05-25",
+        "daysLeft": 30,
+        "assumedSpent": {
+          "minor": 1000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "an abbreviation, PST, reads as Colombo, not Los Angeles",
+      "picture": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-25T03:00:00.000Z",
+      "timeZone": "PST",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-04-25",
+        "nextPayday": "2027-05-25",
+        "daysLeft": 30,
+        "assumedSpent": {
+          "minor": 1000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "a one-word legacy name, Japan, reads as Colombo, not Tokyo",
+      "picture": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-04-24T16:00:00.000Z",
+      "timeZone": "Japan",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 250000,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 31,
+        "lastPayday": "2027-03-25",
+        "nextPayday": "2027-04-25",
+        "daysLeft": 1,
+        "assumedSpent": {
+          "minor": 7500000,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
       "why": "no zone at all reads as Colombo",
       "picture": {
         "version": 1,
@@ -2397,6 +2574,65 @@
         "daysLeft": 11,
         "assumedSpent": {
           "minor": 4908700,
+          "currency": "LKR"
+        }
+      }
+    },
+    {
+      "why": "the days left across the autumn daylight-saving change in New York",
+      "picture": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 1,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 1250000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "today": "2027-11-03T16:00:00.000Z",
+      "timeZone": "America/New_York",
+      "expected": {
+        "state": "estimate",
+        "daily": {
+          "minor": 258300,
+          "currency": "LKR"
+        },
+        "leftover": {
+          "minor": 7750000,
+          "currency": "LKR"
+        },
+        "cycleDays": 30,
+        "lastPayday": "2027-11-01",
+        "nextPayday": "2027-12-01",
+        "daysLeft": 28,
+        "assumedSpent": {
+          "minor": 517600,
           "currency": "LKR"
         }
       }

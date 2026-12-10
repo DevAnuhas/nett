@@ -6,111 +6,23 @@
  * which the iPhone app's Swift port runs too: a change here fails whichever side was not updated.
  * Amounts are synthetic.
  */
-import type { OnboardingPicture, SafeToSpendEstimate } from './onboarding.ts';
-import type { Minor, Money } from './types.ts';
+import {
+  COLOMBO,
+  lkr,
+  noonInColombo,
+  usual,
+  USUAL_LEFTOVER,
+  paidOn25th,
+  figures,
+  ON_PAYDAY_25_APRIL,
+  DAY_BEFORE_PAYDAY_25_APRIL,
+  MID_APRIL_DATES,
+  largestItems,
+} from './onboarding-estimate-vector-kit.ts';
+import type { EstimateVector } from './onboarding-estimate-vector-kit.ts';
+import { ZONE_VECTORS } from './onboarding-estimate-zone-vectors.ts';
 
-export interface EstimateVector {
-  why: string;
-  picture: OnboardingPicture;
-  /** The moment, as an ISO 8601 instant in UTC ('2027-04-24T18:30:00.000Z'). */
-  today: string;
-  timeZone: string;
-  expected: SafeToSpendEstimate;
-}
-
-const COLOMBO = 'Asia/Colombo';
-const lkr = (minor: Minor): Money => ({ minor, currency: 'LKR' });
-
-/** Noon in Colombo (06:30 UTC): the same calendar day in Colombo and in UTC. */
-const noonInColombo = (date: string): string => `${date}T06:30:00.000Z`;
-
-/**
- * The picture most vectors share. Rs 150,000.00 take-home, less rent 45,000.00, electricity
- * 12,500.00 and 10 % savings (15,000.00), leaves 77,500.00 (7,750,000). Its daily share over a
- * cycle of 28 days is 2,767.00 (276,785.7 cut down), 29: 2,672.00, 30: 2,583.00, 31: 2,500.00.
- */
-function usual(payday: number): OnboardingPicture {
-  return {
-    version: 1,
-    institutions: ['boc', 'frimi'],
-    payday,
-    salary: lkr(15_000_000),
-    monthly: [
-      { kind: 'rent', label: 'Rent', amount: lkr(4_500_000) },
-      { kind: 'bills', label: 'Electricity', amount: lkr(1_250_000) },
-      { kind: 'savings', label: 'Savings', percentBp: 1000 },
-    ],
-  };
-}
-
-/** The usual picture's leftover. */
-const USUAL_LEFTOVER = 7_750_000;
-
-/** A picture paid from Rs 150,000.00 on the 25th, with these monthly items. */
-function paidOn25th(monthly: OnboardingPicture['monthly'], salary: Minor = 15_000_000): OnboardingPicture {
-  return { version: 1, institutions: ['hnb'], payday: 25, salary: lkr(salary), monthly };
-}
-
-interface Figures {
-  lastPayday: string;
-  nextPayday: string;
-  cycleDays: number;
-  daysLeft: number;
-  leftover: Minor;
-  daily: Minor;
-  assumedSpent: Minor;
-}
-
-function figures(f: Figures): SafeToSpendEstimate {
-  return {
-    state: 'estimate',
-    daily: lkr(f.daily),
-    leftover: lkr(f.leftover),
-    cycleDays: f.cycleDays,
-    lastPayday: f.lastPayday,
-    nextPayday: f.nextPayday,
-    daysLeft: f.daysLeft,
-    assumedSpent: lkr(f.assumedSpent),
-  };
-}
-
-/** Payday 25 seen on 25 Apr 2027: a 30-day cycle to 25 May, all of it left. */
-const ON_PAYDAY_25_APRIL = figures({
-  lastPayday: '2027-04-25',
-  nextPayday: '2027-05-25',
-  cycleDays: 30,
-  daysLeft: 30,
-  leftover: USUAL_LEFTOVER,
-  daily: 258_300,
-  assumedSpent: 1000, // 7,750,000 − 258,300 × 30 (7,749,000): the rounding
-});
-
-/** Payday 25 seen on 24 Apr 2027: the last day of a 31-day cycle from 25 Mar. */
-const DAY_BEFORE_PAYDAY_25_APRIL = figures({
-  lastPayday: '2027-03-25',
-  nextPayday: '2027-04-25',
-  cycleDays: 31,
-  daysLeft: 1,
-  leftover: USUAL_LEFTOVER,
-  daily: 250_000,
-  assumedSpent: 7_500_000, // 7,750,000 − 250,000 × 1
-});
-
-/** Payday 25, 10 Apr 2027: 15 days left of the 31-day cycle from 25 Mar. */
-const MID_APRIL_DATES = { lastPayday: '2027-03-25', nextPayday: '2027-04-25', cycleDays: 31, daysLeft: 15 };
-
-/** Twenty items at the largest amount each: nineteen payments and the savings. */
-function largestItems(): OnboardingPicture['monthly'] {
-  const kinds = ['rent', 'bills', 'loan', 'other'] as const;
-  return [
-    ...Array.from({ length: 19 }, (_, i) => ({
-      kind: kinds[i % kinds.length] ?? 'other',
-      label: `Payment ${i + 1}`,
-      amount: lkr(10_000_000_000),
-    })),
-    { kind: 'savings', label: 'Savings', amount: lkr(10_000_000_000) },
-  ];
-}
+export type { EstimateVector } from './onboarding-estimate-vector-kit.ts';
 
 export const ESTIMATE_VECTORS: readonly EstimateVector[] = [
   // February: Swift's DateComponents rolls 29-31 February into March unless clamped.
@@ -462,179 +374,7 @@ export const ESTIMATE_VECTORS: readonly EstimateVector[] = [
       assumedSpent: 0,
     }),
   },
-  // Today is the calendar date in the time zone given.
-  {
-    why: 'midnight in Colombo: Colombo’s date counts, though in UTC it is still the day before',
-    picture: usual(25),
-    today: '2027-04-24T18:30:00.000Z',
-    timeZone: COLOMBO,
-    expected: ON_PAYDAY_25_APRIL,
-  },
-  {
-    why: 'a millisecond before midnight in Colombo is still the day before payday',
-    picture: usual(25),
-    today: '2027-04-24T18:29:59.999Z',
-    timeZone: COLOMBO,
-    expected: DAY_BEFORE_PAYDAY_25_APRIL,
-  },
-  {
-    why: 'the same moment read in UTC is the day before payday',
-    picture: usual(25),
-    today: '2027-04-24T18:30:00.000Z',
-    timeZone: 'UTC',
-    expected: DAY_BEFORE_PAYDAY_25_APRIL,
-  },
-  {
-    why: 'a zone behind UTC: still the evening before payday in New York',
-    picture: usual(25),
-    today: '2027-04-25T03:00:00.000Z',
-    timeZone: 'America/New_York',
-    expected: DAY_BEFORE_PAYDAY_25_APRIL,
-  },
-  {
-    why: 'a zone far ahead of UTC: already payday in Kiritimati',
-    picture: usual(25),
-    today: '2027-04-24T10:00:00.000Z',
-    timeZone: 'Pacific/Kiritimati',
-    expected: ON_PAYDAY_25_APRIL,
-  },
-  {
-    why: 'a time zone the device does not know reads as Colombo',
-    picture: usual(25),
-    today: '2027-04-24T18:30:00.000Z',
-    timeZone: 'Mars/Olympus',
-    expected: ON_PAYDAY_25_APRIL,
-  },
-  // Only an IANA name written exactly as the zone database writes it is known (D-196). JavaScript also
-  // reads offsets and any letter case; Swift's TimeZone(identifier:) does not, so both read Colombo.
-  {
-    why: 'a zone name in the wrong letter case reads as Colombo, not New York',
-    picture: usual(25),
-    today: '2027-04-25T03:00:00.000Z', // payday in Colombo, still the 24th in New York
-    timeZone: 'america/new_york',
-    expected: ON_PAYDAY_25_APRIL,
-  },
-  {
-    why: 'utc in lower case reads as Colombo, not UTC',
-    picture: usual(25),
-    today: '2027-04-24T18:30:00.000Z',
-    timeZone: 'utc',
-    expected: ON_PAYDAY_25_APRIL,
-  },
-  {
-    why: 'an offset behind UTC is not a zone name: it reads as Colombo',
-    picture: usual(25),
-    today: '2027-04-25T03:00:00.000Z',
-    timeZone: '-04:00',
-    expected: ON_PAYDAY_25_APRIL,
-  },
-  {
-    why: 'an offset ahead of UTC is not a zone name: it reads as Colombo',
-    picture: usual(25),
-    today: '2027-04-24T10:00:00.000Z', // already the 25th at +14:00, still the 24th in Colombo
-    timeZone: '+14:00',
-    expected: DAY_BEFORE_PAYDAY_25_APRIL,
-  },
-  {
-    why: 'no zone at all reads as Colombo',
-    picture: usual(25),
-    today: '2027-04-24T18:30:00.000Z',
-    timeZone: '',
-    expected: ON_PAYDAY_25_APRIL,
-  },
-  // Days are calendar days in the zone, never 86,400-second intervals: a cycle across a daylight-saving
-  // change is an hour short or long, and dividing its seconds would lose or gain a day.
-  {
-    why: 'a cycle across the spring daylight-saving change in New York is still 31 days',
-    picture: usual(1),
-    today: '2027-03-20T16:00:00.000Z', // noon EDT; clocks went forward on 14 Mar
-    timeZone: 'America/New_York',
-    expected: figures({
-      lastPayday: '2027-03-01',
-      nextPayday: '2027-04-01',
-      cycleDays: 31,
-      daysLeft: 12,
-      leftover: USUAL_LEFTOVER,
-      daily: 250_000,
-      assumedSpent: 4_750_000, // 7,750,000 − 250,000 × 12
-    }),
-  },
-  {
-    why: 'the days left across the spring daylight-saving change in New York',
-    picture: usual(1),
-    today: '2027-03-10T17:00:00.000Z', // noon EST, four days before the change
-    timeZone: 'America/New_York',
-    expected: figures({
-      lastPayday: '2027-03-01',
-      nextPayday: '2027-04-01',
-      cycleDays: 31,
-      daysLeft: 22,
-      leftover: USUAL_LEFTOVER,
-      daily: 250_000,
-      assumedSpent: 2_250_000, // 7,750,000 − 250,000 × 22
-    }),
-  },
-  {
-    why: 'a cycle across the autumn daylight-saving change in New York is still 30 days',
-    picture: usual(1),
-    today: '2027-11-20T17:00:00.000Z', // noon EST; clocks went back on 7 Nov
-    timeZone: 'America/New_York',
-    expected: figures({
-      lastPayday: '2027-11-01',
-      nextPayday: '2027-12-01',
-      cycleDays: 30,
-      daysLeft: 11,
-      leftover: USUAL_LEFTOVER,
-      daily: 258_300,
-      assumedSpent: 4_908_700, // 7,750,000 − 258,300 × 11 (2,841,300)
-    }),
-  },
-  // The zone can change the year as well as the day.
-  {
-    why: 'already New Year’s Day, and payday, in Kiritimati while UTC is still on 31 December',
-    picture: usual(1),
-    today: '2027-12-31T20:00:00.000Z', // 10:00 on 1 Jan 2028 in Kiritimati
-    timeZone: 'Pacific/Kiritimati',
-    expected: figures({
-      lastPayday: '2028-01-01',
-      nextPayday: '2028-02-01',
-      cycleDays: 31,
-      daysLeft: 31,
-      leftover: USUAL_LEFTOVER,
-      daily: 250_000,
-      assumedSpent: 0,
-    }),
-  },
-  {
-    why: 'the same moment read in UTC is the last day of the year, the day before payday',
-    picture: usual(1),
-    today: '2027-12-31T20:00:00.000Z',
-    timeZone: 'UTC',
-    expected: figures({
-      lastPayday: '2027-12-01',
-      nextPayday: '2028-01-01',
-      cycleDays: 31,
-      daysLeft: 1,
-      leftover: USUAL_LEFTOVER,
-      daily: 250_000,
-      assumedSpent: 7_500_000,
-    }),
-  },
-  {
-    why: 'still the old year in New York when UTC has reached New Year’s Day',
-    picture: usual(1),
-    today: '2028-01-01T03:00:00.000Z', // 22:00 on 31 Dec 2027 in New York
-    timeZone: 'America/New_York',
-    expected: figures({
-      lastPayday: '2027-12-01',
-      nextPayday: '2028-01-01',
-      cycleDays: 31,
-      daysLeft: 1,
-      leftover: USUAL_LEFTOVER,
-      daily: 250_000,
-      assumedSpent: 7_500_000,
-    }),
-  },
+  ...ZONE_VECTORS,
   {
     why: 'no salary: no figure',
     picture: { ...usual(25), salary: null },

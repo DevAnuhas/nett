@@ -128,9 +128,14 @@ function isCaseSlip(zone: string): boolean {
   return written !== null && written !== zone && written.toLowerCase() === zone.toLowerCase();
 }
 
-/** A zone name (not an offset) the estimate reads as given: Intl knows it, in this letter case. */
+/** UTC, GMT or an Area/Location name: the only shapes the estimate reads (D-196). */
+function isNameShaped(zone: string): boolean {
+  return zone === 'UTC' || zone === 'GMT' || /^[A-Za-z][\w+-]*(?:\/[A-Za-z][\w+-]*)+$/u.test(zone);
+}
+
+/** A zone name the estimate reads as given: name-shaped, known to Intl, in this letter case. */
 function isExactName(zone: string): boolean {
-  return /^[A-Za-z]/u.test(zone) && intlName(zone) !== null && !isCaseSlip(zone);
+  return isNameShaped(zone) && intlName(zone) !== null && !isCaseSlip(zone);
 }
 
 /** A zone's offset from UTC in minutes at noon UTC on a day. */
@@ -157,6 +162,16 @@ function cycleAcrossClockChange(direction: 1 | -1) {
     const f = figuresOf(v);
     if (f === null || !isExactName(v.timeZone)) return false;
     const change = offsetOn(f.nextPayday, v.timeZone) - offsetOn(f.lastPayday, v.timeZone);
+    return Math.sign(change) === direction;
+  };
+}
+
+/** A vector whose days left, from today to the next payday, run across a clock change, forward or back. */
+function daysLeftAcrossClockChange(direction: 1 | -1) {
+  return (v: EstimateVector): boolean => {
+    const f = figuresOf(v);
+    if (f === null || !isExactName(v.timeZone)) return false;
+    const change = offsetOn(f.nextPayday, v.timeZone) - offsetOn(dateIn(v, v.timeZone), v.timeZone);
     return Math.sign(change) === direction;
   };
 }
@@ -267,17 +282,8 @@ const PROMISED: readonly (readonly [string, (v: EstimateVector) => boolean])[] =
   ],
   ['a cycle across a clock change forward', cycleAcrossClockChange(1)],
   ['a cycle across a clock change back', cycleAcrossClockChange(-1)],
-  [
-    'days left across a clock change',
-    (v) => {
-      const f = figuresOf(v);
-      return (
-        f !== null &&
-        isExactName(v.timeZone) &&
-        offsetOn(dateIn(v, v.timeZone), v.timeZone) !== offsetOn(f.nextPayday, v.timeZone)
-      );
-    },
-  ],
+  ['days left across a clock change forward', daysLeftAcrossClockChange(1)],
+  ['days left across a clock change back', daysLeftAcrossClockChange(-1)],
   [
     'a zone that puts the moment in another year than UTC',
     (v) => isExactName(v.timeZone) && dateIn(v, v.timeZone).slice(0, 4) !== v.today.slice(0, 4),
@@ -290,6 +296,15 @@ const PROMISED: readonly (readonly [string, (v: EstimateVector) => boolean])[] =
   [
     'an offset ahead of UTC, read as Colombo',
     readsAsColombo((zone) => OFFSET.test(zone) && zone.startsWith('+')),
+  ],
+  [
+    'a fixed offset written as a GMT or UTC name, read as Colombo',
+    (v) => /^(?:GMT|UTC)[+-]\d/u.test(v.timeZone),
+  ],
+  ['an abbreviation, read as Colombo', (v) => /^[A-Z]{3}$/u.test(v.timeZone) && !isNameShaped(v.timeZone)],
+  [
+    'a one-word legacy name every engine knows, read as Colombo',
+    readsAsColombo((zone) => /^[A-Z][a-z]+$/u.test(zone)),
   ],
   ['no zone at all, read as Colombo', (v) => v.timeZone === ''],
   [
