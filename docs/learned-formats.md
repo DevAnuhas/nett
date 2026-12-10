@@ -6,7 +6,7 @@ Nothing is sent until the owner approves a new disclosure (§2.5). Until then th
 
 PDF statements with a text layer (§2.2, §7) are designed here and not built yet; how they are read is [D-135](DECISIONS.md#d-135-pdf-statements-the-text-layer-read-like-a-spreadsheet). Photos and scanned PDFs are a separate design that waits for the owner (§2.4).
 
-Contents: §1 the engine · §2 what is sent · §3 templates and storage · §4 validation · §5 SMS confidence · §6 limits · §7 files and runtimes · §8 the flows · §9 owner questions · §10 tests for PDFs.
+Contents: §1 the engine · §2 what is sent · §3 templates and storage · §4 validation · §5 SMS confidence · §6 limits · §7 files and runtimes · §8 the flows · §9 owner questions · §10 tests for PDFs · §11 codes from a bound sender.
 
 ## 1. One engine: learn, apply, check, then the existing pipeline
 
@@ -420,3 +420,103 @@ The owner's rule is that the web and the iPhone app have the same features, so t
 | A stopped worker                                              | no second try, or a third                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Off on the web                                                | the web's check of the file taking a PDF whatever the person's switch and layouts                                                                                                                                                                                                                                                                                                                                                                         |
 | Off: the offer                                                | a transaction opened before the switch is checked                                                                                                                                                                                                                                                                                                                                                                                                         |
+
+## 11. Codes from a bound sender: three ways (design note, not decided)
+
+Nothing here is built. D-132 carries it as a draft for the owner. The iPhone release that sends bound senders' texts (§8.2 step 6) waits for the choice and for the fixes every way needs (§11.5). Sampath's own alerts are fixed on their own (D-139): Sampath stays a plug-in route under every way. Counts are from the corpus (core `sms-filter.corpus.test.ts`, 172 rows).
+
+**For the owner, in what a person sees.** A bank without a plug-in sends its alerts with a do-not-share footer in one of two kinds of shape: **the one shape the phone lets through** (`LKR 5,000.00 debited from A/C XXXX0001 … Never share your OTP.`: `isOtp`'s exception), and **every other footed shape** (a bank name or greeting first, a card alert, a footer naming the PIN too), which the phone stops as a code before it is sent.
+
+- **(a) Keep the regex check.** The shape the phone lets through: booked, as today, and each code shape found in one stays saved until a new rule drops it. Other footed shapes: stopped on the phone until an app release runs the check there; then booked, and every new code shape needs a rule and an app release.
+- **(b) Read past no footer.** The shape the phone lets through: booked, as today; the bound route still runs D-132's code-shape rules on it, so only a code those rules miss is saved, the same as (a) today. Other footed shapes: stopped on the phone, as today; Nett never sees them, so nothing counts them.
+- **(c) A learned wording decides, held masked until then.** The shape the phone lets through: each alert becomes a one-tap question on the web and on installed iPhones ("A bank text said Rs 5,000.00 on <account>. What was it?"), and no code is kept. Other footed shapes: stopped on the phone, as today, until the later app release (§11.3) sends a masked copy and then the full text a learned wording reads.
+
+**Where it stands.**
+
+- The phone (the Shortcut, and Save to Nett, which runs the same patterns) and the ingest endpoint run `isOtp` first, its one exception included: a text that starts `<currency> <amount> debited|credited from|to A/C|AC|account` and whose only code words are an OTP-only do-not-share footer. So the only footed texts that reach ingest have that shape. Of the 93 rows the bound route keeps, `isOtp` stops 53: reading past their footers counts only once the phone does it too.
+- In that shape the filter keeps a code-shaped number on every route: `LKR 5,000.00 debited from A/C XXXX0001` followed by `.000000`, `,000000`, `Ref 000000`, `ID 000000`, `Txn 000000`, `card ending 4321 0930`, `000.000`, `#000000`, `12 05 26`, `A1B2C3` or `XXXX0001(000000)` glued, then `Never share your OTP.` (and `A/C 0001 0000 0000`).
+- Several of those shapes are, character for character, alert data the corpus keeps: a date in groups (`On 14 11 26`), a glued reference (`FT26318ABC12`), a time after a card's number, an account in three equal groups. No pattern over the text alone separates them; each fix so far chose a side and opened a neighbour.
+
+### 11.1 (a) Keep the regex check and close the gaps
+
+What it takes, each step costing some real footed alerts (dropped, counted):
+
+- under a footer, a number after `No`, `Txn`, `ID`, `Trace` or `Number` is a code (alerts that print a transaction id or a trace number drop);
+- digits joined by `.`, `:` or `/` that read as no date, time or amount are a code; `#` before 5 digits or more is a code (`#1234` stays a card's mask); each digit run inside a punctuated word is judged alone (`XXXX0001.000000`, `XXXX0001(000000)`);
+- each conflict above decided: under a footer, a time after a card, three equal groups, a date in groups or a glued reference becomes a code, or stays kept and the code shapes it matches stay with it;
+- a footer broken across lines is still a footer; `2026-Nov-14` is a date.
+
+**The iPhone:** a footed alert `isOtp` stops leaves the phone only if the phone runs this check. The app would carry a Swift port of `formats/sms-filter.ts` (NFKC, digit blocks, sentences, labels), held equal to core by the corpus as `SMSFilter.swift` is held to the Shortcut's manifest. The Shortcut can't run it and keeps stopping footed texts. Every later fix is an app release.
+
+**Cost:** no end. It lists what a code looks like, and in free text a code looks like a terminal id, a reference or a date.
+
+### 11.2 (b) No footer read past
+
+A bound sender's text that `isOtp` drops is dropped (`otp`), footer or not. What `isOtp` keeps goes through the rest of D-132 unchanged. The security words (D-132's list of code, sign-in, device, verification and blocked-card words, plus its asking words) run on every route, read past beside money that moved as today.
+
+- **Bound route:** 53 of the 93 kept rows drop. Each is a footed alert outside `isOtp`'s exception: a bank name or greeting before the amount (`Lanka Sample Bank: …`, `Dear Customer, …`), `Your A/C … has been credited`, a card alert (`Your card ending 4321 was used …`), or a footer that lists more than the OTP (`OTP/PIN`, `PIN or OTP`, `password, PIN and OTP`). All 53 are synthetic shapes. Of the two banks with documented formats (`docs/bank-formats.md`), none of ComBank's 7 alert samples drops (it prints no footer on its alerts; the one footed ComBank row in the corpus is among the 53), and none of Sampath's 5 does (its footed alerts are `isOtp`'s exception shape, and its own sender is a plug-in's).
+- **A plug-in bank's sender:** none of its samples drops. Of the 30 corpus rows a plug-in bank's sender stores today and the bound route drops, (b)'s words drop 18: D-132's security list (alert words read past beside money that moved) and its asking words (`asksForNumber`), on the text without its footer. They are the approval codes that ask for something (valid for minutes, that expires, to confirm, to use, to be used, received), an authorisation code for a purchase to come, the request received earlier (two rows), an auth code asked for, `Auth code 123456.`, `Approval Code: 123456.`, `Authorization code A1B2C3.`, `PIN verified.` and `Verified by Visa.` with no money moved, `Use ID 000000 to approve …`, `Reply YES 000000 to approve …` and `000000 for LKR 5,000.00 … Expiring in 3 minutes.`. The other 12 drop on the bound route only by its code-shape rules, which (b) doesn't run on other routes: four footed (Sampath's three samples with their ids, and a forgiven shape with a code) and eight code texts with no footer (`000000 is for your … transfer`, `Enter 000000 …`, `Approve … with 000000`, a TAN, a token, an mPIN, a key, `000 000 is for …`), which a plug-in bank's sender still keeps under (b), stored with every digit masked because its plug-in can't read them (D-139), so no code is kept.
+
+**What it leaves:** on the bound route, the code-shaped numbers in `isOtp`'s exception shape stay stored, as on main, where a bound sender's text is stored as it came; a plug-in bank's sender stores a text its plug-in can't read with every digit masked, except a held alert's opening figure, which is money (D-139). Closing them means narrowing the exception Sampath's alerts rely on, and a Shortcut release.
+
+**The iPhone:** no pattern change. Send bound senders' texts past the alert-pattern gate with today's code check (§8.2 step 6). The server never sees what the phone stops, so counting those drops needs the phone to report them per bound sender (a count, no text); the security count (`securityDroppedCount`) shows on the web only.
+
+**Cost:** a bank without a plug-in whose alerts carry a footer in any other shape is silent: statements only, and nothing to learn from.
+
+### 11.3 (c) A learned wording decides; held masked until then
+
+1. The floor is unchanged in the first step (`isOtp` on the phone and at the endpoint; a code is dropped first, whoever sent it), and so are D-132's rules for a text with no footer.
+2. **Held masked.** A footed text from a bound sender that no wording reads is held, never dropped, when its opening (`<currency> <amount> debited|credited from|to A/C …`) gives the amount and the direction, read before anything is masked, with its stamp read as D-139 reads Sampath's: in Sri Lanka time, the last date and time standing on their own within the alert's own text (which, on the bound route, ends at its do-not-share footer, or where an alert of the same opening shape, or a ComBank alert, pasted after it begins), and a stamp more than 10 minutes after the text arrived does not set the question's day (the arrival's does). The opening reads only a known currency (or `Rs.`) and an amount with two decimals. Its text is stored with every digit masked (`maskValues`) but that figure (`LKR 5,000.00`), as D-139 does for Sampath: it is money, and it is the question's own amount. It is asked as the `sms_unsure` question of §5 with that amount, direction and day, which installed iPhones already show and answer by option id; the answer posts the question's own amount and day, so nothing needs the real text. A footed text whose opening does not read (a lakh-grouped amount, three letters that are no currency, a password-only footer `isOtp` doesn't stop) is stored with every digit masked, unread and counted by Capture health. The bound senders' unread list shows it once learning is on, with no offer to learn from it until rule 5.
+3. **Every lookup on the masked text.** The stored fingerprint (`smsFingerprintSource`), the nearby-text check (`sameTextNearby`), the delivery id's check (`sameDelivery`) and the text lock all take the masked text, not the real one: a hash over the real text, with the rest of the message known, gives a 6-digit code back in at most 10^6 tries. Two held texts of one masked shape and one amount are told apart by the moment their openings stamp, as printed (`parse.stampedAt`), even a stamp too far ahead to set the question's day, so a slow phone's retry is still one message: alerts stamped `14:14:01` and `14:20:33` are two messages, while the same text sent again is one. When the later text prints no stamp that reads, the nearby check matches the earlier one of the same masked text within the retry window (15 minutes): the second is taken for a retry.
+4. **Order:** a code for every sender, then the bound sender's asking words and security words (dropped, counted), then held masked. The footed loose-code check (D-132) no longer runs: masking keeps every digit out, and it is what drops a terminal id today.
+5. **Once wordings can read footed texts** (the second step): a wording types every number in a footed text (amount, currency, account, date, time, a balance read as money, and a new `reference` slot read only at the shape it was learned: `40000001` reads 8 digits, never 6). Its literal wording has no `#` wildcard, and a 4-to-8-digit number standing alone in a merchant or other slot is a code. A wording learned from a masked text is checked on its first real reading (§3.3's "sure reading of the real message" moves there).
+
+**Held, specified:**
+
+- **Retention:** a held row is an original like any other and follows their retention; nothing waits on a wording.
+- **Audit and the endpoint's answer:** the outcome is `unrouted`, and the record is the same hold a learned wording's unsure reading makes (`learned_unsure`, §5), so the existing answer path takes it. It keeps the existing reason (`held.reason` `read`, whose question says "Nett couldn't read all of it") with a detail of its own (`footed_not_read`), as D-139 does with `alert_not_exact`: a new reason would need question copy of its own. `parse.masked` and `parse.stampedAt` stay through every later status, an answer included. The endpoint answers `accepted`, which the phone shows as "Saved to Nett".
+- **Counts:** a held text is a question, so it shows on the web and on installed iPhones alike, and it counts among Capture health's unread (`parse.result` `unrecognised`), as D-139's do. Only `unrecognisedCount` shows on both today; `securityDroppedCount` is web-only.
+- **Learning:** a masked row can't be learned from in the first step, since learning resolves a wording against the stored text. That needs rule 5.
+
+It closes every code-shaped number in a footed text from a bound sender, whatever its shape, since no digit of it is kept. A wording learned later says which number is which, so the conflicts above go away, and a Sampath-style POS alert with its terminal id (dropped from a bound sender today) becomes readable. What a wording can never catch is a code a bank prints in a typed slot of an alert wording, word for word, at that slot's learned shape: the trust a plug-in parser already has.
+
+**The iPhone:**
+
+- **First step: nothing new.** The phone sends what `isOtp` keeps, and the server holds a footed text masked and asks it, so the forwarding release needs no new pattern (it still waits for §11.5).
+- **Second step, for the footed shapes `isOtp` stops (the 53 rows above):** the app sends a masked copy (no digit leaves the phone) of a bound sender's text that its code check stops only for its footer (`CODE_FOOTER_SOURCE` joins the manifest, a new version). It fetches each bound sender's active wordings (`GET /v1/sms-senders` gains their patterns, in the ICU/JavaScript subset the Shortcut uses) and sends a footed text in full only when one reads it end to end.
+- **The second step changes the floor.** Both the masked copies and those full texts fail `isOtp` (masking breaks the exception's digits, and the 53 are `isOtp` texts by definition), so the endpoint's `isOtp` would drop them. It needs a route-aware check at the endpoint: `isOtp` still for every other sender, a bound sender's footed text let through to ingest's own checks.
+- The Shortcut keeps stopping footed texts.
+
+**Costs:**
+
+- a held footed alert is booked only when the person answers it (the statement fills in what is never answered);
+- each later wording costs one learning call, and nothing is learned until the owner approves the disclosure (§2.5);
+- a bank that rewords its alerts is held until learned again;
+- the build above.
+
+### 11.4 Recommendation: (c), in steps
+
+1. **First, server only:** (b) for what `isOtp` drops; held masked (rules 2 to 4) for the footed texts it keeps from a bound sender; the security words on every route. It keeps codes out of storage, makes an unsure reading a hold or a question installed iPhones show, keeps the web and the iPhone alike, and changes nothing on the phone. Its cost against today: such an alert, which main books, is asked instead.
+2. **When held footed alerts show a bank's wording worth learning:** rule 5, then the iPhone's masked copy and wording match, with the route-aware endpoint check.
+
+Not (a): it has no end, and once the phone runs it every fix is an app release. Not (b) alone: it leaves the exception shape's code-shaped numbers stored, and a bank whose alerts carry a footer silent, with no way back.
+
+### 11.5 Under every way
+
+**The iPhone forwarding release waits for these too.** With no footer, D-132's regex rules decide, and these code shapes are still stored from a bound sender under every way:
+
+- `LKR 5,000.00 debited from A/C XXXX0001. Secret 000000`
+- `… debited from A/C XXXX0001 pending approval 000000`
+- the Sinhala and Tamil one-time-password words before `000000` after an alert. These belong in `isOtp` under every way: a Shortcut release and an app release (the phone runs the same patterns);
+- `LKR 5,000.00 purchase at SAMPLE STORE. ID 000000.`
+- `LKR 5,000.00 spent at SAMPLE STORE. 000000`
+- `000.000 for LKR 5,000.00 …` and `#000000 for LKR 5,000.00 …`
+- `Card ending 4321 0930 for LKR 5,000.00 at SAMPLE STORE`
+
+**And these real alerts with no footer drop** (dropped, counted) and should be kept:
+
+- a do-not-share instruction about card details ("Do not share your card details") drops an alert that prints a transaction id, a trace number or a terminal id anywhere, or the card's own number in the same sentence;
+- `A/C No`, `Card No`, `Acct No` and `Account Number` read as identifier labels, not the account's own, and so does `Cheque No`: a weak asking word in their sentence drops the alert (`LKR 1,250.00 will be credited to A/C No 0001 …`, `Cheque No 000123 … will be realized …`);
+- the money words beside the amount are English and past tense only, so a bare number beside `Dr`/`Cr`, `payment … successful`, `executed` or `declined`, and in Sinhala and Tamil alerts, drops: `Standing Order 000123 … executed …`, `SLIPS CR … 26112026`, a declined alert with its terminal id, `Cash deposit … at Branch 0123`, `Payment … successful. Inquiries call 1975.`, and a US date (`Payment of LKR 1,250.00 … on Nov 14, 2026.`).
+
+Further shapes land in the corpus with the implementation of the chosen way.
