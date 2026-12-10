@@ -1,6 +1,6 @@
-# Edge Functions: `ingest`, `mcp`, `app`, `billing`, `jobs` and `statement-files`
+# Edge Functions
 
-All are thin adapters. The logic lives in `packages/server/src/platform/ingest-http.ts` and `packages/mcp/src/server.ts`, tested in Node with real `Request`s (`bun run test:db`).
+Every function is listed once, under `functions` in `supabase/config.jsonc`; `bun scripts/functions.ts` prints the list. All are thin adapters: the logic lives in the packages (`packages/server`, `packages/mcp`, `packages/app-api`), tested in Node with real `Request`s.
 
 ## Bundles (DECISIONS.md D-027)
 
@@ -48,8 +48,7 @@ supabase functions serve --env-file <file outside the repo>
 The hosted bundler only reads the import map when it is passed explicitly, and refuses URL imports from cdn.sheetjs.com, so SheetJS is inlined into the bundles from the version pinned in bun.lock (see scripts/bundle-functions.sh).
 
 ```sh
-bun run deploy:functions   # = bundle:functions && supabase functions deploy ingest mcp app billing jobs statement-files --use-api --import-map supabase/functions/deno.json
-                           #   (every function config.jsonc lists: `bun scripts/functions.ts` prints them)
+bun run deploy:functions   # = bundle:functions && supabase functions deploy $(bun scripts/functions.ts) --use-api --import-map supabase/functions/deno.json
 ```
 
 ## Scheduled jobs and instant push (migration 20261202300003)
