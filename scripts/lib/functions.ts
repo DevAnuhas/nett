@@ -5,6 +5,11 @@
  * (`scripts/ci/edge-functions.ts`): every listed function has its source and its bundle as entry
  * point, every function's source is listed, and no script names the functions by hand or builds a
  * list of its own by scanning the function folders. Pure.
+ *
+ * It reads code, not comments (a line's comment is left out), and it is a tripwire for the shapes
+ * a list takes, line by line: a glob over the folders, `find` or `ls` of them, a directory read
+ * whose argument names them. A path built in pieces (`join(root, 'supabase', 'functions')`) or
+ * across lines isn't seen.
  */
 
 export interface EdgeFunction {
@@ -49,8 +54,44 @@ export interface FunctionWiring {
   scripts: readonly { path: string; text: string }[];
 }
 
-/** A glob over the function folders: a second list of the functions, built by scanning. */
-const FOLDER_SCAN = /supabase\/functions\/\*/u;
+/** The shapes of a second list of the functions, built by scanning their folders. */
+const FOLDER_SCANS = [
+  // A glob over them.
+  /supabase\/functions\/\*/u,
+  // `find` or `ls` of them, in one command.
+  /\b(?:find|ls)\b[^\n|;&]*supabase\/functions\b/u,
+  // A directory read whose argument names them (Node's and Deno's).
+  /\b(?:readdir|readdirSync|opendir|opendirSync|readDir|readDirSync)\s*\([^)\n]*supabase\/functions/u,
+];
+
+/** The one script that reads the folders: the guard, to find a function the list lacks. */
+export const FOLDER_READER = 'scripts/ci/edge-functions.ts';
+
+/** Whether the quotes before a point are all closed: what follows is outside any string. */
+function outsideQuotes(text: string): boolean {
+  return ["'", '"', '`'].every((quote) => text.split(quote).length % 2 === 1);
+}
+
+/**
+ * A line's code: without a comment that starts the line (`#` in a shell script; `//`, `/*` or `*`
+ * in TypeScript), or one after a space outside any string. Approximate, and never more than the
+ * comment goes.
+ */
+function codeOfLine(line: string, shell: boolean): string {
+  const start = line.trimStart();
+  if ((shell ? ['#'] : ['//', '/*', '*']).some((mark) => start.startsWith(mark))) return '';
+  for (const found of line.matchAll(shell ? /\s#/gu : /\s\/\//gu)) {
+    const before = line.slice(0, found.index);
+    if (outsideQuotes(before)) return before;
+  }
+  return line;
+}
+
+/** A script's code, line by line, comments left out. */
+function codeOf(path: string, text: string): string[] {
+  const shell = !path.endsWith('.ts');
+  return text.split('\n').map((line) => codeOfLine(line, shell));
+}
 
 /** The script every consumer must read the list from. */
 export const LIST_SCRIPT = 'scripts/functions.ts';
@@ -88,13 +129,17 @@ export function functionProblems(wiring: FunctionWiring): string[] {
     }
   }
   for (const { path, text } of wiring.consumers) {
-    if (!text.includes(LIST_SCRIPT)) problems.push(`${path}: doesn't read the functions from ${LIST_SCRIPT}`);
-    for (const line of text.split('\n')) {
+    const code = codeOf(path, text);
+    if (!code.some((line) => line.includes(LIST_SCRIPT))) {
+      problems.push(`${path}: doesn't read the functions from ${LIST_SCRIPT}`);
+    }
+    for (const line of code) {
       if (namedIn(line, names).size >= 2) problems.push(`${path}: names functions by hand: ${line.trim()}`);
     }
   }
   for (const { path, text } of wiring.scripts) {
-    if (FOLDER_SCAN.test(text)) {
+    if (path === FOLDER_READER) continue;
+    if (codeOf(path, text).some((line) => FOLDER_SCANS.some((scan) => scan.test(line)))) {
       problems.push(`${path}: lists the functions by scanning their folders; read ${LIST_SCRIPT}`);
     }
   }

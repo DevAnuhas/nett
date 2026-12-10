@@ -5,7 +5,13 @@
  * or names functions by hand (how `statement-files` was served from a bundle nobody built).
  */
 import { describe, expect, it } from 'vitest';
-import { bundleOf, edgeFunctions, functionProblems, LIST_SCRIPT } from '../../../../scripts/lib/functions.ts';
+import {
+  bundleOf,
+  edgeFunctions,
+  FOLDER_READER,
+  functionProblems,
+  LIST_SCRIPT,
+} from '../../../../scripts/lib/functions.ts';
 import { parseJsonc } from '../../../../scripts/lib/jsonc.ts';
 
 const CONFIG = `{
@@ -97,6 +103,59 @@ describe('functionProblems', () => {
     ).toStrictEqual([
       `scripts/function-names.sh: lists the functions by scanning their folders; read ${LIST_SCRIPT}`,
     ]);
+  });
+
+  it.each([
+    ['a find', 'find "$root/supabase/functions" -name index.ts'],
+    ['an ls', 'for fn in $(ls -1 supabase/functions); do echo "$fn"; done'],
+    ['a directory read', "const dirs = await readdir(new URL('supabase/functions/', ROOT));"],
+    ['a Deno directory read', "for await (const entry of Deno.readDir('supabase/functions')) {}"],
+  ])('fails a script that lists the function folders with %s', (_, text) => {
+    expect(
+      functionProblems({
+        functions,
+        sources: ['ingest', 'statement-files'],
+        consumers: [],
+        scripts: [{ path: 'scripts/list.ts', text }],
+      }),
+    ).toStrictEqual([`scripts/list.ts: lists the functions by scanning their folders; read ${LIST_SCRIPT}`]);
+  });
+
+  it('reads code only: a comment may mention the folders or name functions', () => {
+    const shell = [
+      READS_THE_LIST,
+      '# Never loop over supabase/functions/* or ls supabase/functions: ingest and statement-files',
+      'echo "$fn" # not find supabase/functions either',
+    ].join('\n');
+    const typescript = [
+      '// readdir(new URL("supabase/functions/")) would miss ingest and statement-files',
+      '/** Not Deno.readDir(supabase/functions), nor',
+      ' * find supabase/functions, in a doc comment. */',
+      "const url = 'https://example.test/x'; // ls supabase/functions",
+    ].join('\n');
+    expect(
+      functionProblems({
+        functions,
+        sources: ['ingest', 'statement-files'],
+        consumers: [{ path: 'scripts/bundle-functions.sh', text: shell }],
+        scripts: [
+          { path: 'scripts/bundle-functions.sh', text: shell },
+          { path: 'scripts/lib/notes.ts', text: typescript },
+        ],
+      }),
+    ).toStrictEqual([]);
+  });
+
+  it('lets the guard itself read the folders, to find a function the list lacks', () => {
+    const text = "const entries = await readdir(new URL('supabase/functions/', ROOT));";
+    expect(
+      functionProblems({
+        functions,
+        sources: ['ingest', 'statement-files'],
+        consumers: [],
+        scripts: [{ path: FOLDER_READER, text }],
+      }),
+    ).toStrictEqual([]);
   });
 
   it('fails a listed function without its source or with another entry point, and a source not listed', () => {
