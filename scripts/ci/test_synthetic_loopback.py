@@ -29,7 +29,7 @@ async def echo(reader, writer):
 
 
 async def ticker(reader, writer):
-    """An upstream that sends a byte every tick and reads nothing: traffic in one direction only."""
+    """An upstream that sends a byte every tick and reads nothing: traffic upstream to client only."""
     try:
         while True:
             writer.write(b".")
@@ -39,6 +39,18 @@ async def ticker(reader, writer):
         pass
     finally:
         writer.close()
+
+
+async def counter(reader, writer):
+    """An upstream that sends nothing until it reads "!", then the count of "." it has read: traffic
+    client to upstream only, until the end."""
+    seen = 0
+    while data := await reader.read(65536):
+        seen += data.count(b".")
+        if b"!" in data:
+            writer.write(str(seen).encode())
+            await writer.drain()
+    writer.close()
 
 
 class Relay:
@@ -81,16 +93,32 @@ class IdleLimitTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(received, sent)
             self.assertGreater(sent, SPAN / IDLE)
 
-    async def test_keeps_a_connection_with_traffic_in_one_direction_only(self):
+    async def test_keeps_a_connection_with_traffic_from_upstream_to_client_only(self):
         async with Relay(ticker) as relay:
             reader, writer = await asyncio.open_connection("127.0.0.1", relay.port)
             loop = asyncio.get_running_loop()
             end = loop.time() + SPAN
-            ticks = 0
             while loop.time() < end:
-                ticks += len(await asyncio.wait_for(reader.read(1), timeout=IDLE))
+                # Every read is the upstream's tick: an end of stream (b"") is the relay cutting it.
+                self.assertEqual(await asyncio.wait_for(reader.read(1), timeout=IDLE), b".")
             writer.close()
-            self.assertGreater(ticks, SPAN / IDLE)
+
+    async def test_keeps_a_connection_with_traffic_from_client_to_upstream_only(self):
+        async with Relay(counter) as relay:
+            reader, writer = await asyncio.open_connection("127.0.0.1", relay.port)
+            loop = asyncio.get_running_loop()
+            end = loop.time() + SPAN
+            sent = 0
+            while loop.time() < end:
+                writer.write(b".")
+                await writer.drain()
+                sent += 1
+                await asyncio.sleep(TICK)
+            # Only now does anything come back: every byte got through, on a connection still open.
+            writer.write(b"!")
+            await writer.drain()
+            self.assertEqual(await asyncio.wait_for(reader.read(16), timeout=IDLE), str(sent).encode())
+            writer.close()
 
     async def test_closes_a_connection_once_it_has_been_idle_for_the_limit(self):
         async with Relay(echo) as relay:

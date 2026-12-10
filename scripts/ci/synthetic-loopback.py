@@ -8,9 +8,11 @@ import subprocess
 import sys
 
 # A relayed connection closes after this long with no byte in either direction. It is an idle
-# limit, not a lifetime: the web server's Postgres pool keeps a busy connection for as long as it is
-# used, and a long journey run must never have one cut from under a query (write CONNECTION_CLOSED).
-# Every client here closes its own idle connections well before this (the pool after 20 s).
+# limit, not a lifetime: the web server's Postgres pool sets no max_lifetime (postgres.js retires a
+# connection after 30 to 60 minutes, and only between queries), so it keeps a busy connection open
+# for as long as it is used, and a long journey run must never have one cut from under a query
+# (write CONNECTION_CLOSED). Every client here closes its own idle connections well before this
+# (the pool after 20 s).
 IDLE_SECONDS = 600
 
 
