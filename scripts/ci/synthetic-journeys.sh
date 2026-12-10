@@ -129,9 +129,10 @@ printf '::add-mask::%s\n' "$publishable"
 password=$(openssl rand -hex 24)
 printf '::add-mask::%s\n' "$password"
 printf "alter role nett_app with login password '%s';\n" "$password" | psql "$admin_db" -Xq -v ON_ERROR_STOP=1
-# The billing function and the hourly jobs refuse to start without their secrets: random ones here,
-# used only so both are served and answer 401 to the probes below. No vault secret points pg_cron at
-# the jobs route in this stack, so no job runs, and RevenueCat is never called.
+# The billing function and the hourly jobs refuse to start without their settings: random secrets
+# here, and the literal project id `synthetic`, used only so both are served and answer 401 to the
+# probes below. No vault secret points pg_cron at the jobs route in this stack, so no job runs, and
+# RevenueCat is never called.
 webhook_auth=$(openssl rand -hex 24)
 jobs_secret=$(openssl rand -hex 24)
 revenuecat_key="sk_$(openssl rand -hex 16)"
