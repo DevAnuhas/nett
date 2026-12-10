@@ -447,11 +447,12 @@ function decide(question: QuestionCard, scenario: DemoScenario, places: readonly
 }
 
 /**
- * Applies the scenario's answers in rounds. Each round reads the open questions once, then answers
- * or dismisses each one not tried yet, one at a time: a saved rule can auto-resolve others of the
- * same round, which then fail and are passed over. The next round reads the queue again, until one
- * finds nothing left to try (or MAX_ANSWER_ROUNDS). A question whose true answer Nett cannot record
- * is dismissed rather than left open behind a wrong best guess.
+ * Applies the scenario's answers in rounds. Each round reads the first 50 open questions once, then
+ * answers or dismisses each one not tried yet, one at a time, skipping those the scenario leaves
+ * open (decide gives 'leave'): a saved rule can auto-resolve others of the same round, which then
+ * fail and are passed over. The next round reads the queue again, until one finds nothing left to
+ * try (or MAX_ANSWER_ROUNDS). A question whose true answer Nett cannot record is dismissed rather
+ * than left open behind a wrong best guess.
  */
 async function applyAnswers(
   seeder: Seeder,
