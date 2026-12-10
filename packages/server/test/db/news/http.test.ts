@@ -21,7 +21,8 @@ import {
   footerSubscriber,
   forgetAddress,
   newsDeps,
-  ownDay,
+  newsDays,
+  forgetDeliveries,
   subscriberOf,
   testIp,
   tokenSentTo,
@@ -31,6 +32,8 @@ import {
 const BASE = 'https://sampleref.supabase.test';
 const SITE = 'https://nettsavings.com';
 const WEBHOOK_SECRET = `whsec_${btoa('sample-webhook-signing-secret-01')}`;
+/** This file's webhook delivery ids all start so, for its afterAll to remove them. */
+const DELIVERIES = `msg_http_${crypto.randomUUID().slice(0, 8)}_`;
 
 function base64(bytes: Uint8Array): string {
   return btoa(String.fromCodePoint(...bytes));
@@ -40,7 +43,7 @@ function base64(bytes: Uint8Array): string {
 async function signed(
   body: string,
   at: Date,
-  id = `msg_${crypto.randomUUID()}`,
+  id = `${DELIVERIES}${crypto.randomUUID().slice(0, 8)}`,
 ): Promise<Record<string, string>> {
   const timestamp = String(Math.floor(at.getTime() / 1000));
   const raw = Uint8Array.from(atob(WEBHOOK_SECRET.slice('whsec_'.length)), (c) => c.codePointAt(0) ?? 0);
@@ -112,6 +115,7 @@ function preflight(origin: string): Request {
 describe('news function', () => {
   const addresses: string[] = [];
   const users: TestUser[] = [];
+  const days = newsDays();
   let admin: Sql;
 
   beforeAll(() => {
@@ -121,6 +125,8 @@ describe('news function', () => {
   afterAll(async () => {
     await deleteTestUsers(...users);
     await Promise.all(addresses.map(async (email) => forgetAddress(admin, email)));
+    await days.forget(admin);
+    await forgetDeliveries(admin, DELIVERIES);
     await admin.end({ timeout: 5 });
   });
 
@@ -132,7 +138,7 @@ describe('news function', () => {
 
   it('answers the footer’s form with 303 to the website’s pages, and JSON with codes', async () => {
     const resend = fakeResend();
-    const handle = handlerFor(resend, ownDay());
+    const handle = handlerFor(resend, days.take());
     const results = await Promise.all([
       handle(
         form('/news/subscribe', {
@@ -164,7 +170,7 @@ describe('news function', () => {
   it('says try tomorrow over the day’s cap', async () => {
     const resend = fakeResend();
     const handle = createNewsHandler({
-      ...newsDeps(resend, { now: ownDay, cap: 0 }),
+      ...newsDeps(resend, { now: days.take, cap: 0 }),
       webhookSecret: WEBHOOK_SECRET,
     });
     const res = await handle(
@@ -183,7 +189,7 @@ describe('news function', () => {
 
   it('confirms by the token the email carried, and says when a link is spent', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const handle = handlerFor(resend, at);
     const email = own('news-http-confirm');
     await handle(form('/news/subscribe', { email, source: 'footer', consent_version: 'footer-v1' }));
@@ -206,7 +212,7 @@ describe('news function', () => {
 
   it('unsubscribes in one click with a plain 200, and from the website’s page with a 303', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const handle = handlerFor(resend, at);
     const [oneClick, fromPage] = await Promise.all([
       confirmedUser('news-http-oneclick'),
@@ -246,7 +252,7 @@ describe('news function', () => {
 
   it('refuses another site’s browser, oversized and unreadable bodies, other methods and paths', async () => {
     const resend = fakeResend();
-    const handle = handlerFor(resend, ownDay());
+    const handle = handlerFor(resend, days.take());
     const results = await Promise.all([
       handle(
         form(
@@ -286,7 +292,7 @@ describe('news function', () => {
   });
 
   it('answers the website’s preflight, and nobody else’s', async () => {
-    const handle = handlerFor(fakeResend(), ownDay());
+    const handle = handlerFor(fakeResend(), days.take());
     const [ours, theirs] = await Promise.all([
       handle(preflight(SITE)),
       handle(preflight('https://elsewhere.example')),
@@ -302,7 +308,7 @@ describe('news function', () => {
 
   it('applies a signed Resend event, and refuses a bad signature or a missing secret', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const user = await confirmedUser('news-http-hook');
     users.push(user);
     await testOptIn(user, at);
@@ -344,7 +350,7 @@ describe('news function', () => {
     try {
       const resend = fakeResend();
       const handle = createNewsHandler({
-        ...newsDeps(resend, { now: ownDay, sql: down }),
+        ...newsDeps(resend, { now: days.take, sql: down }),
         webhookSecret: WEBHOOK_SECRET,
       });
       const res = await handle(
@@ -396,13 +402,17 @@ function oneClickPost(token: string, body: { type: string | null; text: string }
 
 describe('news function: one-click unsubscribe (RFC 8058)', () => {
   const users: TestUser[] = [];
+  const days = newsDays();
 
   afterAll(async () => {
     await deleteTestUsers(...users);
+    const admin = supabaseAdminSql();
+    await days.forget(admin);
+    await admin.end({ timeout: 5 });
   });
 
   it('unsubscribes for every body a mail provider may send, with a plain 200 and never a redirect', async () => {
-    const at = ownDay();
+    const at = days.take();
     const bodies = [
       { type: `multipart/form-data; boundary=${RFC8058_BOUNDARY}`, text: RFC8058_BODY },
       { type: 'application/x-www-form-urlencoded', text: 'List-Unsubscribe=One-Click' },
@@ -429,7 +439,7 @@ describe('news function: one-click unsubscribe (RFC 8058)', () => {
   });
 
   it('answers a forged token with a plain 400, never a redirect, and changes nothing', async () => {
-    const handle = handlerFor(fakeResend(), ownDay());
+    const handle = handlerFor(fakeResend(), days.take());
     const forged = await unsubscribeToken('a-different-secret-0123456789abcdefgh', crypto.randomUUID());
     const res = await handle(
       oneClickPost(forged, { type: `multipart/form-data; boundary=${RFC8058_BOUNDARY}`, text: RFC8058_BODY }),
@@ -442,7 +452,7 @@ describe('news function: one-click unsubscribe (RFC 8058)', () => {
   });
 
   it('reads the token from a multipart body when the website’s page posts it', async () => {
-    const at = ownDay();
+    const at = days.take();
     const person = await confirmedUser('news-unsub-multipart');
     users.push(person);
     await testOptIn(person, at);

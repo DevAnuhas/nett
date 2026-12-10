@@ -17,16 +17,22 @@ import {
   footerSubscriber,
   forgetAddress,
   hex64,
-  ownDay,
+  forgetDeliveries,
+  newsDays,
   subscriberOf,
 } from './kit.ts';
 
+/** This file's webhook delivery ids all start so, for its afterAll to remove them. */
+const DELIVERIES = `msg_hook_${crypto.randomUUID().slice(0, 8)}_`;
+/** When an ignored event says it happened: it touches nothing, so any fixed day will do. */
+const IGNORED_AT = new Date('2150-06-01T00:00:00.000Z');
+
 function delivery(): string {
-  return `msg_${crypto.randomUUID().replaceAll('-', '')}`;
+  return `${DELIVERIES}${crypto.randomUUID().replaceAll('-', '')}`;
 }
 
 function event(over: Partial<ResendEvent>): ResendEvent {
-  return { deliveryId: delivery(), kind: 'ignored', contactId: null, emails: [], at: ownDay(), ...over };
+  return { deliveryId: delivery(), kind: 'ignored', contactId: null, emails: [], at: IGNORED_AT, ...over };
 }
 
 async function counters(at: Date): Promise<{ bounces: number; complaints: number }> {
@@ -45,6 +51,7 @@ async function subscribe(user: TestUser, at: Date): Promise<void> {
 describe('news webhook', () => {
   const users: TestUser[] = [];
   const addresses: string[] = [];
+  const days = newsDays();
   let admin: Sql;
 
   beforeAll(() => {
@@ -54,6 +61,8 @@ describe('news webhook', () => {
   afterAll(async () => {
     await deleteTestUsers(...users);
     await Promise.all(addresses.map(async (email) => forgetAddress(admin, email)));
+    await days.forget(admin);
+    await forgetDeliveries(admin, DELIVERIES);
     await admin.end({ timeout: 5 });
   });
 
@@ -78,7 +87,7 @@ describe('news webhook', () => {
   }
 
   it('withdraws whoever holds the contact when the person unsubscribes in Resend', async () => {
-    const at = ownDay();
+    const at = days.take();
     const user = await person('news-hook-unsub');
     await subscribe(user, at);
     const contactId = crypto.randomUUID();
@@ -103,7 +112,7 @@ describe('news webhook', () => {
   });
 
   it('finds the person by the contact’s address when no subscriber holds its id any more', async () => {
-    const at = ownDay();
+    const at = days.take();
     const user = await person('news-hook-fallback');
     await subscribe(user, at);
     await admin`update nett.news_subscribers set resend_contact_id = ${crypto.randomUUID()}
@@ -122,7 +131,7 @@ describe('news webhook', () => {
   });
 
   it('withdraws only the contact’s holder when one holds its id, whatever address the event names', async () => {
-    const at = ownDay();
+    const at = days.take();
     const [holder, other] = await Promise.all([person('news-hook-holder'), person('news-hook-other')]);
     await Promise.all([subscribe(holder, at), subscribe(other, at)]);
     const contactId = crypto.randomUUID();
@@ -136,7 +145,7 @@ describe('news webhook', () => {
   });
 
   it('withdraws and counts a complaint and a permanent bounce, by address, for accounts and footer addresses', async () => {
-    const at = ownDay();
+    const at = days.take();
     const later = new Date(at.getTime() + 60_000);
     const user = await person('news-hook-complaint');
     await subscribe(user, at);
@@ -169,7 +178,7 @@ describe('news webhook', () => {
   });
 
   it('only counts a temporary bounce', async () => {
-    const at = ownDay();
+    const at = days.take();
     const user = await person('news-hook-soft');
     await subscribe(user, at);
     const later = new Date(at.getTime() + 60_000);
@@ -185,7 +194,7 @@ describe('news webhook', () => {
   });
 
   it('applies a delivery once, ignores events Nett does not read, and never undoes a newer choice', async () => {
-    const at = ownDay();
+    const at = days.take();
     const user = await person('news-hook-once');
     await subscribe(user, at);
     const stale = event({ kind: 'complained', emails: [user.email], at: new Date(at.getTime() - 60_000) });

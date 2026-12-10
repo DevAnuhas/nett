@@ -21,13 +21,15 @@ import {
   footerSubscriber,
   forgetAddress,
   hex64,
-  ownDay,
+  forgetNewsDays,
+  newsDays,
   subscriberOf,
   userWithAddress,
 } from './kit.ts';
 
-const NOW = new Date('2026-12-10T08:00:00.000Z');
-const LATER = new Date('2026-12-10T09:00:00.000Z');
+// A day no other file counts on (ownDay draws from 2200 on): its counters are removed after.
+const NOW = new Date('2150-03-01T08:00:00.000Z');
+const LATER = new Date('2150-03-01T09:00:00.000Z');
 
 interface RecordAnswer {
   outcome: string;
@@ -143,6 +145,7 @@ describe('news: reading and writing the record', () => {
           'nett.news_resend_unsubscribed(uuid, timestamptz)',
           'nett.news_fail_sync(uuid, timestamptz, text)',
           'nett.news_claim_welcome(timestamptz, integer)',
+          'nett.news_welcome_still_due(uuid)',
           'nett.news_finish_welcome(uuid, boolean, timestamptz)',
           'nett.news_defer_welcome(uuid, timestamptz, boolean)',
           'nett.news_prune(timestamptz)'
@@ -274,6 +277,7 @@ describe('news: one record per person', () => {
   afterAll(async () => {
     await deleteTestUsers(...users);
     await Promise.all(addresses.map(async (email) => forgetAddress(admin, email)));
+    await forgetNewsDays(admin, [NOW]);
     await admin.end({ timeout: 5 });
   });
 
@@ -456,8 +460,16 @@ describe('news: what an account deletion leaves', () => {
 });
 
 describe('news: the daily budget', () => {
+  const days = newsDays();
+
+  afterAll(async () => {
+    const admin = supabaseAdminSql();
+    await days.forget(admin);
+    await admin.end({ timeout: 5 });
+  });
+
   it('reserves exactly the cap across kinds, even all at once, and gives a refused send back', async () => {
-    const at = ownDay();
+    const at = days.take();
     const reserve = async (kind: string): Promise<boolean> => {
       const [row] = await testSql()<
         { ok: boolean }[]
@@ -478,7 +490,7 @@ describe('news: the daily budget', () => {
   });
 
   it('refuses an unknown kind and a negative cap', async () => {
-    const at = ownDay();
+    const at = days.take();
     await expect(
       outcomes([
         testSql()`select nett.news_reserve_send('bounces', ${at}, 5)`,

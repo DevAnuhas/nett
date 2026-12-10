@@ -23,7 +23,7 @@ import {
   footerSubscriber,
   forgetAddress,
   newsDeps,
-  ownDay,
+  newsDays,
   subscriberOf,
   testIp,
   tokenSentTo,
@@ -67,6 +67,7 @@ async function sentOn(at: Date): Promise<number> {
 describe('news footer', () => {
   const addresses: string[] = [];
   const users: TestUser[] = [];
+  const days = newsDays();
   let admin: Sql;
 
   beforeAll(() => {
@@ -76,6 +77,7 @@ describe('news footer', () => {
   afterAll(async () => {
     await deleteTestUsers(...users);
     await Promise.all(addresses.map(async (email) => forgetAddress(admin, email)));
+    await days.forget(admin);
     await admin.end({ timeout: 5 });
   });
 
@@ -87,7 +89,7 @@ describe('news footer', () => {
 
   it('stores a pending signup and sends one confirmation; nothing reaches Resend’s list yet', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const email = own('news-footer-new');
     const answer = await signup(resend, at, { email: `  ${email.toUpperCase()} `, ip: testIp() });
     expect({
@@ -109,7 +111,7 @@ describe('news footer', () => {
 
   it('answers the same, and does the same, for a new address, a subscribed one and an account’s', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const ip = testIp();
     const fresh = own('news-same-new');
     const subscribed = own('news-same-known');
@@ -138,7 +140,7 @@ describe('news footer', () => {
 
   it('refuses what is not a signup, and sends nothing', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const deps = newsDeps(resend, { now: () => at });
     const ip = testIp();
     const answers = await Promise.all([
@@ -162,7 +164,7 @@ describe('news footer', () => {
 
   it('sends an address at most 3 confirmations an hour, answering the same after', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const email = own('news-per-address');
     const answers: string[] = [];
     for (let i = 0; i < 5; i += 1) {
@@ -179,7 +181,7 @@ describe('news footer', () => {
 
   it('takes 10 signups an hour from one IP, then says try tomorrow; another IP still works', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const ip = testIp();
     const answers: string[] = [];
     for (let i = 0; i < 11; i += 1) {
@@ -196,13 +198,13 @@ describe('news footer', () => {
 
   it('stops at the day’s cap, all at once too, and opens again the next UTC day', async () => {
     const resend = fakeResend();
-    const at = ownDay(23 * 3_600_000);
+    const at = days.take(23 * 3_600_000);
     const answers = await Promise.all(
       Array.from({ length: 5 }, async (_, i) =>
         signup(resend, at, { email: own(`news-cap-${String(i)}`), ip: testIp(), cap: 3 }),
       ),
     );
-    const tomorrow = await signup(resend, new Date(at.getTime() + 2 * 3_600_000), {
+    const tomorrow = await signup(resend, days.also(new Date(at.getTime() + 2 * 3_600_000)), {
       email: own('news-cap-next'),
       ip: testIp(),
       cap: 3,
@@ -217,7 +219,7 @@ describe('news footer', () => {
 
   it('drops a signup Resend refused and gives its send back; keeps one whose answer was lost, and its send', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const refused = own('news-refused');
     const lost = own('news-lost');
     resend.failNext('send', resendRefusal());
@@ -239,7 +241,7 @@ describe('news footer', () => {
 
   it('confirms a signup whose confirmation was sent but whose answer was lost', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const email = own('news-lost-confirm');
     resend.failNext('send', resendOutage());
     // The fake records the email before failing, as Resend may send and lose the answer.
@@ -250,7 +252,7 @@ describe('news footer', () => {
 
   it('confirms once: records the consent, makes the contact, keeps the address for the welcome; a second tap says confirmed', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const email = own('news-confirm');
     await signup(resend, at, { email, ip: testIp() });
     const token = tokenSentTo(resend, email);
@@ -293,7 +295,7 @@ describe('news footer', () => {
 
   it('expires a link after 7 days, and refuses one it never sent', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const email = own('news-expired');
     await signup(resend, at, { email, ip: testIp() });
     const token = tokenSentTo(resend, email);
@@ -317,7 +319,7 @@ describe('news footer', () => {
 
   it('confirms even when Resend is down, keeping the address until the hourly sync makes the contact', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const email = own('news-confirm-down');
     await signup(resend, at, { email, ip: testIp() });
     resend.failNext('upsert', resendOutage());
@@ -334,7 +336,7 @@ describe('news footer', () => {
 
   it('unsubscribes in one click: records the withdrawal and unsubscribes the contact; the old link is spent', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const email = own('news-unsubscribe');
     await signup(resend, at, { email, ip: testIp() });
     const confirmToken = tokenSentTo(resend, email);
@@ -366,7 +368,7 @@ describe('news footer', () => {
 
   it('refuses a forged unsubscribe link, and says unsubscribed for a valid one whose subscriber is gone', async () => {
     const resend = fakeResend();
-    const deps = newsDeps(resend, { now: () => ownDay() });
+    const deps = newsDeps(resend, { now: () => days.take() });
     const gone = await unsubscribeToken(TOKEN_SECRET, crypto.randomUUID());
     const forged = await unsubscribeToken('a-different-secret-0123456789abcdefgh', crypto.randomUUID());
     await expect(
@@ -382,7 +384,7 @@ describe('news footer', () => {
 
   it('records a footer confirmation on the account with that confirmed address, with the account’s properties', async () => {
     const resend = fakeResend();
-    const at = ownDay();
+    const at = days.take();
     const email = own('news-footer-account');
     const user = await userWithAddress(email, true);
     users.push(user);

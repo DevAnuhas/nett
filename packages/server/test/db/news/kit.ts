@@ -153,3 +153,39 @@ export function testIp(): string {
   const [a = 0, b = 0, c = 0] = crypto.getRandomValues(new Uint16Array(3));
   return `2001:db8:${a.toString(16)}:${b.toString(16)}::${c.toString(16)}`;
 }
+
+/**
+ * The UTC days a describe block's counters live on (nett.news_daily), so its afterAll can remove them:
+ * each block makes its own (no state shared between files). `take` is ownDay, remembered.
+ */
+export function newsDays(): {
+  take: (offsetMs?: number) => Date;
+  also: (at: Date) => Date;
+  forget: (admin: Sql) => Promise<void>;
+} {
+  const taken: Date[] = [];
+  return {
+    take: (offsetMs) => {
+      const day = ownDay(offsetMs);
+      taken.push(day);
+      return day;
+    },
+    /** Remembers a moment the block derived from its own day (the next day, say), and returns it. */
+    also: (at) => {
+      taken.push(at);
+      return at;
+    },
+    forget: async (admin) => forgetNewsDays(admin, taken),
+  };
+}
+
+/** Removes the counters of these UTC days (a block's own far-off days, or its fixed one). */
+export async function forgetNewsDays(admin: Sql, days: readonly Date[]): Promise<void> {
+  const dates = days.map((d) => d.toISOString().slice(0, 10));
+  await admin`delete from nett.news_daily where day = any(${dates}::date[])`;
+}
+
+/** Removes the webhook deliveries a file applied: its ids all start with `prefix`. */
+export async function forgetDeliveries(admin: Sql, prefix: string): Promise<void> {
+  await admin`delete from nett.news_resend_events where id like ${`${prefix}%`}`;
+}
