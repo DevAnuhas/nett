@@ -104,7 +104,7 @@ const WHITE_SPACE = /^\p{White_Space}$/u;
  * surrogates, line and paragraph separators, every bidirectional control (Unicode's Bidi_Control:
  * the marks U+061C, U+200E, U+200F, the embeddings, overrides and isolates), which can show a label
  * as other than what it holds, and the invisible zero-width space, word joiner and byte order mark,
- * which make a label look empty or like another. The zero-width joiner and non-joiner stay: Sinhala
+ * which no platform trims alike (Swift's whitespacesAndNewlines drops U+200B). The zero-width joiner and non-joiner stay: Sinhala
  * and emoji need them. Swift reads the same properties (`isBidiControl`, D-195).
  */
 const BAD_CHARACTER = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200B\u2060\uFEFF]/u;
@@ -140,6 +140,9 @@ function isKnown<T extends string>(list: readonly T[], value: unknown): value is
   return typeof value === 'string' && (list as readonly string[]).includes(value);
 }
 
+/** U+FFFF, the last code point JavaScript holds in one UTF-16 unit (decimal: oxfmt and oxlint disagree on hex case). */
+const LAST_SINGLE_UNIT = 65_535;
+
 /**
  * Orders text by Unicode code point, then by length: what Swift compares when it sorts the scalar
  * values of each key. JavaScript's default sort compares UTF-16 units, which puts a character above
@@ -147,13 +150,16 @@ function isKnown<T extends string>(list: readonly T[], value: unknown): value is
  * alone, so neither can be matched on the iPhone.
  */
 function byCodePoint(left: string, right: string): number {
-  const a = Array.from(left, (char) => char.codePointAt(0) ?? 0);
-  const b = Array.from(right, (char) => char.codePointAt(0) ?? 0);
-  for (let i = 0; i < Math.min(a.length, b.length); i += 1) {
-    const diff = (a[i] ?? 0) - (b[i] ?? 0);
-    if (diff !== 0) return diff;
+  // One walk, allocating nothing: a sort calls this n log n times, on as many keys as a request holds.
+  // While the code points match, both strings sit at the same index, so one index walks both.
+  let i = 0;
+  while (i < left.length && i < right.length) {
+    const a = left.codePointAt(i) ?? 0;
+    const b = right.codePointAt(i) ?? 0;
+    if (a !== b) return a - b;
+    i += a > LAST_SINGLE_UNIT ? 2 : 1;
   }
-  return a.length - b.length;
+  return left.length - right.length;
 }
 
 /**
