@@ -1166,6 +1166,22 @@ describe('findUnsettledSheetTests: more of vitest’s names', () => {
     ]).toStrictEqual([['d'], ['d'], ['d']]);
   });
 
+  it('reads a vitest hook a describe keeps under another name, in the chain in its run order', () => {
+    expect([
+      flagged(blockUnder([], 'const after = afterEach;', 'after(afterSheetTest);')),
+      flagged(
+        blockUnder(
+          [],
+          'const after = afterEach;',
+          'after(() => {',
+          '  cleanup();',
+          '});',
+          'after(afterSheetTest);',
+        ),
+      ),
+    ]).toStrictEqual([[], ['b']]);
+  });
+
   it('reads a vitest name the file keeps under another, at any level', () => {
     const source = file(
       'const setup = beforeEach;',

@@ -42,22 +42,24 @@
  * constant of the file's counts too. In a describe all of its own code counts, a `.each` table
  * included; in the file, only its tests and before hooks do.
  *
- * Settles focus: what runs after each of a block's tests is judged as one chain, in the order Vitest
- * runs it (its default `sequence.hooks: 'stack'`, which this repo keeps, with no setup file for the
- * web tests): the block's afterEach hooks, last registered first; then each block's around it, inner
- * to outer, and the file's; then the code after `await run()` in each aroundEach, inner to outer.
- * The chain settles when its last unmount is a direct statement of its hook, an awaited teardown or
- * settle call follows it in the chain (a teardown follows its own unmount), and nothing opens after
- * the last of those. An unmount is a `cleanup()`, a teardown, or a call to a function of the file's
- * that makes one anywhere in its body, and the last is the last anywhere in the chain, a condition or
- * a callback included. A teardown is `afterSheetTest`, or a function of the file's whose own code
+ * Settles focus: of what runs after each of a block's tests, this reads the afterEach hooks and the
+ * code after `await run()` in the aroundEach hooks, and judges them as one chain, in the order
+ * Vitest runs them (its default `sequence.hooks: 'stack'`, which this repo keeps, with no setup
+ * file for the web tests): the block's afterEach hooks, last registered first; then each block's
+ * around it, inner to outer, and the file's; then the code after `await run()` in each aroundEach,
+ * inner to outer. Vitest runs more after a test than this reads (see the limits). The chain settles
+ * when its last unmount is a direct statement of its hook, an awaited teardown or settle call
+ * follows it in the chain (a teardown follows its own unmount), and nothing opens after the last of
+ * those. An unmount is a `cleanup()`, a teardown, or a call to a function of the file's that makes
+ * one anywhere in its body, and the last is the last anywhere in the chain, a condition or a
+ * callback included. A teardown is `afterSheetTest`, or a function of the file's whose own code
  * settles that way; a settle call is `focusReturned`, `sheetsClosed`, or a function of the file's
  * that awaits one with nothing opening or unmounting after it. A direct statement is one of the
  * hook's own, with no early exit before it (`await f();`, `return f();`, `() => f()`): a call the
- * hook does not wait for, or one in a condition, a loop or a callback, settles nothing. An afterEach
- * given a name does what the name does (Vitest waits for it). An aroundAll runs once around all of a
- * block's tests, so (as an afterAll) it settles none of them. Those names count only as imported from
- * lib/testing/sheet (by name, by alias or through a namespace import).
+ * hook does not wait for, or one in a condition, a loop or a callback, settles nothing. An
+ * afterEach given a name does what the name does (Vitest waits for it). An aroundAll runs once
+ * around all of a block's tests, so (as an afterAll) it settles none of them. Those names count
+ * only as imported from lib/testing/sheet (by name, by alias or through a namespace import).
  *
  * Known limits. These flag a block that may in fact settle:
  * - Names are matched by name, not by scope. A function's afterEach hooks count, and it settles,
@@ -69,9 +71,9 @@
  * - An afterEach that is not a direct statement of its block (in a loop, `forEach(suite)`, a
  *   condition, after an early `return`) counts for no block, and a before hook opens even where it
  *   may never run (`if (false) beforeEach(…)`).
- * - Settling in a `test.extend` fixture's own teardown, or in a `try`/`finally`, does not count. An
- *   aroundEach that runs its test inside another call (`await wrap(() => run())`) settles nothing,
- *   and all of its openings and unmounts count as after the test.
+ * - Settling in a `try`/`finally` does not count. An aroundEach that runs its test inside another
+ *   call (`await wrap(() => run())`) settles nothing, and all of its openings and unmounts count as
+ *   after the test.
  * - vitest's global `suite`, not imported, is not read as a describe: its hooks count for no block.
  * - A describe whose body is not in this file is reported even if that body settles itself.
  *
@@ -91,8 +93,15 @@
  *   time, are not seen.
  * - A bare `cleanup()` counts as the unmount whatever the name is bound to, and an unmount under
  *   another name after the settle (`rtl.cleanup()`, `await act(cleanup)`) is not seen.
- * - A hook from a setup file, or another `sequence.hooks` order, would change the chain; neither is
- *   read (the web tests have neither).
+ * - Something opened between the chain's last unmount and its settle passes:
+ *   `cleanup(); render(<ConfirmSheet open />); await focusReturned();`.
+ * - Phases Vitest runs after a test that this does not read: a function a beforeEach returns, a
+ *   `test.extend` fixture's teardown, `onTestFinished` and `onTestFailed`; and after a block's last
+ *   test, `afterAll`, the code after an aroundAll's `await run()`, and a function a beforeAll
+ *   returns. An unmount or an opening there is missed; a settle there does not count, so
+ *   `beforeEach(() => { stubViewport(true); return afterSheetTest; })` is flagged though it settles.
+ * - A hook from a setup file, or another hook order (`sequence.hooks` in a config, or `vi.setConfig`
+ *   at run time), would change the chain; neither is read (the web tests have neither).
  */
 import type { Node } from 'typescript/unstable/ast';
 import {
