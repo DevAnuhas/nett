@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ImportStep, LearnStep } from '@/lib/actions/imports';
 import type { ActionResult } from '@/lib/data/result';
 import type { StatementFiles } from '@/lib/import/statement-file';
-import { sleep } from '@/lib/sleep';
+import { focusReturned, stubViewport } from '@/lib/testing/sheet';
 import { ChooseAccount } from './choose-account';
 import { LearnFormat } from './learn-format';
 import { PdfPassword } from './pdf-password';
@@ -22,6 +22,8 @@ const SPREADSHEETS_ONLY: StatementFiles = Object.freeze({ pdf: false });
 
 const ASKED = Object.freeze({ wrong: false, message: LOCKED });
 const ASKED_AGAIN = Object.freeze({ wrong: true, message: WRONG });
+/** The first ask again, as a new object: the same answer. */
+const ASKED_AS_NEW = Object.freeze({ ...ASKED });
 const OFFER = Object.freeze({ accounts: [ACCOUNT], relearn: false });
 const ACCOUNTS = Object.freeze([ACCOUNT]);
 
@@ -133,13 +135,27 @@ describe('<PdfPassword> (a locked PDF: its password, for this upload only)', () 
   });
 });
 
-describe('<PdfPassword> after a problem', () => {
+describe('<PdfPassword> focus', () => {
   afterEach(() => {
     cleanup();
   });
 
+  it('leaves focus where the person moved it when the screen renders again with the same answer', () => {
+    // Focus goes to the field when it is attached, never on every render: a re-render with the same
+    // step doesn't take focus back from the button the person tabbed to.
+    const file = lockedFile();
+    const onStep = vi.fn<(file: File, step: ImportStep, password: string) => void>();
+    const onCancel = vi.fn<() => void>();
+    const { rerender } = render(<PdfPassword file={file} step={ASKED} onStep={onStep} onCancel={onCancel} />);
+    const other = screen.getByRole('button', { name: 'Choose another file' });
+    other.focus();
+    rerender(<PdfPassword file={file} step={ASKED_AS_NEW} onStep={onStep} onCancel={onCancel} />);
+    expect(document.activeElement).toBe(other);
+  });
+
   it('returns focus to the field when the same attempt comes back with a problem', async () => {
-    // No new step, so no remount: the field comes back after the progress screen and takes focus.
+    // No new step, so no remount: the field comes back after the progress screen and takes focus,
+    // though the click had moved focus to the button.
     const importAction = vi.fn<ImportAction>(async () => ({
       ok: false,
       error: { code: 'unexpected', title: 'Nothing was imported', message: 'Synthetic.', retryable: true },
@@ -154,6 +170,7 @@ describe('<PdfPassword> after a problem', () => {
       />,
     );
     type(PASSWORD);
+    screen.getByRole('button', { name: 'Open' }).focus();
     await click('Open');
     expect([
       screen.getByText('Nothing was imported') !== null,
@@ -206,30 +223,19 @@ describe('the password through the later steps of the same upload', () => {
 
 /** Picks a PDF in the dropzone, as the person's picker takes files. */
 function pick(files: StatementFiles): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: true,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
+  stubViewport(true);
   render(<StatementDropzone files={files} initialProblem={null} />);
   const input = screen.getByLabelText('Statement file');
   fireEvent.change(input, { target: { files: [lockedFile()] } });
 }
 
-/**
- * After a test that opened the import dialog: unmount, and let the dialog's focus scope (Radix)
- * give focus back on its timer here, never in the next test (it would take that test's focus).
- */
-async function closeDialogs(): Promise<void> {
-  cleanup();
-  vi.unstubAllGlobals();
-  await sleep(0);
-}
-
 describe('<StatementDropzone> and PDFs', () => {
+  // The import dialog's focus scope (Radix) gives focus back a task after it unmounts: let it land
+  // here, never in the next test.
   afterEach(async () => {
-    await closeDialogs();
+    cleanup();
+    await focusReturned();
+    vi.unstubAllGlobals();
   });
 
   it('takes a PDF when this person’s PDFs are read, and offers PDFs in the picker', () => {
@@ -265,16 +271,13 @@ async function open(password: string): Promise<void> {
 
 describe('<StatementImport> with a locked PDF', () => {
   afterEach(async () => {
-    await closeDialogs();
+    cleanup();
+    await focusReturned();
+    vi.unstubAllGlobals();
   });
 
   it('starts every wrong attempt afresh: the field empty and focused, the words announced', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: true,
-      media: query,
-      addEventListener: vi.fn<() => void>(),
-      removeEventListener: vi.fn<() => void>(),
-    }));
+    stubViewport(true);
     const wrong = { password: ASKED_AGAIN };
     const importAction = answering({ password: ASKED }, wrong, wrong);
     render(<StatementImport initialProblem={null} files={WITH_PDFS} importAction={importAction} />);
