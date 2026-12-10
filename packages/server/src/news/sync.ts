@@ -6,14 +6,16 @@
  * not finish.
  *
  * What reaches Resend is @nett/core news.ts contactFields: the address, known bank codes and setup
- * steps. A withdrawn subscriber's contact is kept and unsubscribed (so a Broadcast never reaches it);
- * deleting it happens only when the account is deleted (D-191).
+ * steps. Only what changed since the last push is sent, and `unsubscribed` only when Nett's own
+ * state changed, so an unsubscribe made at Resend is never undone by a routine sync. A withdrawn
+ * subscriber's contact is kept and unsubscribed (so a Broadcast never reaches it); deleting it
+ * happens only when the account is deleted (D-191).
  */
 import { contactAction, contactFields, contactProperties } from '@nett/core/news.ts';
 import { errorCode } from '../jobs/runner.ts';
 import { backoffMs } from '../jobs/followups.ts';
-import { claimNewsContacts, failNewsContact, finishNewsContact } from './system.ts';
-import type { NewsContactRow } from './system.ts';
+import { claimNewsContacts, failNewsContact, finishNewsContact, recordResendUnsubscribed } from './system.ts';
+import type { NewsContactRow, NewsProperties } from './system.ts';
 import { clockOf } from './deps.ts';
 import type { NewsDeps } from './deps.ts';
 import { isResendStop, resendWaitMs } from './resend.ts';
@@ -26,23 +28,24 @@ export type SyncOutcome = 'synced' | 'stale' | 'gone' | 'failed' | 'stopped';
 
 type SyncDeps = Pick<NewsDeps, 'sql' | 'resend' | 'onError'>;
 
-/** The contact Resend holds after the change: its id and the hash of its address. */
+/**
+ * What Resend holds after the sync: the contact's id and the hash of its address, and what it was
+ * told (the state, and the raw properties; null: none pushed).
+ */
 interface Held {
   contactId: string | null;
   contactEmailHash: string | null;
+  syncedState: 'subscribed' | 'withdrawn';
+  syncedProperties: NewsProperties | null;
 }
 
-const NONE: Held = { contactId: null, contactEmailHash: null };
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, i) => value === b[i]);
+}
 
-async function create(
-  deps: SyncDeps,
-  row: NewsContactRow,
-  email: string,
-  signal: AbortSignal,
-): Promise<Held> {
-  const fields = contactFields({ email, subscribed: true, banks: row.banks, setup: row.setup });
-  const { id } = await deps.resend.upsertContact(fields, { signal });
-  return { contactId: id, contactEmailHash: await emailHash(email) };
+/** Whether Resend already holds these properties (raw codes, as nett.news_account_properties reads them). */
+function sameProperties(now: NewsProperties, pushed: NewsProperties | null): boolean {
+  return pushed !== null && sameList(now.banks, pushed.banks) && sameList(now.setup, pushed.setup);
 }
 
 /** A value @nett/core's plan says is there: its absence is a bug in this module, not in the data. */
@@ -51,34 +54,104 @@ function present<T>(value: T | null, what: string): T {
   return value;
 }
 
-/** Makes Resend hold what the row says, by @nett/core's plan. */
-async function apply(deps: SyncDeps, row: NewsContactRow, signal: AbortSignal): Promise<Held> {
+/** A subscribed contact for `email`, made or found at Resend (one per address), holding the properties. */
+async function create(
+  deps: SyncDeps,
+  row: NewsContactRow,
+  email: string,
+  signal: AbortSignal,
+): Promise<Held> {
+  const { banks, setup } = row.properties;
+  const { id } = await deps.resend.upsertContact(contactFields({ email, subscribed: true, banks, setup }), {
+    signal,
+  });
+  return {
+    contactId: id,
+    contactEmailHash: await emailHash(email),
+    syncedState: 'subscribed',
+    syncedProperties: row.properties,
+  };
+}
+
+/**
+ * The account's address changed: a contact for the new address replaces the old one. Unless Nett's
+ * own state changed since the last push, the old contact is read first: unsubscribed there means the
+ * person unsubscribed at Resend and Nett missed it, so the withdrawal is recorded and no contact is
+ * made subscribed (a routine sync never re-subscribes anyone).
+ */
+async function replace(
+  deps: SyncDeps,
+  row: NewsContactRow,
+  run: { now: Date; signal: AbortSignal; stateChanged: boolean },
+): Promise<Held> {
+  const contactId = present(row.resendContactId, 'contact');
+  if (!run.stateChanged) {
+    const old = await deps.resend.getContact(contactId, { signal: run.signal });
+    if (old !== 'absent' && old.unsubscribed) {
+      await recordResendUnsubscribed(deps.sql, row.id, run.now);
+      return {
+        contactId,
+        contactEmailHash: row.contactEmailHash,
+        syncedState: 'withdrawn',
+        syncedProperties: row.syncedProperties,
+      };
+    }
+  }
+  const made = await create(deps, row, present(row.email, 'address'), run.signal);
+  if (made.contactId !== contactId) await deps.resend.deleteContact(contactId, { signal: run.signal });
+  return made;
+}
+
+/**
+ * Makes Resend hold what the row says, by @nett/core's plan: only what changed since the last push
+ * is sent, and `unsubscribed` only when Nett's own state changed.
+ */
+async function apply(
+  deps: SyncDeps,
+  row: NewsContactRow,
+  run: { now: Date; signal: AbortSignal },
+): Promise<Held> {
   const hash = row.email === null ? null : await emailHash(row.email);
+  const stateChanged = row.syncedState !== row.state;
   const action = contactAction({
     subscribed: row.state === 'subscribed',
     hasContact: row.resendContactId !== null,
     addressChanged:
       row.ownerId !== null && hash !== null && row.contactEmailHash !== null && hash !== row.contactEmailHash,
     hasAddress: row.email !== null,
+    stateChanged,
+    propertiesChanged: !sameProperties(row.properties, row.syncedProperties),
   });
-  if (action === 'none') return NONE;
+  const kept: Held = {
+    contactId: row.resendContactId,
+    contactEmailHash: row.contactEmailHash,
+    syncedState: row.state,
+    syncedProperties: row.syncedProperties,
+  };
+  const gone: Held = {
+    contactId: null,
+    contactEmailHash: null,
+    syncedState: row.state,
+    syncedProperties: null,
+  };
+  const { signal } = run;
+  if (action === 'none') return kept;
   if (action === 'create') return create(deps, row, present(row.email, 'address'), signal);
+  if (action === 'replace') return replace(deps, row, { ...run, stateChanged });
   const contactId = present(row.resendContactId, 'contact');
   if (action === 'unsubscribe') {
     const done = await deps.resend.updateContact(contactId, { unsubscribed: true }, { signal });
-    return done === 'absent' ? NONE : { contactId, contactEmailHash: row.contactEmailHash };
+    return done === 'absent' ? gone : kept;
   }
-  if (action === 'replace') {
-    const made = await create(deps, row, present(row.email, 'address'), signal);
-    if (made.contactId !== contactId) await deps.resend.deleteContact(contactId, { signal });
-    return made;
+  const properties = contactProperties(row.properties.banks, row.properties.setup);
+  const change = stateChanged ? { unsubscribed: false, properties } : { properties };
+  const done = await deps.resend.updateContact(contactId, change, { signal });
+  if (done === 'updated') {
+    return { ...kept, contactEmailHash: row.contactEmailHash ?? hash, syncedProperties: row.properties };
   }
-  const properties = contactProperties(row.banks, row.setup);
-  const done = await deps.resend.updateContact(contactId, { unsubscribed: false, properties }, { signal });
-  if (done === 'updated') return { contactId, contactEmailHash: row.contactEmailHash ?? hash };
   // Deleted in Resend's dashboard while Nett's record says subscribed: made again, when there is an
   // address to make it with (a footer address is dropped once Resend holds it).
-  return row.email === null ? NONE : create(deps, row, row.email, signal);
+  return row.email === null ? gone : create(deps, row, row.email, signal);
 }
 
 /**
@@ -92,7 +165,7 @@ export async function syncSubscriber(
   row: NewsContactRow,
   run: { now: Date; signal: AbortSignal },
 ): Promise<SyncOutcome> {
-  const held = await apply(deps, row, run.signal).catch((error: unknown) => ({ error }));
+  const held = await apply(deps, row, run).catch((error: unknown) => ({ error }));
   if ('error' in held) {
     if (isResendStop(held.error)) return 'stopped';
     deps.onError?.('news sync', held.error);
@@ -107,6 +180,8 @@ export async function syncSubscriber(
     contactEmailHash: held.contactEmailHash,
     ownerId: row.ownerId,
     now: run.now,
+    syncedState: held.syncedState,
+    syncedProperties: held.syncedProperties,
   });
   if (finished === 'synced' || finished === 'stale') return finished;
   return 'gone';

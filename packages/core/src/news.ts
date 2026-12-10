@@ -204,18 +204,27 @@ export function contactFields(input: {
 export type ContactAction = 'create' | 'update' | 'replace' | 'unsubscribe' | 'none';
 
 /**
- * The sync's plan: a subscriber without a contact gets one (when there is an address to make it
- * with); one with a contact is updated, or, after the account's address changed, replaced by a
- * contact for the new address; a withdrawn one's contact is unsubscribed (kept, so a Broadcast
- * never reaches it); a withdrawn one without a contact needs nothing.
+ * The sync's plan. A routine sync never re-subscribes anyone at Resend: `unsubscribed` is sent only
+ * when Nett's own state changed since the last push (`stateChanged`), so an unsubscribe made at
+ * Resend is never undone by a later push of properties.
+ *
+ * - withdrawn: its contact is unsubscribed when the withdrawal is news to Resend (kept, so a
+ *   Broadcast never reaches it); otherwise nothing.
+ * - subscribed without a contact: one is made, when there is an address to make it with.
+ * - subscribed, after the account's address changed: the contact is replaced by one for the new
+ *   address.
+ * - subscribed: the contact is updated when the state or the properties changed; otherwise nothing.
  */
 export function contactAction(input: {
   subscribed: boolean;
   hasContact: boolean;
   addressChanged: boolean;
   hasAddress: boolean;
+  stateChanged: boolean;
+  propertiesChanged: boolean;
 }): ContactAction {
-  if (!input.subscribed) return input.hasContact ? 'unsubscribe' : 'none';
+  if (!input.subscribed) return input.hasContact && input.stateChanged ? 'unsubscribe' : 'none';
   if (!input.hasContact) return input.hasAddress ? 'create' : 'none';
-  return input.addressChanged && input.hasAddress ? 'replace' : 'update';
+  if (input.addressChanged && input.hasAddress) return 'replace';
+  return input.stateChanged || input.propertiesChanged ? 'update' : 'none';
 }

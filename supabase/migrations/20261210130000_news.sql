@@ -58,6 +58,12 @@ create table nett.news_subscribers (
   revision bigint not null default 1 check (revision >= 1),
   synced_revision bigint not null default 0 check (synced_revision >= 0),
   next_sync_at timestamptz not null,
+  -- What Resend was last told: the state (so a routine sync never sends `unsubscribed` unless Nett's
+  -- state changed since), and the properties' raw values (so a change to them is pushed).
+  synced_state text check (synced_state is null or synced_state in ('subscribed', 'withdrawn')),
+  synced_properties jsonb,
+  -- When the hourly check last compared an account's properties with what Resend holds.
+  properties_checked_at timestamptz,
   sync_attempts integer not null default 0 check (sync_attempts >= 0),
   sync_error text check (sync_error is null or sync_error ~ '^[A-Za-z0-9_.:-]{1,64}$'),
   -- The welcome email after an onboarding opt-in (accounts only): due, sent, failed tries.
@@ -578,18 +584,20 @@ end $$;
 -- Resend's webhook.
 
 -- Applies one verified Resend event once per delivery id (D-190):
---   'unsubscribed' withdraws the subscribers holding the contact;
+--   'unsubscribed' withdraws the subscribers holding the contact; when no subscriber holds that id
+--                  (an out-of-date stored id), those of the contact's address;
 --   'bounced'      (permanent) counts a bounce and withdraws the address's subscribers;
 --   'soft_bounced' counts a bounce only;
 --   'complained'   counts a complaint and withdraws the address's subscribers.
 -- An event older than the subscriber's latest choice changes nothing (nett.news_change_applies).
--- The addresses are only compared, never stored. Returns 'applied' or 'duplicate'.
+-- The addresses are only compared, lower-cased, never stored. Returns 'applied' or 'duplicate'.
 create function nett.news_apply_event(
   p_event_id text, p_kind text, p_contact_id text, p_emails text[], p_at timestamptz, p_now timestamptz
 ) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
   v_reason text;
+  v_ids uuid[];
   v_sub uuid;
   v_emails text[] := coalesce(
     (select array_agg(distinct lower(e)) from unnest(p_emails) as e where e is not null), '{}');
@@ -613,14 +621,17 @@ begin
   if p_kind = 'soft_bounced' then
     return 'applied';
   end if;
+  if p_kind = 'unsubscribed' and p_contact_id is not null then
+    select array_agg(s.id order by s.id) into v_ids from nett.news_subscribers s
+    where s.resend_contact_id = p_contact_id;
+  end if;
+  if v_ids is null then
+    select array_agg(s.id order by s.id) into v_ids from nett.news_subscribers s
+    where s.email_hash = any (select nett.news_email_hash(e) from unnest(v_emails) as e)
+       or s.owner_id in (select u.id from auth.users u where lower(u.email) = any (v_emails));
+  end if;
   v_reason := case p_kind when 'bounced' then 'bounced' when 'complained' then 'complained' else 'unsubscribed' end;
-  for v_sub in
-    select s.id from nett.news_subscribers s
-    where (p_contact_id is not null and s.resend_contact_id = p_contact_id)
-       or s.email_hash = any (select nett.news_email_hash(e) from unnest(v_emails) as e)
-       or s.owner_id in (select u.id from auth.users u where u.email = any (v_emails))
-    order by s.id
-  loop
+  foreach v_sub in array coalesce(v_ids, '{}') loop
     perform nett.news_record(v_sub, 'withdrawn', 'resend', null, v_reason, p_at, false);
   end loop;
   return 'applied';
@@ -629,14 +640,42 @@ end $$;
 -- ---------------------------------------------------------------------------------------------
 -- The hourly jobs (D-180) and the immediate sync after a confirmation or an unsubscribe.
 
+-- An account's properties as Resend may hold them, raw: the bank codes of its open bank, card and
+-- wallet places (sorted, each once), and the setup steps done, in @nett/core news.ts SETUP_STEPS
+-- order. Codes only, never amounts or ledger data (docs/email.md). @nett/core contactProperties
+-- keeps only the codes its catalog knows.
+create function nett.news_account_properties(p_owner uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'banks', to_jsonb(array(
+      select distinct a.bank_code from nett.accounts a
+      where a.owner_id = p_owner and a.bank_code is not null and a.archived_at is null
+        and a.kind in ('bank', 'credit_card', 'wallet')
+      order by 1)),
+    'setup', to_jsonb(array_remove(array[
+      case when exists (select 1 from nett.profiles p
+                        where p.owner_id = p_owner and p.onboarding ? 'picture_saved_at')
+           then 'picture' end,
+      case when exists (select 1 from nett.originals o where o.owner_id = p_owner and o.kind = 'sms')
+           then 'sms' end,
+      case when exists (select 1 from nett.statement_imports i
+                        where i.owner_id = p_owner and i.status = 'reconciled')
+           then 'statement' end,
+      case when exists (select 1 from nett.push_subscriptions w where w.owner_id = p_owner)
+             or exists (select 1 from nett.apns_tokens t where t.owner_id = p_owner)
+           then 'notifications' end
+    ], null)))
+$$;
+
 -- What a subscriber's contact needs, for the sync: claims up to p_limit subscribers whose state
 -- Resend has not heard yet (or just p_only), due first, each leased for 15 minutes. For an account:
--- its address, the bank codes of its places, and its setup progress (codes only, never amounts or
--- ledger data: docs/email.md). For a footer subscriber: its address while Resend has none.
+-- its address and its properties now; for a footer subscriber: its address while Resend has none,
+-- and empty properties. With what Resend was last told, so the sync pushes only what changed.
 create function nett.news_claim_sync(p_now timestamptz, p_limit integer, p_only uuid)
 returns table (
   id uuid, owner_id uuid, state text, revision bigint, resend_contact_id text,
-  contact_email_hash text, email text, attempts integer, banks text[], setup text[]
+  contact_email_hash text, email text, attempts integer, properties jsonb, synced_state text,
+  synced_properties jsonb
 )
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -659,26 +698,56 @@ begin
     select l.id, l.owner_id, l.state, l.revision, l.resend_contact_id, l.contact_email_hash,
       coalesce(l.email, (select lower(u.email) from auth.users u where u.id = l.owner_id)),
       l.sync_attempts,
-      case when l.owner_id is null then '{}'::text[] else array(
-        select distinct a.bank_code from nett.accounts a
-        where a.owner_id = l.owner_id and a.bank_code is not null and a.archived_at is null
-          and a.kind in ('bank', 'credit_card', 'wallet')
-        order by 1) end,
-      case when l.owner_id is null then '{}'::text[] else array_remove(array[
-        case when exists (select 1 from nett.profiles p
-                          where p.owner_id = l.owner_id and p.onboarding ? 'picture_saved_at')
-             then 'picture' end,
-        case when exists (select 1 from nett.originals o where o.owner_id = l.owner_id and o.kind = 'sms')
-             then 'sms' end,
-        case when exists (select 1 from nett.statement_imports i
-                          where i.owner_id = l.owner_id and i.status = 'reconciled')
-             then 'statement' end,
-        case when exists (select 1 from nett.push_subscriptions w where w.owner_id = l.owner_id)
-               or exists (select 1 from nett.apns_tokens t where t.owner_id = l.owner_id)
-             then 'notifications' end
-      ], null) end
+      case when l.owner_id is null then '{"banks": [], "setup": []}'::jsonb
+           else nett.news_account_properties(l.owner_id) end,
+      l.synced_state, l.synced_properties
     from leased l
     order by l.next_sync_at, l.id;
+end $$;
+
+-- The hourly check that keeps an account's properties at Resend current: up to p_limit subscribed
+-- accounts with a contact, nothing pending and no sync holding them (next_sync_at passed), least
+-- recently checked first, compared with what Resend was last told; a change makes the row due for
+-- the sync. Returns how many changed.
+create function nett.news_mark_property_changes(p_now timestamptz, p_limit integer) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_changed integer;
+begin
+  if p_limit is null or p_limit < 1 or p_limit > 1000 then
+    raise exception 'nett.news_mark_property_changes: limit must be 1 to 1000' using errcode = '22023';
+  end if;
+  with batch as (
+    select s.id, s.owner_id, s.synced_properties from nett.news_subscribers s
+    where s.state = 'subscribed' and s.owner_id is not null and s.resend_contact_id is not null
+      and s.synced_revision = s.revision and s.next_sync_at <= p_now
+    order by s.properties_checked_at nulls first, s.id
+    limit p_limit
+    for update skip locked
+  ), checked as (
+    select b.id, nett.news_account_properties(b.owner_id) is distinct from b.synced_properties as changed
+    from batch b
+  ), touched as (
+    update nett.news_subscribers s set
+      properties_checked_at = p_now,
+      revision = s.revision + case when c.changed then 1 else 0 end,
+      next_sync_at = case when c.changed then least(s.next_sync_at, p_now) else s.next_sync_at end
+    from checked c where s.id = c.id
+    returning c.changed
+  )
+  select count(*) filter (where changed) into v_changed from touched;
+  return v_changed;
+end $$;
+
+-- The sync found the contact unsubscribed at Resend while Nett's record says subscribed (a webhook
+-- Nett missed): the withdrawal is recorded, as Resend's. Returns whether the state changed.
+create function nett.news_resend_unsubscribed(p_id uuid, p_at timestamptz) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from nett.news_subscribers where id = p_id) then
+    return false;
+  end if;
+  return nett.news_record(p_id, 'withdrawn', 'resend', null, 'unsubscribed', p_at, false);
 end $$;
 
 -- The sync told Resend about revision p_revision: the contact it now has (null: none), the hash of
@@ -691,9 +760,11 @@ end $$;
 -- job's older push then lands on top of it at Resend. Nothing is marked synced; the contact that
 -- push made or found is kept (never orphaned), and the row is due again at once, so the newest
 -- state is pushed again.
+-- p_synced_state and p_synced_properties: what Resend now holds (null properties: none pushed).
 -- Returns 'synced', 'stale', 'gone_queued' or 'gone'.
 create function nett.news_finish_sync(
-  p_id uuid, p_revision bigint, p_contact_id text, p_contact_email_hash text, p_owner uuid, p_now timestamptz
+  p_id uuid, p_revision bigint, p_contact_id text, p_contact_email_hash text, p_owner uuid, p_now timestamptz,
+  p_synced_state text, p_synced_properties jsonb
 ) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -708,9 +779,13 @@ begin
     return 'gone';
   end if;
   if p_revision < v_synced then
+    -- Resend now holds what this older push told it: recorded as such, so the next sync sees the
+    -- difference and pushes the newest state (properties again too).
     update nett.news_subscribers set
       resend_contact_id = coalesce(p_contact_id, resend_contact_id),
       contact_email_hash = case when p_contact_id is null then contact_email_hash else p_contact_email_hash end,
+      synced_state = p_synced_state,
+      synced_properties = null,
       revision = revision + 1,
       next_sync_at = p_now
     where id = p_id;
@@ -718,6 +793,8 @@ begin
   end if;
   update nett.news_subscribers set
     synced_revision = least(p_revision, revision),
+    synced_state = p_synced_state,
+    synced_properties = p_synced_properties,
     resend_contact_id = p_contact_id,
     contact_email_hash = case when p_contact_id is null then null else p_contact_email_hash end,
     email = case when p_contact_id is null then email else null end,
@@ -810,7 +887,9 @@ revoke all on function nett.news_email_hash(text), nett.news_change_applies(text
   nett.news_withdraw(uuid, timestamptz),
   nett.news_apply_event(text, text, text, text[], timestamptz, timestamptz),
   nett.news_claim_sync(timestamptz, integer, uuid),
-  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz),
+  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb),
+  nett.news_account_properties(uuid), nett.news_mark_property_changes(timestamptz, integer),
+  nett.news_resend_unsubscribed(uuid, timestamptz),
   nett.news_fail_sync(uuid, timestamptz, text), nett.news_claim_welcome(timestamptz, integer),
   nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
   nett.news_prune(timestamptz)
@@ -824,7 +903,9 @@ grant execute on function nett.news_reserve_send(text, timestamptz, integer),
   nett.news_withdraw(uuid, timestamptz),
   nett.news_apply_event(text, text, text, text[], timestamptz, timestamptz),
   nett.news_claim_sync(timestamptz, integer, uuid),
-  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz),
+  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb),
+  nett.news_mark_property_changes(timestamptz, integer),
+  nett.news_resend_unsubscribed(uuid, timestamptz),
   nett.news_fail_sync(uuid, timestamptz, text), nett.news_claim_welcome(timestamptz, integer),
   nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
   nett.news_prune(timestamptz)

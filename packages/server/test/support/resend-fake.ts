@@ -16,14 +16,14 @@ export interface FakeContact {
   properties: ContactFields['properties'];
 }
 
-type Operation = 'upsert' | 'update' | 'delete' | 'send';
+type Operation = 'upsert' | 'update' | 'get' | 'delete' | 'send';
 
 export interface FakeResend extends ResendPort {
   /** Contacts by id. */
   readonly contacts: Map<string, FakeContact>;
   /** Every email sent, in order. */
   readonly sent: OutgoingEmail[];
-  /** Every call, in order: `upsert <email>`, `update <id>`, `delete <id>`, `send <idempotency key>`. */
+  /** Every call, in order: `upsert <email>`, `update <id>`, `get <id>`, `delete <id>`, `send <key>`. */
   readonly calls: string[];
   /** The next call of `operation` fails with `error` (queued, one per call). */
   failNext: (operation: Operation, error: ResendError) => void;
@@ -42,7 +42,13 @@ export function fakeResend(): FakeResend {
   const contacts = new Map<string, FakeContact>();
   const sent: OutgoingEmail[] = [];
   const calls: string[] = [];
-  const failures: Record<Operation, ResendError[]> = { upsert: [], update: [], delete: [], send: [] };
+  const failures: Record<Operation, ResendError[]> = {
+    upsert: [],
+    update: [],
+    get: [],
+    delete: [],
+    send: [],
+  };
   const sentKeys = new Set<string>();
 
   function fail(operation: Operation): void {
@@ -82,10 +88,16 @@ export function fakeResend(): FakeResend {
       if (contact === undefined) return 'absent';
       contacts.set(id, {
         ...contact,
-        unsubscribed: fields.unsubscribed,
+        unsubscribed: fields.unsubscribed ?? contact.unsubscribed,
         properties: fields.properties ?? contact.properties,
       });
       return 'updated';
+    },
+    async getContact(id) {
+      calls.push(`get ${checkedId(id)}`);
+      fail('get');
+      const contact = contacts.get(id);
+      return contact === undefined ? 'absent' : { unsubscribed: contact.unsubscribed };
     },
     async deleteContact(id) {
       calls.push(`delete ${checkedId(id)}`);

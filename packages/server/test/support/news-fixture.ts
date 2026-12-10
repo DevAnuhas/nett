@@ -20,5 +20,6 @@ export async function seedNewsSubscriber(ownerId: string, opts: { contactId?: st
   if (claimed === undefined) throw new Error('seedNewsSubscriber: nothing to sync');
   await testSql()`
     select nett.news_finish_sync(${claimed.id}, ${claimed.revision}::bigint,
-      ${opts.contactId ?? crypto.randomUUID()}, ${await sha256Hex(claimed.email)}, ${ownerId}, now())`;
+      ${opts.contactId ?? crypto.randomUUID()}, ${await sha256Hex(claimed.email)}, ${ownerId}, now(),
+      'subscribed', ${testSql().json({ banks: [], setup: [] })}::jsonb)`;
 }

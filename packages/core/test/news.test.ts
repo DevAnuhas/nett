@@ -37,8 +37,19 @@ function decide(ip: number, address: number, sent: number): SignupDecision {
   return signupDecision({ ipLastHour: ip, addressLastHour: address, sentToday: sent }, LIMITS);
 }
 
-function plan(subscribed: boolean, hasContact: boolean, addressChanged: boolean, hasAddress = true): string {
-  return contactAction({ subscribed, hasContact, addressChanged, hasAddress });
+function plan(
+  subscribed: boolean,
+  hasContact: boolean,
+  changed: { address?: boolean; state?: boolean; properties?: boolean; hasAddress?: boolean } = {},
+): string {
+  return contactAction({
+    subscribed,
+    hasContact,
+    addressChanged: changed.address ?? false,
+    hasAddress: changed.hasAddress ?? true,
+    stateChanged: changed.state ?? false,
+    propertiesChanged: changed.properties ?? false,
+  });
 }
 
 describe('normalizeEmail', () => {
@@ -288,18 +299,20 @@ describe('what reaches Resend', () => {
 describe('what the sync does with a contact', () => {
   it('creates, updates, replaces after an address change, unsubscribes, or leaves alone', () => {
     expect([
-      plan(true, false, false),
-      plan(true, false, true),
-      plan(true, true, false),
-      plan(true, true, true),
-      plan(false, true, false),
-      plan(false, true, true),
-      plan(false, false, false),
-      plan(true, false, false, false),
-      plan(true, true, true, false),
+      plan(true, false, { state: true }),
+      plan(true, false, { address: true }),
+      plan(true, true, { state: true }),
+      plan(true, true, { properties: true }),
+      plan(true, true, { address: true }),
+      plan(false, true, { state: true }),
+      plan(false, true, { state: true, address: true }),
+      plan(false, false, { state: true }),
+      plan(true, false, { hasAddress: false }),
+      plan(true, true, { address: true, hasAddress: false, properties: true }),
     ]).toStrictEqual([
       'create',
       'create',
+      'update',
       'update',
       'replace',
       'unsubscribe',
@@ -307,6 +320,14 @@ describe('what the sync does with a contact', () => {
       'none',
       'none',
       'update',
+    ]);
+  });
+
+  it('never pushes when nothing changed since the last push, so Resend’s own unsubscribe stands', () => {
+    expect([plan(true, true), plan(false, true), plan(false, true, { properties: true })]).toStrictEqual([
+      'none',
+      'none',
+      'none',
     ]);
   });
 });

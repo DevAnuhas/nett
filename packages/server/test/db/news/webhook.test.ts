@@ -102,6 +102,39 @@ describe('news webhook', () => {
     });
   });
 
+  it('finds the person by the contact’s address when no subscriber holds its id any more', async () => {
+    const at = ownDay();
+    const user = await person('news-hook-fallback');
+    await subscribe(user, at);
+    await admin`update nett.news_subscribers set resend_contact_id = ${crypto.randomUUID()}
+      where owner_id = ${user.userId}`;
+    const applied = await applyResendEvent(
+      { sql: testSql() },
+      event({
+        kind: 'unsubscribed',
+        contactId: crypto.randomUUID(),
+        emails: [user.email.toUpperCase()],
+        at: new Date(at.getTime() + 60_000),
+      }),
+    );
+    const row = await subscriberOf(user.userId);
+    expect({ applied, state: row?.state }).toStrictEqual({ applied: 'applied', state: 'withdrawn' });
+  });
+
+  it('withdraws only the contact’s holder when one holds its id, whatever address the event names', async () => {
+    const at = ownDay();
+    const [holder, other] = await Promise.all([person('news-hook-holder'), person('news-hook-other')]);
+    await Promise.all([subscribe(holder, at), subscribe(other, at)]);
+    const contactId = crypto.randomUUID();
+    await admin`update nett.news_subscribers set resend_contact_id = ${contactId} where owner_id = ${holder.userId}`;
+    await applyResendEvent(
+      { sql: testSql() },
+      event({ kind: 'unsubscribed', contactId, emails: [other.email], at: new Date(at.getTime() + 60_000) }),
+    );
+    const [a, b] = await Promise.all([subscriberOf(holder.userId), subscriberOf(other.userId)]);
+    expect([a?.state, b?.state]).toStrictEqual(['withdrawn', 'subscribed']);
+  });
+
   it('withdraws and counts a complaint and a permanent bounce, by address, for accounts and footer addresses', async () => {
     const at = ownDay();
     const later = new Date(at.getTime() + 60_000);
@@ -216,7 +249,13 @@ describe('parseResendEvent', () => {
       parseResendEvent({ type: 'email.complained', created_at: at, data: { to: 'reader@nett.test' } }, id),
       parseResendEvent({ type: 'email.delivered', created_at: at, data: { to: ['reader@nett.test'] } }, id),
     ]).toStrictEqual([
-      { deliveryId: id, kind: 'unsubscribed', contactId: 'contact-1', emails: [], at: new Date(at) },
+      {
+        deliveryId: id,
+        kind: 'unsubscribed',
+        contactId: 'contact-1',
+        emails: ['x@nett.test'],
+        at: new Date(at),
+      },
       { deliveryId: id, kind: 'ignored', contactId: null, emails: [], at: new Date(at) },
       { deliveryId: id, kind: 'bounced', contactId: null, emails: ['reader@nett.test'], at: new Date(at) },
       {

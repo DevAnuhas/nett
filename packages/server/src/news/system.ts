@@ -90,6 +90,22 @@ export async function applyNewsEvent(
   return row.outcome;
 }
 
+/** An account's properties as nett.news_account_properties reads them: raw codes. */
+export interface NewsProperties {
+  banks: string[];
+  setup: string[];
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+/** Properties from the database's jsonb, or null when there are none. */
+function propertiesOf(value: unknown): NewsProperties | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  return { banks: strings(Reflect.get(value, 'banks')), setup: strings(Reflect.get(value, 'setup')) };
+}
+
 /** A subscriber the sync claimed (nett.news_claim_sync). */
 export interface NewsContactRow {
   id: string;
@@ -103,8 +119,11 @@ export interface NewsContactRow {
   /** The address to make a contact with: the account's, or a footer address Resend does not hold yet. */
   email: string | null;
   attempts: number;
-  banks: string[];
-  setup: string[];
+  /** The account's properties now (empty for a footer address). */
+  properties: NewsProperties;
+  /** What Resend was last told: the state, and the properties (null: none pushed yet). */
+  syncedState: 'subscribed' | 'withdrawn' | null;
+  syncedProperties: NewsProperties | null;
 }
 
 /** Claims up to `limit` subscribers whose state Resend has not heard (or just `only`), leased 15 minutes. */
@@ -125,12 +144,13 @@ export async function claimNewsContacts(
       contact_email_hash: string | null;
       email: string | null;
       attempts: number;
-      banks: string[];
-      setup: string[];
+      properties: unknown;
+      synced_state: 'subscribed' | 'withdrawn' | null;
+      synced_properties: unknown;
     }[]
   >`
     select id, owner_id, state, revision::text as revision, resend_contact_id, contact_email_hash, email,
-           attempts, banks, setup
+           attempts, properties, synced_state, synced_properties
     from nett.news_claim_sync(${now}, ${limit}, ${only})`;
   return rows.map((r) => ({
     id: r.id,
@@ -141,14 +161,16 @@ export async function claimNewsContacts(
     contactEmailHash: r.contact_email_hash,
     email: r.email,
     attempts: r.attempts,
-    banks: r.banks,
-    setup: r.setup,
+    properties: propertiesOf(r.properties) ?? { banks: [], setup: [] },
+    syncedState: r.synced_state,
+    syncedProperties: propertiesOf(r.synced_properties),
   }));
 }
 
 /**
- * The sync told Resend about `revision`: the contact it holds now (null: none) and the hash of the
- * address it was made with. 'stale' when a newer push had already finished (the row is due again,
+ * The sync told Resend about `revision`: the contact it holds now (null: none), the hash of the
+ * address it was made with, and what Resend now holds (`syncedState`, `syncedProperties`; null
+ * properties: none pushed). 'stale' when a newer push had already finished (the row is due again,
  * so the newest state goes out once more); 'gone_queued' when the account went meanwhile and its
  * contact was queued for deletion (D-191).
  */
@@ -161,14 +183,35 @@ export async function finishNewsContact(
     contactEmailHash: string | null;
     ownerId: string | null;
     now: Date;
+    syncedState: 'subscribed' | 'withdrawn';
+    syncedProperties: NewsProperties | null;
   },
 ): Promise<'synced' | 'stale' | 'gone_queued' | 'gone'> {
   const s = sync;
+  const properties = s.syncedProperties === null ? null : sql.json({ ...s.syncedProperties });
   const [row] = await sql<{ outcome: 'synced' | 'stale' | 'gone_queued' | 'gone' }[]>`
     select nett.news_finish_sync(${s.id}, ${s.revision}::bigint, ${s.contactId}, ${s.contactEmailHash},
-      ${s.ownerId}, ${s.now}) as outcome`;
+      ${s.ownerId}, ${s.now}, ${s.syncedState}, ${properties}::jsonb) as outcome`;
   if (row === undefined) throw new TypeError('finishNewsContact: no answer');
   return row.outcome;
+}
+
+/**
+ * The hourly check of accounts' properties: up to `limit`, least recently checked first; a change
+ * makes the row due for the sync. How many changed.
+ */
+export async function markNewsPropertyChanges(sql: Sql, now: Date, limit: number): Promise<number> {
+  const [row] = await sql<{ changed: number }[]>`
+    select nett.news_mark_property_changes(${now}, ${limit}) as changed`;
+  return row?.changed ?? 0;
+}
+
+/** Resend holds the contact unsubscribed and Nett missed it: the withdrawal is recorded, as Resend's. */
+export async function recordResendUnsubscribed(sql: Sql, id: string, at: Date): Promise<boolean> {
+  const [row] = await sql<
+    { changed: boolean }[]
+  >`select nett.news_resend_unsubscribed(${id}, ${at}) as changed`;
+  return row?.changed === true;
 }
 
 /** The sync failed: due again at `nextAt`, with the failure's code. */

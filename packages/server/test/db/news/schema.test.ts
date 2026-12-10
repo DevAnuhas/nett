@@ -138,7 +138,9 @@ describe('news: reading and writing the record', () => {
           'nett.news_withdraw(uuid, timestamptz)',
           'nett.news_apply_event(text, text, text, text[], timestamptz, timestamptz)',
           'nett.news_claim_sync(timestamptz, integer, uuid)',
-          'nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz)',
+          'nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb)',
+          'nett.news_mark_property_changes(timestamptz, integer)',
+          'nett.news_resend_unsubscribed(uuid, timestamptz)',
           'nett.news_fail_sync(uuid, timestamptz, text)',
           'nett.news_claim_welcome(timestamptz, integer)',
           'nett.news_finish_welcome(uuid, boolean, timestamptz)',
@@ -153,6 +155,7 @@ describe('news: reading and writing the record', () => {
           'nett.news_record(uuid, text, text, text, text, timestamptz, boolean)',
           'nett.news_adopt_footer(uuid)',
           'nett.news_new_subscriber(uuid, text, text, timestamptz)',
+          'nett.news_account_properties(uuid)',
           'nett.news_record_my_consent(boolean, text, text, timestamptz)'
         ]) f) as internal`;
     expect(row).toStrictEqual({ fns: true, tables: false, internal: false });

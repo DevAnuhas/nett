@@ -5,8 +5,9 @@
  * are compared in the database and never stored.
  *
  * - contact.updated with unsubscribed true: the person unsubscribed in Resend (a Broadcast's link):
- *   a withdrawal. Unsubscribed false is not consent (an operator in Resend's dashboard is not the
- *   person) and is ignored.
+ *   a withdrawal, for whoever holds the contact's id or, failing that, its address (an out-of-date
+ *   stored id still finds the person). Unsubscribed false is not consent (an operator in Resend's
+ *   dashboard is not the person) and is ignored.
  * - email.bounced: a permanent bounce withdraws (the address is dead and Resend suppresses it) and
  *   is counted; a temporary one is only counted.
  * - email.complained: marked as spam: a withdrawal, counted.
@@ -31,6 +32,17 @@ function recipients(data: JsonObject): string[] {
   const to = field(data, 'to');
   const list = Array.isArray(to) ? to.slice(0, MAX_RECIPIENTS) : [to];
   return [...new Set(list.map((e) => normalizeEmail(e)).filter((e): e is string => e !== null))];
+}
+
+/**
+ * The addresses an event names: a bounce's or complaint's recipients, or the contact's own address
+ * for an unsubscribe (matched when no subscriber holds the contact's id any more).
+ */
+function emailsOf(kind: ResendEventKind, data: JsonObject): string[] {
+  if (kind === 'bounced' || kind === 'soft_bounced' || kind === 'complained') return recipients(data);
+  if (kind !== 'unsubscribed') return [];
+  const email = normalizeEmail(field(data, 'email'));
+  return email === null ? [] : [email];
 }
 
 function kindOf(type: unknown, data: JsonObject): ResendEventKind {
@@ -59,8 +71,7 @@ export function parseResendEvent(body: unknown, deliveryId: string): ResendEvent
   const id = field(data, 'id');
   const contactId = kind === 'unsubscribed' && typeof id === 'string' && CONTACT_ID.test(id) ? id : null;
   if (kind === 'unsubscribed' && contactId === null) return null;
-  const emails =
-    kind === 'bounced' || kind === 'soft_bounced' || kind === 'complained' ? recipients(data) : [];
+  const emails = emailsOf(kind, data);
   return { deliveryId, kind, contactId, emails, at };
 }
 

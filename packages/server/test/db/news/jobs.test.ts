@@ -74,7 +74,7 @@ describe('news jobs', () => {
           c?.properties,
         ]),
       }).toStrictEqual({
-        counts: { claimed: 2, synced: 2, stale: 0, gone: 0, failed: 0 },
+        counts: { properties: 0, claimed: 2, synced: 2, stale: 0, gone: 0, failed: 0 },
         account: [true, resend.contactFor(user.email)?.id],
         footer: [true, null, resend.contactFor(footerEmail)?.id],
         contacts: [
@@ -112,7 +112,7 @@ describe('news jobs', () => {
         contact: resend.contacts.get(id)?.unsubscribed,
         calls: resend.calls.slice(1),
       }).toStrictEqual({
-        counts: { claimed: 2, synced: 2, stale: 0, gone: 0, failed: 0 },
+        counts: { properties: 0, claimed: 2, synced: 2, stale: 0, gone: 0, failed: 0 },
         rows: [
           [true, id],
           [true, null],
@@ -165,7 +165,7 @@ describe('news jobs', () => {
           outcome.row?.next_sync_at,
         ],
       }).toStrictEqual({
-        counts: { claimed: 1, synced: 0, stale: 0, gone: 0, failed: 1 },
+        counts: { properties: 0, claimed: 1, synced: 0, stale: 0, gone: 0, failed: 1 },
         row: [false, 1, 'validation_error', at(2 * HOUR)],
       });
     });
@@ -187,7 +187,7 @@ describe('news jobs', () => {
         return { result, followups: await followupsOf(tx, user.userId) };
       });
       expect(outcome).toStrictEqual({
-        result: { counts: { claimed: 1, synced: 0, stale: 0, gone: 1, failed: 0 } },
+        result: { counts: { properties: 0, claimed: 1, synced: 0, stale: 0, gone: 1, failed: 0 } },
         followups: [
           {
             subject: `${user.userId}:${String(resend.contactFor(user.email)?.id)}`,
@@ -211,7 +211,7 @@ describe('news jobs', () => {
         counts: outcome.result.counts,
         row: [outcome.row?.synced, outcome.row?.sync_attempts, outcome.row?.next_sync_at],
       }).toStrictEqual({
-        counts: { claimed: 1, synced: 0, stale: 0, gone: 0, failed: 0 },
+        counts: { properties: 0, claimed: 1, synced: 0, stale: 0, gone: 0, failed: 0 },
         row: [false, 0, new Date(at(HOUR).getTime() + 15 * 60_000)],
       });
     });

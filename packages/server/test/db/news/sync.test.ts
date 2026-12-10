@@ -80,10 +80,120 @@ describe('news sync ordering', () => {
       atResend: [true, false],
       // …so the row was due again at once…
       dueAgain: [false, at(HOUR + 180_000)],
-      next: { claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
+      next: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
       // …and the next sync put the newest state back.
       final: ['withdrawn', true],
       contact: true,
+    });
+  });
+
+  it('pushes changed properties without touching an unsubscribe made at Resend', async () => {
+    const user = await person('news-sync-props');
+    const resend = fakeResend();
+    const contact = await resend.upsertContact({
+      email: user.email,
+      unsubscribed: true,
+      properties: { banks: '', setup: '' },
+    });
+    const outcome = await rolledBack(async (tx) => {
+      await subscriber(tx, {
+        ownerId: user.userId,
+        contactId: contact.id,
+        contactEmail: user.email,
+        syncedState: 'subscribed',
+        syncedProperties: { banks: [], setup: [] },
+        synced: true,
+      });
+      await tx`insert into nett.accounts (owner_id, kind, name, currency, bank_code)
+        values (${user.userId}, 'bank', 'Sample savings', 'LKR', 'sampath')`;
+      const first = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(HOUR));
+      const again = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(2 * HOUR));
+      return { first: first.counts, again: again.counts };
+    });
+    expect({
+      ...outcome,
+      contact: resend.contacts.get(contact.id),
+      calls: resend.calls.slice(1),
+    }).toStrictEqual({
+      first: { properties: 1, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
+      again: { properties: 0, claimed: 0, synced: 0, stale: 0, gone: 0, failed: 0 },
+      contact: {
+        id: contact.id,
+        email: user.email,
+        unsubscribed: true,
+        properties: { banks: 'sampath', setup: '' },
+      },
+      calls: [`update ${contact.id}`],
+    });
+  });
+
+  it('records an unsubscribe made at Resend that Nett missed, instead of re-subscribing a changed address', async () => {
+    const user = await person('news-sync-missed');
+    const resend = fakeResend();
+    const old = await resend.upsertContact({
+      email: 'old-address@nett.test',
+      unsubscribed: true,
+      properties: { banks: '', setup: '' },
+    });
+    const outcome = await rolledBack(async (tx) => {
+      const id = await subscriber(tx, {
+        ownerId: user.userId,
+        contactId: old.id,
+        contactEmail: 'old-address@nett.test',
+        syncedState: 'subscribed',
+        syncedProperties: { banks: [], setup: [] },
+      });
+      const first = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(HOUR));
+      const again = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(2 * HOUR));
+      const [last] = await tx<{ source: string; reason: string | null }[]>`
+        select source, reason from nett.news_consents where subscriber_id = ${id} order by at desc, id desc limit 1`;
+      return { first: first.counts, again: again.counts, row: await stateOf(tx, id), last };
+    });
+    expect({
+      first: outcome.first,
+      again: outcome.again,
+      state: [outcome.row?.state, outcome.row?.synced, outcome.row?.resend_contact_id],
+      last: outcome.last,
+      calls: resend.calls.slice(1),
+      newContact: resend.contactFor(user.email),
+    }).toStrictEqual({
+      first: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
+      // The withdrawal it recorded is already what Resend holds: nothing is pushed for it.
+      again: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
+      state: ['withdrawn', true, old.id],
+      last: { source: 'resend', reason: 'unsubscribed' },
+      calls: [`get ${old.id}`],
+      newContact: undefined,
+    });
+  });
+
+  it('makes no contact for a new address after an unsubscribe at Resend the webhook recorded', async () => {
+    const user = await person('news-sync-recorded');
+    const resend = fakeResend();
+    const old = await resend.upsertContact({
+      email: 'old-address@nett.test',
+      unsubscribed: true,
+      properties: { banks: '', setup: '' },
+    });
+    const outcome = await rolledBack(async (tx) => {
+      const id = await subscriber(tx, {
+        ownerId: user.userId,
+        state: 'withdrawn',
+        contactId: old.id,
+        contactEmail: 'old-address@nett.test',
+        syncedState: 'withdrawn',
+      });
+      const result = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(HOUR));
+      return { counts: result.counts, row: await stateOf(tx, id) };
+    });
+    expect({
+      counts: outcome.counts,
+      row: [outcome.row?.state, outcome.row?.synced],
+      calls: resend.calls.slice(1),
+    }).toStrictEqual({
+      counts: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
+      row: ['withdrawn', true],
+      calls: [],
     });
   });
 });

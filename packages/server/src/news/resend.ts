@@ -7,6 +7,7 @@
  * API facts this relies on (resend.com/docs/api-reference, read 10 Dec 2026):
  * - PATCH  /contacts/{id or email}  { unsubscribed, properties }: { object, id }; 404 not_found.
  * - POST   /contacts                { email, unsubscribed, properties }: { object, id }.
+ * - GET    /contacts/{id or email}: { object, id, email, unsubscribed, … }; 404 not_found.
  * - DELETE /contacts/{id or email}: { object, contact, deleted }; 404 not_found.
  *   Contacts are global (no audience id); `unsubscribed` is the global switch every Broadcast
  *   honours. Custom properties (`banks`, `setup`) are created once in the dashboard (strings).
@@ -57,12 +58,17 @@ export interface OutgoingEmail {
 export interface ResendPort {
   /** Updates the contact for this address, or creates it: Resend's contact id. */
   upsertContact: (fields: ContactFields, opts?: CallOptions) => Promise<{ id: string }>;
-  /** Updates a contact by id: 'updated', or 'absent' when Resend has no such contact. */
+  /**
+   * Updates a contact by id: 'updated', or 'absent' when Resend has no such contact. `unsubscribed`
+   * is sent only when given: leaving it out keeps what Resend holds (an unsubscribe made there).
+   */
   updateContact: (
     id: string,
-    fields: { unsubscribed: boolean; properties?: ContactFields['properties'] },
+    fields: { unsubscribed?: boolean; properties?: ContactFields['properties'] },
     opts?: CallOptions,
   ) => Promise<'updated' | 'absent'>;
+  /** Reads whether a contact is unsubscribed at Resend, or 'absent' when Resend has no such contact. */
+  getContact: (id: string, opts?: CallOptions) => Promise<{ unsubscribed: boolean } | 'absent'>;
   /** Deletes a contact by id: 'deleted', or 'absent' when Resend has none (also done). */
   deleteContact: (id: string, opts?: CallOptions) => Promise<'deleted' | 'absent'>;
   /** Sends one email: Resend's email id. */
@@ -218,7 +224,7 @@ export function resendPort(config: ResendConfig): ResendPort {
 
   /** One request within the timeout; null for a 404. */
   async function request(
-    method: 'POST' | 'PATCH' | 'DELETE',
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     path: string,
     opts: CallOptions & { body?: unknown; headers?: Record<string, string> },
   ): Promise<Response | null> {
@@ -274,6 +280,15 @@ export function resendPort(config: ResendConfig): ResendPort {
       if (response === null) return 'absent';
       await done(response);
       return 'updated';
+    },
+
+    async getContact(id, opts = {}) {
+      const response = await request('GET', `/contacts/${requireContactId(id)}`, opts);
+      if (response === null) return 'absent';
+      const body = await jsonBody(response);
+      const unsubscribed = isObject(body) ? body.unsubscribed : null;
+      if (typeof unsubscribed !== 'boolean') throw new ResendError('invalid_response');
+      return { unsubscribed };
     },
 
     async deleteContact(id, opts = {}) {

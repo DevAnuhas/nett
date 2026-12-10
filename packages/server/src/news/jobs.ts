@@ -17,6 +17,7 @@ import type { Job, JobContext, JobResult } from '../jobs/runner.ts';
 import { FOLLOWUP_GIVE_UP_AFTER_MS, backoffMs, runFollowups } from '../jobs/followups.ts';
 import {
   claimNewsContacts,
+  markNewsPropertyChanges,
   claimNewsWelcomes,
   deferNewsWelcome,
   finishNewsWelcome,
@@ -33,6 +34,8 @@ import { unsubscribeToken } from './tokens.ts';
 
 /** Subscribers synced per run (Resend allows a few requests a second). */
 export const SYNCS_PER_RUN = 100;
+/** Accounts whose properties are compared with Resend's copy per run. */
+export const PROPERTY_CHECKS_PER_RUN = 500;
 /** Welcome emails per run. */
 export const WELCOMES_PER_RUN = 40;
 /** Contacts deleted per run. */
@@ -60,8 +63,11 @@ export function nextUtcDay(now: Date): Date {
 }
 
 async function syncContacts(ctx: JobContext, deps: NewsJobDeps): Promise<JobResult> {
+  // Properties (bank codes, setup steps) change without a consent change: a bounded check per run
+  // makes the changed ones due, so Resend's copy never goes stale.
+  const properties = await markNewsPropertyChanges(ctx.sql, ctx.now, PROPERTY_CHECKS_PER_RUN);
   const rows = await claimNewsContacts(ctx.sql, ctx.now, SYNCS_PER_RUN, null);
-  const counts = { claimed: rows.length, synced: 0, stale: 0, gone: 0, failed: 0 };
+  const counts = { properties, claimed: rows.length, synced: 0, stale: 0, gone: 0, failed: 0 };
   for (const row of rows) {
     if (!ctx.hasTime()) break;
     // oxlint-disable-next-line no-await-in-loop -- one contact at a time, inside the budget
