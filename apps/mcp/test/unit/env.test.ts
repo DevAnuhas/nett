@@ -1,6 +1,12 @@
 /** apps/mcp's environment (src/env.ts): what it requires, what it reads as unset, what it refuses. */
 import { describe, expect, it } from 'vitest';
-import { isResourceUrl, isRuntimeDatabaseUrl, parseMcpEnv } from '../../src/env.ts';
+import {
+  BILLING_SWITCH_WARNING,
+  envWarnings,
+  isResourceUrl,
+  isRuntimeDatabaseUrl,
+  parseMcpEnv,
+} from '../../src/env.ts';
 
 const SECRET = 'synthetic-secret-value-0000';
 
@@ -51,6 +57,31 @@ describe('parseMcpEnv', () => {
         (value) => parseMcpEnv({ ...VALID, NETT_BILLING_ENFORCE: value }).NETT_BILLING_ENFORCE,
       ),
     ).toStrictEqual([false, false, true, true, false, false, false]);
+  });
+
+  it('warns, as the function does, only when the billing switch is set to something other than on', () => {
+    expect(
+      [undefined, '', '  ', 'on', ' on ', 'ON', 'true', 'off'].map((value) =>
+        envWarnings({ ...VALID, NETT_BILLING_ENFORCE: value }),
+      ),
+    ).toStrictEqual([
+      [],
+      [],
+      [],
+      [],
+      [],
+      [BILLING_SWITCH_WARNING],
+      [BILLING_SWITCH_WARNING],
+      [BILLING_SWITCH_WARNING],
+    ]);
+  });
+
+  it("names the billing switch in its warning, never the switch's value", () => {
+    const [warning] = envWarnings({ ...VALID, NETT_BILLING_ENFORCE: SECRET });
+    expect([warning?.includes('NETT_BILLING_ENFORCE'), warning?.includes(SECRET)]).toStrictEqual([
+      true,
+      false,
+    ]);
   });
 
   it('names every missing required variable, sorted', () => {

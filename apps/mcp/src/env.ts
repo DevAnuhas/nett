@@ -96,6 +96,25 @@ export function parseMcpEnv(source: Readonly<Record<string, string | undefined>>
   throw new Error(`apps/mcp environment: missing or invalid ${names.join(', ')}`);
 }
 
+/**
+ * The warning the Supabase function gives in the same case (supabase/functions/_shared/env-parse.ts),
+ * word for word until that function is retired: a switch that is set but is not `on` (`ON`, `true`)
+ * leaves the subscription unenforced, the unsafe direction, so it is said, never silently. Never
+ * the value.
+ */
+export const BILLING_SWITCH_WARNING = 'NETT_BILLING_ENFORCE is not `on`; the subscription is not enforced';
+
+/** The warnings `source` gives without being refused: today only a mistyped billing switch. */
+export function envWarnings(source: Readonly<Record<string, string | undefined>>): string[] {
+  const value = blankAsUnset(source.NETT_BILLING_ENFORCE);
+  return value === undefined || value === 'on' ? [] : [BILLING_SWITCH_WARNING];
+}
+
 export function mcpEnv(): McpEnv {
-  return parseMcpEnv(process.env);
+  const env = parseMcpEnv(process.env);
+  for (const warning of envWarnings(process.env)) {
+    // oxlint-disable-next-line no-console -- the host's log sink (Vercel collects stderr); no value
+    console.warn(warning);
+  }
+  return env;
 }
