@@ -91,6 +91,19 @@ describe('functionProblems', () => {
     ).toStrictEqual([`deploy: doesn't read the functions from ${LIST_SCRIPT}`]);
   });
 
+  it('fails a TypeScript script it can’t read to its end, rather than reading on', () => {
+    // A comment left open would blank the rest of the file, a folder scan after it included.
+    const text = "/* open\nreaddirSync('supabase/functions');";
+    expect(
+      functionProblems({
+        functions,
+        sources: ['ingest', 'statement-files'],
+        consumers: [],
+        scripts: [{ path: 'scripts/list.ts', text }],
+      }),
+    ).toStrictEqual(['scripts/list.ts: unreadable: a comment opened on line 1 is never closed']);
+  });
+
   it('fails a script that builds its own list by scanning the function folders', () => {
     const text = 'for entry in supabase/functions/*/index.ts; do echo "$entry"; done';
     expect(

@@ -35,6 +35,11 @@ describe('readJsSource', () => {
     ['nested templates', '`a${`b${c}d`}e`', 'qqqqqqqq.qqqqqq'],
     // A template's own ${ and } are part of it; the code between them is not.
     ['a } in a string inside ${}', "`x${'}'}y`", 'qqqqqqqqqq'],
+    // A member named for or with (Symbol.for, Array#with) is a call, not a condition: a / after it divides.
+    ['division after a member call named for', "Symbol.for('k') / 2 / 3", '...........qqq.........'],
+    ['division after a member call named with', 'arr.with(0, n) / 2 / 4', '......................'],
+    ['division after a private method named for', 'this.#for(x) / 2 / 3', '....................'],
+    ['division after an optional call named for', 'a?.for(x) / 2 / 3', '.................'],
   ])('marks %s', (_, source, mask) => {
     expect(quotedMask(source)).toBe(mask);
   });

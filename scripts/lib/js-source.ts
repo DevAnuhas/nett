@@ -149,6 +149,8 @@ class Lexer {
   /** The last character of code that isn't white space, and the word it ends, if any. */
   private last = '';
   private word = '';
+  /** Whether `word` is a member's name (after `.`, `?.` or `#`): `Symbol.for(` is a call, not a condition. */
+  private member = false;
   /** Whether white space came after `last`. */
   private gap = false;
 
@@ -250,11 +252,14 @@ class Lexer {
     }
     const open = this.expressions.at(-1);
     if (open !== undefined && (c === '{' || c === '}')) open.braces += c === '{' ? 1 : -1;
-    // A `(` right after if, while, for or with opens a condition; its `)` closes it.
-    if (c === '(') this.parens.push(CONTROL_WORDS.has(this.word));
+    // A `(` right after if, while, for or with opens a condition; its `)` closes it. A member of that
+    // name (`Symbol.for(`, `arr.with(`) is a call instead.
+    if (c === '(') this.parens.push(CONTROL_WORDS.has(this.word) && !this.member);
     this.conditionClosed = c === ')' && this.parens.pop() === true;
     if (WORD_CHAR.test(c)) {
-      this.word = this.gap || !WORD_CHAR.test(this.last) ? c : this.word + c;
+      const starts = this.gap || !WORD_CHAR.test(this.last);
+      if (starts) this.member = this.last === '.' || this.last === '#';
+      this.word = starts ? c : this.word + c;
     } else {
       this.word = '';
     }

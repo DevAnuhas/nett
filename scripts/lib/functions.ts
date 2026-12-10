@@ -135,9 +135,15 @@ function shellCode(text: string): string[] {
   return lines;
 }
 
-/** A script's code, line by line, comments left out. */
-function codeOf(path: string, text: string): string[] {
-  return path.endsWith('.ts') ? readJsSource(text).code.split('\n') : shellCode(text);
+/**
+ * A script's code, line by line, comments left out, and why it can't be read to its end (null when
+ * it can). A TypeScript script left open there is not read on: a comment the lexer opened would blank
+ * what follows, a folder scan included.
+ */
+function codeOf(path: string, text: string): { lines: string[]; unreadable: string | null } {
+  if (!path.endsWith('.ts')) return { lines: shellCode(text), unreadable: null };
+  const { code, unreadable } = readJsSource(text);
+  return { lines: code.split('\n'), unreadable };
 }
 
 /** The script every consumer must read the list from. */
@@ -176,7 +182,7 @@ export function functionProblems(wiring: FunctionWiring): string[] {
     }
   }
   for (const { path, text } of wiring.consumers) {
-    const code = codeOf(path, text);
+    const code = codeOf(path, text).lines;
     if (!code.some((line) => line.includes(LIST_SCRIPT))) {
       problems.push(`${path}: doesn't read the functions from ${LIST_SCRIPT}`);
     }
@@ -186,7 +192,12 @@ export function functionProblems(wiring: FunctionWiring): string[] {
   }
   for (const { path, text } of wiring.scripts) {
     if (path === FOLDER_READER) continue;
-    if (codeOf(path, text).some((line) => FOLDER_SCANS.some((scans) => scans(line)))) {
+    const { lines, unreadable } = codeOf(path, text);
+    if (unreadable !== null) {
+      problems.push(`${path}: unreadable: ${unreadable}`);
+      continue;
+    }
+    if (lines.some((line) => FOLDER_SCANS.some((scans) => scans(line)))) {
       problems.push(`${path}: lists the functions by scanning their folders; read ${LIST_SCRIPT}`);
     }
   }
