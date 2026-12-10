@@ -9,10 +9,11 @@
  * template, `.unsafe(`, `.begin(`, `.reserve(`):
  *
  * - a name the file binds to the pool: annotated with a pool type (a parameter, inline-typed or
- *   not), destructured as a pool member (`const { sql } = deps`), or aliased from one
- *   (`const db = ctx.sql`);
- * - a pool member of anything (`deps.sql`, `ctx.sql`): a property or parameter name declared with a
- *   pool type anywhere in the packages, as JobContext and every Deps type declare `sql`.
+ *   not), destructured as a pool member (`const { sql } = deps`), or declared to be one (`const db
+ *   = ctx.sql`, typed, either branch of a ternary, one of several declarators);
+ * - a pool member of anything (`deps.sql`, `ctx.sql`, optionally chained): a property or parameter
+ *   name declared with a pool type anywhere in the packages, as JobContext and every Deps type
+ *   declare `sql`, or an object property set to one (`{ handle: ctx.sql }`).
  *
  * Not caught (it would take the type checker): a pool reached through a name none of these shapes
  * binds, such as a function's return value or a member declared under another type's name.
@@ -67,9 +68,21 @@ function annotatedPattern(types: Set<string>): RegExp {
   return new RegExp(String.raw`\b(?<name>\w+)\??\s*:\s*(?:${type})`, 'gu');
 }
 
-/** Property and parameter names declared with a pool type anywhere in the packages (`sql`, …). */
+/**
+ * Property and parameter names that hold the pool anywhere in the packages: declared with a pool type
+ * (`sql: Sql`), or an object property set to a pool member (`{ handle: ctx.sql }`), to a fixpoint.
+ */
 function poolMembers(texts: readonly string[], types: Set<string>): Set<string> {
-  return new Set(texts.flatMap((text) => namesOf(text, annotatedPattern(types))));
+  const members = new Set(texts.flatMap((text) => namesOf(text, annotatedPattern(types))));
+  for (let size = -1; size !== members.size;) {
+    ({ size } = members);
+    const property = new RegExp(
+      String.raw`(?<![\w$.])(?<name>\w+)\s*:\s*(?:[\w$]+(?:\?\.|\.))+(?:${oneOf(members)})\b(?=\s*[,}])`,
+      'gu',
+    );
+    for (const text of texts) for (const name of namesOf(text, property)) members.add(name);
+  }
+  return members;
 }
 
 /** Bindings a pool member lands in: `const { sql } = deps`, `({ sql, resend }) =>`, `{ sql: db }`. */
@@ -86,22 +99,67 @@ function destructured(text: string, members: Set<string>): string[] {
   );
 }
 
-/** `const db = ctx.sql;`, `const pool = sql;`: a plain alias, its name and what it copies. */
-const ALIAS = /\b(?:const|let|var)\s+(?<name>\w+)\s*=\s*(?<from>[\w.]+)\s*;/gu;
+/** A declaration's list (`const a = x, b: T = y;`): split at its top-level commas. */
+const DECLARATION = /\b(?:const|let|var)\s+(?<list>[^;]+);/gu;
 
-/** Names this file binds to the pool: annotated, destructured as a pool member, or aliased from one. */
+function topLevelParts(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < list.length; i += 1) {
+    const ch = list.charAt(i);
+    if ('([{'.includes(ch)) depth += 1;
+    if (')]}'.includes(ch)) depth -= 1;
+    if (ch === ',' && depth === 0) {
+      parts.push(list.slice(start, i));
+      start = i + 1;
+    }
+  }
+  return [...parts, list.slice(start)];
+}
+
+/** Each declared name and its initializer (`db: typeof ctx.sql = cond ? ctx.sql : other`). */
+function declarators(text: string): { name: string; init: string }[] {
+  return [...text.matchAll(DECLARATION)].flatMap((m) =>
+    topLevelParts(m.groups?.list ?? '').flatMap((part) => {
+      const found = /^\s*(?<name>\w+)\s*(?::[^=]+)?=(?<init>[\s\S]*)$/u.exec(part);
+      return found?.groups?.name === undefined
+        ? []
+        : [{ name: found.groups.name, init: found.groups.init ?? '' }];
+    }),
+  );
+}
+
+/** What an initializer evaluates to: itself, or either branch of a top-level ternary. */
+function branches(init: string): string[] {
+  const parts = topLevelParts(
+    init.replaceAll('?.', '\u0000').replace(/^[^?]*\?/u, (m) => `${m.slice(0, -1)},`),
+  );
+  const ternary = parts.length > 1 ? parts.slice(1).join(',').split(':') : parts;
+  return ternary.map((part) => part.replaceAll('\u0000', '?.').trim());
+}
+
+/**
+ * Names this file binds to the pool: annotated, destructured as a pool member, or declared to be one
+ * (a plain alias, a typed one, either branch of a ternary: an expression that is a pool member or a
+ * bound name, never one that only passes the pool on), to a fixpoint.
+ */
 function boundNames(text: string, types: Set<string>, members: Set<string>): Set<string> {
   const names = new Set([...namesOf(text, annotatedPattern(types)), ...destructured(text, members)]);
-  for (const m of text.matchAll(ALIAS)) {
-    const { name = '', from = '' } = m.groups ?? {};
-    const ofMember = from.includes('.') && members.has(from.slice(from.lastIndexOf('.') + 1));
-    if (ofMember || names.has(from)) names.add(name);
+  const declared = declarators(text);
+  for (let size = -1; size !== names.size;) {
+    ({ size } = names);
+    const isPool = new RegExp(
+      String.raw`^(?:(?:[\w$]+\??\.)+(?:${oneOf(members) || '(?!)'})|(?:${oneOf(names) || '(?!)'}))$`,
+      'u',
+    );
+    for (const { name, init } of declared) if (branches(init).some((b) => isPool.test(b))) names.add(name);
   }
   names.delete('');
   return names;
 }
 
-const QUERY = String.raw`(?:<[^\x60]*?>)?\x60|\.(?:unsafe|begin|reserve)\(`;
+const QUERY = String.raw`(?:<[^\x60]*?>)?\x60|\??\.(?:unsafe|begin|reserve)\(`;
 
 /** Queries run on the pool in one file, as `path:line: code`; `members` are the packages' pool members. */
 function poolQueriesIn(path: string, source: string, types: Set<string>, members: Set<string>): string[] {
@@ -111,7 +169,7 @@ function poolQueriesIn(path: string, source: string, types: Set<string>, members
     names.size === 0 ? null : new RegExp(String.raw`(?<![\w.])(?:${oneOf(names)})(?:${QUERY})`, 'gu'),
     members.size === 0
       ? null
-      : new RegExp(String.raw`(?<=\w|\)|\])\.(?:${oneOf(members)})(?:${QUERY})`, 'gu'),
+      : new RegExp(String.raw`(?<=\w|\)|\])\??\.(?:${oneOf(members)})(?:${QUERY})`, 'gu'),
   ];
   return patterns.flatMap((pattern) =>
     pattern === null
@@ -174,6 +232,25 @@ describe('the raw connection', () => {
           'export async function viaParameter({ sql: raw }: AreaDeps) {',
           '  await raw`select 6`;',
           '}',
+          'export async function viaOptional(deps: AreaDeps) {',
+          '  await deps.sql?.unsafe("select 7");',
+          '}',
+          'export async function viaTypedAlias(ctx: JobContext) {',
+          '  const db: typeof ctx.sql = ctx.sql;',
+          '  await db`select 8`;',
+          '}',
+          'export async function viaTernary(ctx: JobContext, other: TxSql, use: boolean) {',
+          '  const db = use ? ctx.sql : other;',
+          '  await db`select 9`;',
+          '}',
+          'export async function viaList(ctx: JobContext) {',
+          '  const n = 1, db = ctx.sql;',
+          '  await db.unsafe("select 10");',
+          '}',
+          'export async function viaObject(ctx: JobContext) {',
+          '  const holder = { handle: ctx.sql, at: 1 };',
+          '  await holder.handle`select 11`;',
+          '}',
         ].join('\n'),
       ],
       [
@@ -199,6 +276,11 @@ describe('the raw connection', () => {
         'server/src/area/leak.ts:13: .pool.begin(',
         'server/src/area/leak.ts:17: conn`',
         'server/src/area/leak.ts:20: raw`',
+        'server/src/area/leak.ts:23: .sql?.unsafe(',
+        'server/src/area/leak.ts:27: db`',
+        'server/src/area/leak.ts:31: db`',
+        'server/src/area/leak.ts:35: db.unsafe(',
+        'server/src/area/leak.ts:39: .handle`',
       ].toSorted(),
     );
   });
