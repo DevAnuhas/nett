@@ -17,9 +17,16 @@ import {
   onlyStored,
   phone,
   questions,
+  questionsOf,
   send,
   storedBy,
 } from './sampath-kit.ts';
+
+/** A ComBank cancel with a code in its merchant: its card reads, its merchant does not. */
+const UNREAD_CANCEL = 'YOUR TRANSACTION AT SAMPLE 482913 ON YOUR CARD ENDING WITH 1234 HAS BEEN CANCELLED.';
+/** A ComBank decline with a code in its merchant: no money moved, so nothing to ask. */
+const UNREAD_DECLINE =
+  'Dear Cardholder, your card was declined due to insufficient funds. The attempted transaction amount was LKR 1,250.00 at SAMPLE 482913 LK on 26/11/26 02:10 PM. Please check your balance and try again.';
 
 /** A ComBank purchase with a code in its merchant: it opens like one and reads no further. */
 function heldPurchase(amount: string): string {
@@ -92,5 +99,32 @@ describe('ingest: ComBank alerts are read whole, else held masked', () => {
       status: 'duplicate',
     });
     await expect(questions(p)).resolves.toHaveLength(1);
+  });
+
+  it('asks which purchase an unread cancel cancelled, after a held purchase was answered', async () => {
+    const p = await phone(users);
+    await send(p, heldPurchase('890.00'), 'COMBANK');
+    const { card, first } = await onlyQuestion(p);
+    await answer(p, card, first.id);
+    await expect(
+      send(p, UNREAD_CANCEL, 'COMBANK', { receivedAt: '2026-11-26T14:20:00+05:30' }),
+    ).resolves.toStrictEqual({ status: 'accepted' });
+    await expect(questionsOf(p, 'cancel_ambiguous')).resolves.toHaveLength(1);
+  });
+
+  it('asks an unread cancel from a contact’s name under ComBank’s id, its text masked', async () => {
+    const p = await phone(users);
+    await expect(send(p, UNREAD_CANCEL, 'Bank')).resolves.toStrictEqual({ status: 'accepted' });
+    await expect(storedBy(p)).resolves.toMatchObject([{ sender: 'COMBANK', masked: 'digits' }]);
+    await expect(questionsOf(p, 'cancel_ambiguous')).resolves.toHaveLength(1);
+  });
+
+  it('counts an unread decline from a contact’s name under ComBank’s id, never asked', async () => {
+    const p = await phone(users);
+    await expect(send(p, UNREAD_DECLINE, 'Bank')).resolves.toStrictEqual({ status: 'accepted' });
+    await expect(storedBy(p)).resolves.toMatchObject([
+      { sender: 'COMBANK', status: 'ignored', masked: 'digits', result: 'unrecognised' },
+    ]);
+    await expect(questions(p)).resolves.toStrictEqual([]);
   });
 });

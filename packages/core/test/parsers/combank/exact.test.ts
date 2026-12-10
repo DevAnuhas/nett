@@ -4,7 +4,11 @@
  * bank stamps it, whatever the person's own zone. Synthetic texts only; codes are 000000.
  */
 import { describe, expect, it } from 'vitest';
-import { parseComBankSms, readComBankOpening } from '../../../src/parsers/banks/combank/sms.ts';
+import {
+  parseComBankSms,
+  readComBankOpening,
+  readComBankUnreadCancel,
+} from '../../../src/parsers/banks/combank/sms.ts';
 import { COMBANK_SAMPLES } from '../../../src/parsers/banks/combank/fixtures/sms.ts';
 import type { SmsInput } from '../../../src/types.ts';
 
@@ -97,14 +101,14 @@ describe('combank sms: the opening of an alert it cannot read', () => {
     });
   });
 
-  it('reads a credit’s account and money in, with no stamp to ask by', () => {
+  it('reads a credit’s account, money in, and its time on the day before when later than the arrival', () => {
     expect(
       readComBankOpening(sms('Credit for Rs. 5,000.00 to 8000000001 at 20:57 at DIGITAL BANKING 482913')),
     ).toMatchObject({
       amount: { minor: 500_000 },
       account: { kind: 'account_number', value: '8000000001' },
       direction: 'in',
-      occurredAt: null,
+      occurredAt: '2026-11-16T20:57:00+05:30',
       figure: { start: 'Credit for '.length, end: 'Credit for Rs. 5,000.00'.length },
     });
   });
@@ -146,5 +150,90 @@ describe('combank sms: the opening of an alert it cannot read', () => {
       occurredAt: null,
       stamp: '2026-11-17T14:47:00+05:30',
     });
+  });
+});
+
+describe('combank sms: only a phone number glued to its mask is no code', () => {
+  it.each([
+    ['after two stars', 'SAMPLE CAFE **482913'],
+    ['after a mask of x', 'SAMPLE XX482913'],
+    ['after a short mask of x', 'SAMPLE xx4829'],
+    ['before stars', 'SAMPLE 482913**0'],
+    ['in a phone-shaped run', 'SAMPLE +4829**1300'],
+    ['after dots', 'SAMPLE ••482913'],
+    ['glued to letters', 'MAXX482913 STORE'],
+    ['with four digits before the mask', 'SAMPLE +1000****0000'],
+    ['with five digits after the mask', 'SAMPLE +100****00000'],
+  ])('a code %s is no merchant', (_name, merchant) => {
+    expect(parseComBankSms(sms(PURCHASE(merchant)))).toStrictEqual({ type: 'unrecognised' });
+  });
+
+  it.each([
+    [
+      'an ATM location',
+      'Withdrawal at SAMPLE ATM **482913 LK for LKR 5,000.00 on 22/11/26 05:03 PM from card ending #1234.',
+    ],
+    ['a credit channel', 'Credit for Rs. 5,000.00 to 8000000001 at 20:57 at CEFT **482913'],
+    [
+      'a decline reason',
+      'Dear Cardholder, your card was declined due to insufficient 482913 funds. The attempted transaction amount was LKR 1,250.00 at SAMPLE FOOD DELIVERY 852 LK on 28/11/26 12:43 PM. Please check your balance and try again.',
+    ],
+  ])('a code in %s is no alert', (_name, text) => {
+    expect(parseComBankSms(sms(text))).toStrictEqual({ type: 'unrecognised' });
+  });
+
+  it('still reads the documented foreign purchase with its masked phone number', () => {
+    expect(parseComBankSms(sms(COMBANK_SAMPLES.purchaseUsd))).toMatchObject({ type: 'card_purchase' });
+  });
+});
+
+describe('combank sms: a held alert’s opening, from its own text', () => {
+  it('takes the stamp that follows the figure, not a date in text after the alert', () => {
+    const text = `${PURCHASE('SAMPLE CAFE 482913')} Earlier alert on 10/11/26 09:00 AM`;
+    expect(readComBankOpening(sms(text))?.occurredAt).toBe('2026-11-17T14:34:00+05:30');
+  });
+
+  it('takes no card from another ComBank alert pasted after it', () => {
+    const text =
+      'Withdrawal at SAMPLE ATM 482913 LK for LKR 5,000.00 on 17/11/26 02:30 PM Purchase at SAMPLE CAFE for LKR 850.00 on 17/11/26 02:34 PM has been authorised on your debit card ending #9999.';
+    expect(readComBankOpening(sms(text))?.account).toBeNull();
+  });
+
+  it.each([
+    ['thirteen digits', 'Credit for Rs. 5,000.00 to 8000000000001 at 20:57 at DIGITAL BANKING DIVISION'],
+    ['a code', 'Credit for Rs. 5,000.00 to 482913 at 20:57 at DIGITAL BANKING DIVISION'],
+  ])('asks a credit to an account of %s, naming no account', (_name, text) => {
+    expect(readComBankOpening(sms(text))).toMatchObject({
+      direction: 'in',
+      account: null,
+      amount: { minor: 500_000 },
+    });
+  });
+
+  it('reads a held credit’s time as the day before when it is later than the arrival', () => {
+    const text = 'Credit for Rs. 1,000.00 to 8000000001 at 23:58 at DIGITAL BANKING 482913';
+    expect(readComBankOpening(sms(text, { receivedAt: '2026-11-18T00:04:00+05:30' }))?.occurredAt).toBe(
+      '2026-11-17T23:58:00+05:30',
+    );
+  });
+});
+
+describe('combank sms: a cancel it cannot read', () => {
+  it('gives the card, to ask which purchase was cancelled', () => {
+    expect(
+      readComBankUnreadCancel(
+        sms('YOUR TRANSACTION AT SAMPLE 482913 ON YOUR CARD ENDING WITH 1234 HAS BEEN CANCELLED.'),
+      ),
+    ).toStrictEqual({
+      kind: 'card_last4',
+      value: '1234',
+    });
+  });
+
+  it.each([
+    ['a read cancel', COMBANK_SAMPLES.cancelled],
+    ['a purchase', PURCHASE('SAMPLE CAFE 482913')],
+  ])('gives nothing for %s', (_name, text) => {
+    expect(readComBankUnreadCancel(sms(text))).toBeNull();
   });
 });

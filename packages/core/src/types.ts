@@ -134,17 +134,17 @@ export interface SmsInput {
   timeZone: string;
 }
 
-/**
- * What a bank's alert says in its opening when the rest of it does not read exactly (D-139): the
- * amount, the account, which way the money went, and the day it stamps, if one reads. Never booked
- * as is: the message is held and asked.
- */
 /** Where a figure sits in a raw text: [start, end), in UTF-16 code units. */
 export interface TextSpan {
   start: number;
   end: number;
 }
 
+/**
+ * What a bank's alert says in its opening when the rest of it does not read exactly (D-139): the
+ * amount, the account, which way the money went, and the day it stamps, if one reads. Never booked
+ * as is: the message is held and asked.
+ */
 export interface SmsOpening {
   amount: Money;
   /** The account the text names, or null when it names none (the question offers every one). */
@@ -283,6 +283,8 @@ export interface BankParser {
   parseSms: (input: SmsInput) => ParsedSms;
   /** The opening of a text `parseSms` reads as unrecognised, when it opens like this bank's alert. */
   readSmsOpening?: (input: SmsInput) => SmsOpening | null;
+  /** The card a cancellation names when `parseSms` cannot read it whole: to ask which purchase. */
+  readUnreadCancel?: (input: SmsInput) => AccountRef | null;
   /** True when this plug-in recognises the file (cheap check on name + first bytes). */
   sniffStatement: (fileName: string, bytes: Uint8Array) => boolean;
   parseStatement: (fileName: string, bytes: Uint8Array) => StatementParseResult;

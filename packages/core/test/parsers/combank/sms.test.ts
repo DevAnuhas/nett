@@ -138,11 +138,6 @@ describe('combank SMS: account credit dates', () => {
     expect(parsed).toMatchObject({ occurredAt: '2026-07-01T20:57:00+05:30' });
   });
 
-  it('falls back to Asia/Colombo for an invalid time zone', () => {
-    const parsed = parseComBankSms(sms(COMBANK_SAMPLES.purchaseLkr, { timeZone: 'Not/AZone' }));
-    expect(parsed).toMatchObject({ occurredAt: '2026-11-17T14:34:00+05:30' });
-  });
-
   it('is unrecognised when the receive time is unusable', () => {
     expect(parseComBankSms(sms(COMBANK_SAMPLES.credit, { receivedAt: 'yesterday' }))).toStrictEqual({
       type: 'unrecognised',

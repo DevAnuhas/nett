@@ -133,8 +133,8 @@ function formatOffset(ms: number): string {
 }
 
 /**
- * Where the banks Nett reads stamp their alerts: an alert's date and time are Sri Lanka's, whatever
- * the person's own zone (D-139, D-140).
+ * Where the plug-in banks stamp their alerts: an alert's date and time are Sri Lanka's, whatever the
+ * person's own zone (D-139, D-140). Learned wordings still read in the person's zone.
  */
 export const SRI_LANKA_TIME_ZONE = 'Asia/Colombo';
 

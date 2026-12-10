@@ -128,6 +128,12 @@ export async function onlyStored(p: Phone): Promise<Stored> {
   return row;
 }
 
+/** The open questions of one kind this person was asked. */
+export async function questionsOf(p: Phone, kind: string): Promise<QuestionCard[]> {
+  const open = await asUser(p.user, async (ctx) => listOpenQuestions(ctx), { now: NOW });
+  return open.filter((q) => q.kind === kind);
+}
+
 export async function questions(p: Phone, at: Date = NOW): Promise<QuestionCard[]> {
   const open = await asUser(p.user, async (ctx) => listOpenQuestions(ctx), { now: at });
   return open.filter((q) => q.kind === 'sms_unsure');

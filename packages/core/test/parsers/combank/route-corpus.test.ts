@@ -58,7 +58,7 @@ const ROWS: readonly (readonly [string, string, Outcome])[] = [
   [
     'a code as the credited account',
     'Credit for Rs. 5,000.00 to 000000 at 20:57 at DIGITAL BANKING DIVISION',
-    'ignored',
+    'held',
   ],
 
   // --- No money moved: nothing to ask, stored masked and counted.

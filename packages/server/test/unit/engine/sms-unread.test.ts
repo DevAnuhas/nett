@@ -31,6 +31,7 @@ describe('unreadByPlugin', () => {
         stamp: '2026-11-26T14:14:01+05:30',
         figure: { start: 0, end: 'LKR 500.00'.length },
       },
+      cancel: null,
       shape: 'amount_date',
     });
   });
@@ -40,6 +41,7 @@ describe('unreadByPlugin', () => {
       unreadByPlugin(route(combank, 'COMBANK', UNREAD), { text: 'Auth code 123456.', ...AT }),
     ).toStrictEqual({
       opening: null,
+      cancel: null,
       shape: 'unlabelled',
     });
   });
@@ -74,7 +76,7 @@ describe('storedSmsText', () => {
   });
 
   it('masks every digit when the text has no opening', () => {
-    expect(storedSmsText('Auth code 123456.', { opening: null, shape: 'unlabelled' })).toBe(
+    expect(storedSmsText('Auth code 123456.', { opening: null, cancel: null, shape: 'unlabelled' })).toBe(
       'Auth code ######.',
     );
   });

@@ -5,7 +5,8 @@
  * Capture health) is read on the real text first, then never again.
  */
 import { maskedSmsBody } from '@nett/core/formats/stored-sms.ts';
-import type { BankParser, ParsedSms, SmsOpening } from '@nett/core/types.ts';
+import { cleanText } from '@nett/core/parsers/shared/text.ts';
+import type { AccountRef, BankParser, ParsedSms, SmsOpening } from '@nett/core/types.ts';
 import type { Ctx } from '../db.ts';
 import { parserBySender } from './parsers.ts';
 import { setSmsStatus } from './sms-write.ts';
@@ -25,6 +26,8 @@ export function captureShape(text: string): CaptureShape {
 /** A plug-in's text it could not read: its opening, if any, and its shape, both read unmasked. */
 export interface UnreadText {
   opening: SmsOpening | null;
+  /** The card a cancellation names when nothing else of it reads: ask which purchase (D-140). */
+  cancel: AccountRef | null;
   shape: CaptureShape;
 }
 
@@ -39,7 +42,11 @@ export function unreadByPlugin(
   if (route.learned !== null || route.parsed.type !== 'unrecognised') return null;
   if (parserBySender(route.sender)?.bankCode !== route.parser.bankCode) return null;
   const input = { ...sms, sender: route.sender };
-  return { opening: route.parser.readSmsOpening?.(input) ?? null, shape: captureShape(sms.text) };
+  return {
+    opening: route.parser.readSmsOpening?.(input) ?? null,
+    cancel: route.parser.readUnreadCancel?.(input) ?? null,
+    shape: captureShape(sms.text),
+  };
 }
 
 /** The text as stored: as it came, or masked when its plug-in could not read it. */
@@ -58,7 +65,7 @@ export function unreadRecord(unread: UnreadText): Record<string, string> {
 
 /** A text no single bank claims, read unmasked for its shape alone (D-139). */
 export function unclaimedText(text: string): UnreadText {
-  return { opening: null, shape: captureShape(text) };
+  return { opening: null, cancel: null, shape: captureShape(text) };
 }
 
 /** Marks a stored unclaimed text unread and counted (Capture health), with no bank and no question. */
@@ -68,4 +75,12 @@ export async function keepUnclaimed(ctx: Ctx, id: string, unread: UnreadText): P
     ...unreadRecord(unread),
     captureShape: unread.shape,
   });
+}
+
+/** Whether a text matches one of a bank's alert signatures: its shape, read or not (D-140). */
+export function matchesSignature(parser: BankParser, text: string): boolean {
+  const clean = cleanText(text);
+  return Object.values(parser.smsAlertSignatures)
+    .flat()
+    .some((source) => new RegExp(source, 'iu').test(clean));
 }

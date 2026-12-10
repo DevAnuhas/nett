@@ -26,7 +26,13 @@ export {
   senderReader,
 } from './sms-reading.ts';
 export type { LearnedReading, StoredSms } from './sms-reading.ts';
-export { keepUnclaimed, storedSmsText, unclaimedText, unreadByPlugin } from './sms-unread.ts';
+export {
+  keepUnclaimed,
+  matchesSignature,
+  storedSmsText,
+  unclaimedText,
+  unreadByPlugin,
+} from './sms-unread.ts';
 export type { UnreadText } from './sms-unread.ts';
 
 /**
@@ -144,6 +150,11 @@ async function notRead(
       },
     });
     return { done: asked };
+  }
+  // A cancel whose merchant does not read: its merchant is never trusted, so no purchase is voided
+  // by it; the question asks which one on its card was cancelled (D-140).
+  if (read.unread?.cancel) {
+    return { parsed: { type: 'cancelled', account: read.unread.cancel, merchantPrefix: '' } };
   }
   const shape =
     parsed.type === 'unrecognised' ? { captureShape: read.unread?.shape ?? captureShape(sms.text) } : {};

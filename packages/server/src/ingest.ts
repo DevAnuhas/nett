@@ -18,6 +18,7 @@ import {
   readSms,
   senderDrop,
   keepUnclaimed,
+  matchesSignature,
   senderReader,
   storedSmsText,
   unclaimedText,
@@ -203,9 +204,11 @@ function routeByContent(input: IngestSmsInput, places: Places, timeZone: string)
     });
   const readers = read.filter((r) => isSmsAlertType(r.parsed.type));
   if (readers.length > 0) return readers.length === 1 ? (readers[0] ?? null) : null;
+  // No bank reads it whole: one whose alert it opens like, or whose alert signature it matches (a
+  // decline or a cancel moves no money, so has no opening), is held or counted under its id (D-140).
   const opened = read.filter((r) => {
     const sms = { text: input.text, sender: r.sender, receivedAt: input.receivedAt, timeZone };
-    return (r.parser.readSmsOpening?.(sms) ?? null) !== null;
+    return (r.parser.readSmsOpening?.(sms) ?? null) !== null || matchesSignature(r.parser, input.text);
   });
   if (opened.length === 0) return null;
   return opened.length === 1 ? (opened[0] ?? null) : UNCLAIMED;

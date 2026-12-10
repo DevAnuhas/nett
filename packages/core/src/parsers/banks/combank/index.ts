@@ -5,7 +5,12 @@
  */
 import type { BankParser } from '../../../types.ts';
 import { classifyComBankRow } from './classify.ts';
-import { COMBANK_ALERT_SIGNATURES, parseComBankSms, readComBankOpening } from './sms.ts';
+import {
+  COMBANK_ALERT_SIGNATURES,
+  parseComBankSms,
+  readComBankOpening,
+  readComBankUnreadCancel,
+} from './sms.ts';
 import { parseComBankStatement, sniffComBankStatement } from './statement.ts';
 
 export const combank: BankParser = {
@@ -19,6 +24,7 @@ export const combank: BankParser = {
   postingWindowDays: { before: 1, after: 6 },
   parseSms: parseComBankSms,
   readSmsOpening: readComBankOpening,
+  readUnreadCancel: readComBankUnreadCancel,
   sniffStatement: sniffComBankStatement,
   parseStatement: parseComBankStatement,
   classifyRow: classifyComBankRow,
