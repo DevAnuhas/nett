@@ -242,18 +242,27 @@ extension XCUIApplication {
     return tops.min() ?? frame.maxY
   }
 
-  /// One drag of the content upward, in the screen's upper part: the part a keyboard, a form's
-  /// button or the tab bar never covers.
+  /// One drag of the content upward, starting just under the navigation bars: never covered (by a
+  /// keyboard, its bar, a form's button or the tab bar), and above a field lower down that has the
+  /// keyboard, where a drag selects text instead of scrolling (10 Dec 2026: on the small phone at
+  /// the largest text the focused field filled the visible form, "Select" appeared and nothing
+  /// scrolled). The finger carries on past the bars, as a person's would.
   private func dragContentUp() {
-    coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
-      .press(forDuration: 0.05, thenDragTo: coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.14)))
+    let top = barsBottom()
+    let origin = coordinate(withNormalizedOffset: .zero)
+    origin.withOffset(CGVector(dx: frame.midX, dy: top + 24))
+      .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: frame.midX, dy: max(frame.minY + 2, top - 96))))
+  }
+
+  /// The bottom of the navigation bars at the top of the screen: where the content starts.
+  private func barsBottom() -> CGFloat {
+    navigationBars.allElementsBoundByIndex.map(\.frame.maxY).filter { $0 < frame.midY }.max() ?? frame.minY
   }
 
   /// The middle of the part of `element` that shows below the navigation bars and above whatever
   /// covers the screen's bottom, when at least a fingertip of it shows.
   private func visiblePoint(of element: XCUIElement) -> XCUICoordinate? {
-    let bars = navigationBars.allElementsBoundByIndex.map(\.frame.maxY).filter { $0 < frame.midY }
-    let top = bars.max() ?? frame.minY
+    let top = barsBottom()
     let bottom = coveredFrom()
     let shownTop = max(element.frame.minY, top)
     let shownBottom = min(element.frame.maxY, bottom)
