@@ -139,8 +139,9 @@ describe('statement PDFs through MCP', () => {
 
   it('refuses a PDF to a person without access while the subscription is enforced, before reading it', async () => {
     // The subscription check comes before every tool, import_statement (which runs outside a
-    // transaction) included: no PDF reaches the PDF function for someone without access.
-    const user = await setup('mcp-pdf-billing', false);
+    // transaction) included: no PDF reaches the PDF function for someone without access. The layout
+    // is saved, so the file would be read if the check came after the read.
+    const user = await setup('mcp-pdf-billing', true);
     const reads = reader();
     const result = await callTool(
       { sql: testSql(), readPdf: reads.read, now: () => NOW, requireSubscription: true },
