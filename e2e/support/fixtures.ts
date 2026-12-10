@@ -7,10 +7,7 @@ import type { E2eUser } from './admin.ts';
 async function declineAiNotice(page: Page): Promise<void> {
   const notice = page.getByRole('dialog', { name: 'How Nett uses AI', exact: true });
   await page.addLocatorHandler(notice, async () => {
-    // DIAGNOSTIC, temporary (J16 mobile race): the handler's run in the page's own log, where there is one.
-    await page.evaluate("window.j16 && window.j16.mark('handler start')").catch(() => null);
     await notice.getByRole('button', { name: 'Not now', exact: true }).click();
-    await page.evaluate("window.j16 && window.j16.mark('handler clicked')").catch(() => null);
   });
 }
 
