@@ -1,68 +1,41 @@
 'use client';
-import { useCallback, useEffect, useState, useTransition } from 'react';
+import { useCallback, useState, useTransition } from 'react';
 import type { ActionResult } from '@/lib/data/result';
 import { createSupabaseBrowser } from '@/lib/supabase/client';
 import { uiError } from '@/lib/ui-error';
 import type { UiError } from '@/lib/ui-error';
 import { useHydrated } from '@/lib/use-hydrated';
-import {
-  PASSKEY_GONE,
-  PASSKEY_NAME_PROBLEM,
-  passkeyName,
-  renameRefusal,
-  renamedPasskey,
-} from './passkey-name.ts';
+import { PASSKEY_GONE, PASSKEY_NAME_PROBLEM, renameRefusal, renamedPasskey } from './passkey-name.ts';
+import { passkeyItem } from './passkey-items.ts';
+import type { PasskeyItem, PasskeysRead } from './passkey-items.ts';
 import { registerPasskey } from './register-passkey.ts';
 
-export interface PasskeyItem {
-  id: string;
-  name: string;
-  createdAt: string;
-  lastUsedAt: string | null;
-}
-
-const FIXTURE_PASSKEYS: PasskeyItem[] = [
-  {
-    id: 'fixture-passkey',
-    name: 'iPhone',
-    createdAt: '2026-08-03T18:05:00+05:30',
-    lastUsedAt: '2026-12-01T07:58:00+05:30',
-  },
-];
+const LOAD_FAILED = 'Passkeys could not be loaded.';
 
 /** A name GoTrue would not keep, said before any request (the iPhone app's words). */
 const NAME_REFUSED: UiError = { ...uiError('invalid_input'), message: PASSKEY_NAME_PROBLEM };
 const GONE: UiError = { ...uiError('not_found'), message: PASSKEY_GONE };
 
 /**
- * The signed-in user's passkeys (Supabase native): list, add, rename, remove. Fixture mode shows a
- * sample.
+ * The signed-in user's passkeys (Supabase native): list, add, rename, remove. The list starts as the
+ * server read it with the page (loadPasskeys), so the section never changes height on its own after
+ * it shows; it is read again here only after the person adds, renames or removes one. Fixture mode
+ * changes nothing on the server.
  */
-export function usePasskeys(fixture: boolean) {
-  const [items, setItems] = useState<PasskeyItem[] | null>(fixture ? FIXTURE_PASSKEYS : null);
-  const [error, setError] = useState<string | null>(null);
+export function usePasskeys(fixture: boolean, initial: PasskeysRead) {
+  const [items, setItems] = useState<PasskeyItem[] | null>(initial.ok ? initial.data : null);
+  const [error, setError] = useState<string | null>(initial.ok ? null : LOAD_FAILED);
   const [pending, startTransition] = useTransition();
 
   const load = useCallback(async () => {
     if (fixture) return;
     const { data, error: failure } = await createSupabaseBrowser().auth.passkey.list();
     if (failure !== null) {
-      setError('Passkeys could not be loaded.');
+      setError(LOAD_FAILED);
       return;
     }
-    setItems(
-      data.map((p) => ({
-        id: p.id,
-        name: passkeyName(p.friendly_name),
-        createdAt: p.created_at,
-        lastUsedAt: p.last_used_at ?? null,
-      })),
-    );
+    setItems(data.map((passkey) => passkeyItem(passkey)));
   }, [fixture]);
-
-  useEffect(() => {
-    startTransition(load);
-  }, [load]);
 
   const add = useCallback(() => {
     startTransition(async () => {

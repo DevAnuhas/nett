@@ -5,6 +5,7 @@ import type { AccountKind } from '@nett/core/types.ts';
 import { access, accounts, ai, capture, formats, workspace } from '@nett/server';
 import type { MemoryFact } from '@nett/server/contracts-ai.ts';
 import type { BankSmsCapture } from '@nett/server/contracts-capture.ts';
+import { withinTime } from '@nett/server/deadline.ts';
 import type { StartOverLineText } from '@nett/server/workspace.ts';
 import type {
   AgentTokenView,
@@ -13,13 +14,19 @@ import type {
   OAuthGrantView,
   ProfileView,
 } from '@nett/server/contracts.ts';
+import { FIXTURE_PASSKEYS, passkeyItem } from '@/lib/auth/passkey-items';
+import type { PasskeysRead } from '@/lib/auth/passkey-items';
+import { READ_ACQUIRE_TIMEOUT_MS } from '@/lib/server/db';
+import { logServerError } from '@/lib/server/log';
 import { LEARNING_OFF } from '@/lib/settings/learn-sms';
 import type { UnreadSmsView } from '@/lib/settings/learn-sms';
 import { smsSendersView } from '@/lib/settings/sms-senders';
 import type { SmsSendersView } from '@/lib/settings/sms-senders';
+import { createSupabaseServer } from '@/lib/supabase/server';
+import { toUiError } from '@/lib/ui-error';
 import { loadBalances } from './home';
 import { getViewer } from './viewer';
-import { load } from './load';
+import { fixtureLoaded, load } from './load';
 import type { Loaded } from './load';
 
 export async function loadProfile(): Promise<Loaded<ProfileView>> {
@@ -140,22 +147,89 @@ export async function loadStartOverCounts(): Promise<Loaded<StartOverLineText[]>
   });
 }
 
+/**
+ * How long Settings waits for its passkeys: the 8 s its section reads wait for a database
+ * connection, so a Supabase Auth that does not answer never holds the whole page.
+ */
+export const PASSKEY_READ_TIMEOUT_MS = READ_ACQUIRE_TIMEOUT_MS;
+
+/** Supabase Auth's answer to `GET /passkeys` (`auth.passkey.list()`). */
+type PasskeyListAnswer =
+  | { data: Parameters<typeof passkeyItem>[0][]; error: null }
+  | { data: null; error: Error };
+
+/**
+ * The passkeys `list` answers, given up on after `ms` with "could not load": the section says so,
+ * and the rest of Settings renders. supabase-js takes no signal for this call, so a late answer is
+ * not cancelled, only dropped.
+ */
+export async function readPasskeys(
+  list: () => Promise<PasskeyListAnswer>,
+  ms: number,
+): Promise<PasskeysRead> {
+  try {
+    const { data, error } = await withinTime(
+      async () => list(),
+      ms,
+      () => new Error(`no Supabase Auth answer within ${ms} ms`),
+    );
+    if (error !== null) throw error;
+    return { ok: true, data: data.map((passkey) => passkeyItem(passkey)) };
+  } catch (error) {
+    logServerError('settings.passkeys', error);
+    return { ok: false, error: toUiError(error) };
+  }
+}
+
+/** This request's own passkeys, from Supabase Auth: the session's access token, in its cookies. */
+async function listOwnPasskeys(): Promise<PasskeyListAnswer> {
+  const supabase = await createSupabaseServer();
+  return supabase.auth.passkey.list();
+}
+
+/**
+ * The signed-in person's passkeys, read with the rest of Settings so the section is final when it
+ * shows: a skeleton that the list, or its absence, replaced after a network call moved every section
+ * below it (J16). Supabase Auth answers for the session's own user, from the access token in this
+ * request's cookies, exactly as the browser's call does: no user id from input, and no other key.
+ */
+export async function loadPasskeys(): Promise<PasskeysRead> {
+  const viewer = await getViewer();
+  if (viewer.kind === 'fixture') {
+    return fixtureLoaded(viewer, (scenario) => (scenario === 'empty' ? [] : [...FIXTURE_PASSKEYS]));
+  }
+  return readPasskeys(listOwnPasskeys, PASSKEY_READ_TIMEOUT_MS);
+}
+
 /** Everything the Settings page shows, loaded together. Each part fails on its own. */
 export async function loadSettings() {
-  const [viewer, profile, places, devices, agents, audit, startOver, bankSms, smsSenders, unreadSms, memory] =
-    await Promise.all([
-      getViewer(),
-      loadProfile(),
-      loadBalances(),
-      loadDevices(),
-      loadAgentAccess(),
-      loadAudit(),
-      loadStartOverCounts(),
-      loadBankSmsCapture(),
-      loadSmsSenders(),
-      loadUnreadSms(),
-      loadMemory(),
-    ]);
+  const [
+    viewer,
+    profile,
+    places,
+    devices,
+    agents,
+    audit,
+    startOver,
+    bankSms,
+    smsSenders,
+    unreadSms,
+    memory,
+    passkeys,
+  ] = await Promise.all([
+    getViewer(),
+    loadProfile(),
+    loadBalances(),
+    loadDevices(),
+    loadAgentAccess(),
+    loadAudit(),
+    loadStartOverCounts(),
+    loadBankSmsCapture(),
+    loadSmsSenders(),
+    loadUnreadSms(),
+    loadMemory(),
+    loadPasskeys(),
+  ]);
   return {
     viewer,
     profile,
@@ -168,5 +242,6 @@ export async function loadSettings() {
     smsSenders,
     unreadSms,
     memory,
+    passkeys,
   };
 }

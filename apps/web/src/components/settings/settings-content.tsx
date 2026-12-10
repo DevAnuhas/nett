@@ -35,7 +35,12 @@ export async function SettingsContent() {
         />
       ))}
       <AiAndMemorySections data={data} />
-      <NotificationAndPasskeySections fixture={viewer.kind === 'fixture'} today={today} demo={demo} />
+      <NotificationAndPasskeySections
+        fixture={viewer.kind === 'fixture'}
+        passkeys={data.passkeys}
+        today={today}
+        demo={demo}
+      />
       {orFailed(data.audit, { id: 'activity', title: 'Activity log' }, (entries) => (
         <ActivitySection entries={entries} today={today} timeZone={timeZone} />
       ))}

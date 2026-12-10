@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { linkArrival, linkErrorCode } from '@/lib/auth/link-arrival';
 import type { LinkArrival } from '@/lib/auth/link-arrival';
 import { safeNextPath, signInErrorPath } from '@/lib/auth/paths';
+import { subscribeNever } from '@/lib/use-hydrated';
 
 type Captured = LinkArrival & { next: string };
 
@@ -23,13 +24,6 @@ function capture(): Captured {
   return captured;
 }
 
-/** Nothing to subscribe to: the arrival is read once and never changes while the page is open. */
-function noSubscription(): () => void {
-  return function unsubscribe() {
-    // Nothing was subscribed.
-  };
-}
-
 function nothingOnTheServer(): null {
   return null;
 }
@@ -41,7 +35,8 @@ function nothingOnTheServer(): null {
  * which says what to do instead.
  */
 export function ContinueLink() {
-  const arrival = useSyncExternalStore(noSubscription, capture, nothingOnTheServer);
+  // Nothing to subscribe to: the arrival is read once and never changes while the page is open.
+  const arrival = useSyncExternalStore(subscribeNever, capture, nothingOnTheServer);
 
   useEffect(() => {
     if (arrival?.kind === 'failed') {

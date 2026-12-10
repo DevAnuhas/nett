@@ -29,3 +29,21 @@ export function pushState(env: PushEnvironment): PushState {
   if (env.permission === 'denied') return 'denied';
   return env.subscribed ? 'on' : 'off';
 }
+
+/** What a device can tell at once: everything but its subscription, which is read asynchronously. */
+export type PushEnvironmentAtOnce = Omit<PushEnvironment, 'subscribed'>;
+
+/**
+ * The state when it does not wait on the subscription: every state but on and off, decided by
+ * pushState itself (so the order of its checks stays in one place). Null when only the
+ * subscription can tell, which is exactly when pushState would answer on or off.
+ */
+export function pushStateAtOnce(env: PushEnvironmentAtOnce): Exclude<PushState, 'on' | 'off'> | null {
+  const state = pushState({ ...env, subscribed: false });
+  return state === 'on' || state === 'off' ? null : state;
+}
+
+/** An on or off this device remembered (its last answer), read back from storage; anything else is none. */
+export function rememberedOnOff(value: string | null): 'on' | 'off' | null {
+  return value === 'on' || value === 'off' ? value : null;
+}

@@ -18,7 +18,7 @@ const EXPLAIN: Record<PushState | 'checking', string> = {
 
 /** Instant alerts on this device (web push). */
 export function NotificationsSection() {
-  const { state, error, pending, turnOn, turnOff } = usePush();
+  const { state, confirmed, error, pending, turnOn, turnOff } = usePush();
   const available = state === 'on' || state === 'off';
   const handleChange = useCallback(
     (checked: boolean) => {
@@ -40,7 +40,7 @@ export function NotificationsSection() {
         error={error}
         checked={state === 'on'}
         onCheckedChange={handleChange}
-        disabled={!available || pending}
+        disabled={!available || !confirmed || pending}
         className="rounded-lg border bg-card p-4"
       />
     </section>
