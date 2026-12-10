@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 // oxlint-disable import/max-dependencies -- one file follows the password through every component that carries it
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ImportStep, LearnStep } from '@/lib/actions/imports';
 import type { ActionResult } from '@/lib/data/result';
 import type { StatementFiles } from '@/lib/import/statement-file';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { ChooseAccount } from './choose-account';
 import { LearnFormat } from './learn-format';
 import { PdfPassword } from './pdf-password';
@@ -73,13 +73,9 @@ async function open(password: string): Promise<void> {
 }
 
 describe('locked PDFs on the web', () => {
-  // Every test unmounts what it rendered and undoes its stubs. The import dialog's focus scope
-  // (Radix) gives focus back a task after it unmounts: let it land here, never in the next test.
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
+  // Every test unmounts what it rendered, lets the import dialog's focus scope (Radix) give focus
+  // back here, never in the next test, and undoes its stubs.
+  afterEach(afterSheetTest);
 
   describe('<PdfPassword> (a locked PDF: its password, for this upload only)', () => {
     it('asks in the server’s words, with a field no browser or password manager offers to save', () => {
