@@ -8,8 +8,8 @@ import type { JobResult } from '../../../src/jobs/runner.ts';
 import { newsJobs } from '../../../src/news/jobs.ts';
 import type { NewsJobDeps } from '../../../src/news/jobs.ts';
 import type { ResendPort } from '../../../src/news/resend.ts';
-import { claimNewsContacts } from '../../../src/news/system.ts';
-import type { NewsContactRow } from '../../../src/news/system.ts';
+import { claimNewsContacts, claimNewsWelcomes } from '../../../src/news/system.ts';
+import type { NewsContactRow, NewsWelcomeRow } from '../../../src/news/system.ts';
 import { LINKS, TOKEN_SECRET, emailHash } from './kit.ts';
 
 export const ERA = new Date('1990-03-01T00:00:00.000Z');
@@ -115,5 +115,12 @@ export function poolOf(tx: TxSql): Sql {
 export async function claimOne(tx: TxSql, now: Date, id: string): Promise<NewsContactRow> {
   const [row] = await claimNewsContacts(poolOf(tx), now, 1, id);
   if (row === undefined) throw new Error('the subscriber was not due');
+  return row;
+}
+
+/** Claims the one welcome due, as the job would; the test needs the claim. */
+export async function claimOneWelcome(tx: TxSql, now: Date): Promise<NewsWelcomeRow> {
+  const [row] = await claimNewsWelcomes(poolOf(tx), now, 10);
+  if (row === undefined) throw new Error('no welcome was due');
   return row;
 }

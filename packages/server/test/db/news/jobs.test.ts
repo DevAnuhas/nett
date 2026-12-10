@@ -236,7 +236,7 @@ describe('news jobs', () => {
         b: [outcome.b?.welcome_sent_at, outcome.b?.welcome_due_at, outcome.b?.welcome_attempts],
         unsubscribes: await readUnsubscribeToken(TOKEN_SECRET, oneClick),
       }).toStrictEqual({
-        counts: { claimed: 2, sent: 1, failed: 0, given_up: 0, waiting: 1 },
+        counts: { claimed: 2, sent: 1, cancelled: 0, failed: 0, given_up: 0, waiting: 1 },
         to: [first.email],
         a: [at(HOUR), null],
         b: [null, new Date('1990-03-02T00:00:00.000Z'), 0],
@@ -267,7 +267,7 @@ describe('news jobs', () => {
         retry: [outcome.retry?.welcome_attempts, outcome.retry?.welcome_due_at],
         sentToday: outcome.sentToday,
       }).toStrictEqual({
-        counts: { claimed: 2, sent: 0, failed: 1, given_up: 1, waiting: 0 },
+        counts: { claimed: 2, sent: 0, cancelled: 0, failed: 1, given_up: 1, waiting: 0 },
         old: [null, null],
         // The oldest is claimed first: Resend refuses it and it is past 7 days, so it is given up and
         // its send given back; the other's answer is lost, so its send stays counted and it waits an hour.
@@ -327,7 +327,7 @@ describe('news jobs', () => {
         words: sent?.text.includes('on nettsavings.com'),
         row: [outcome.row?.welcome_sent_at, outcome.row?.email],
       }).toStrictEqual({
-        counts: { claimed: 1, sent: 1, failed: 0, given_up: 0, waiting: 0 },
+        counts: { claimed: 1, sent: 1, cancelled: 0, failed: 0, given_up: 0, waiting: 0 },
         to: email,
         words: true,
         row: [at(HOUR), null],
@@ -342,7 +342,7 @@ describe('news jobs', () => {
         return runJob(tx, jobDeps(resend), 'news.welcome', at(HOUR));
       });
       expect({ counts: result.counts, sent: resend.sent }).toStrictEqual({
-        counts: { claimed: 0, sent: 0, failed: 0, given_up: 0, waiting: 0 },
+        counts: { claimed: 0, sent: 0, cancelled: 0, failed: 0, given_up: 0, waiting: 0 },
         sent: [],
       });
     });

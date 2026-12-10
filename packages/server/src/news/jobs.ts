@@ -22,6 +22,7 @@ import {
   claimNewsWelcomes,
   deferNewsWelcome,
   finishNewsWelcome,
+  newsWelcomeStillDue,
   pruneNews,
   releaseNewsSend,
   reserveNewsSend,
@@ -81,14 +82,27 @@ async function syncContacts(ctx: JobContext, deps: NewsJobDeps): Promise<JobResu
   return { counts };
 }
 
-type WelcomeOutcome = 'sent' | 'failed' | 'given_up' | 'over_cap' | 'rate_limited' | 'stopped';
+type WelcomeOutcome = 'sent' | 'cancelled' | 'failed' | 'given_up' | 'over_cap' | 'rate_limited' | 'stopped';
 
-async function welcomeOne(ctx: JobContext, deps: NewsJobDeps, row: NewsWelcomeRow): Promise<WelcomeOutcome> {
+/**
+ * Sends one claimed welcome inside the day's cap. Read again just before the send: a withdrawal (or
+ * a send by another run) since the claim gets nothing, and the reserved send is given back.
+ * Exported for the job and its tests.
+ */
+export async function sendClaimedWelcome(
+  ctx: JobContext,
+  deps: NewsJobDeps,
+  row: NewsWelcomeRow,
+): Promise<WelcomeOutcome> {
   if (row.email === null) {
     await finishNewsWelcome(ctx.sql, row.id, false, ctx.now);
     return 'given_up';
   }
   if (!(await reserveNewsSend(ctx.sql, 'welcomes', ctx.now, deps.dailyCap))) return 'over_cap';
+  if (!(await newsWelcomeStillDue(ctx.sql, row.id))) {
+    await releaseNewsSend(ctx.sql, 'welcomes', ctx.now);
+    return 'cancelled';
+  }
   const message = welcomeEmail({
     kind: row.footer ? 'footer' : 'account',
     to: row.email,
@@ -117,11 +131,11 @@ async function welcomeOne(ctx: JobContext, deps: NewsJobDeps, row: NewsWelcomeRo
 
 async function welcomes(ctx: JobContext, deps: NewsJobDeps): Promise<JobResult> {
   const rows = await claimNewsWelcomes(ctx.sql, ctx.now, WELCOMES_PER_RUN);
-  const counts = { claimed: rows.length, sent: 0, failed: 0, given_up: 0, waiting: 0 };
+  const counts = { claimed: rows.length, sent: 0, cancelled: 0, failed: 0, given_up: 0, waiting: 0 };
   for (const [index, row] of rows.entries()) {
     if (!ctx.hasTime()) break;
     // oxlint-disable-next-line no-await-in-loop -- one email at a time, inside the budget and the cap
-    const outcome = await welcomeOne(ctx, deps, row);
+    const outcome = await sendClaimedWelcome(ctx, deps, row);
     if (outcome === 'stopped') break;
     if (outcome === 'over_cap') {
       // The day's cap is reached: this one and the rest wait for tomorrow (not a failure).

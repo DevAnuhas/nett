@@ -255,6 +255,12 @@ export async function claimNewsWelcomes(sql: Sql, now: Date, limit: number): Pro
   }));
 }
 
+/** Whether a claimed welcome is still to be sent (still subscribed, not sent, still due). */
+export async function newsWelcomeStillDue(sql: Sql, id: string): Promise<boolean> {
+  const [row] = await sql<{ due: boolean }[]>`select nett.news_welcome_still_due(${id}) as due`;
+  return row?.due === true;
+}
+
 /** The welcome went (`sent`) or is given up: never due again. */
 export async function finishNewsWelcome(sql: Sql, id: string, sent: boolean, at: Date): Promise<void> {
   await sql`select nett.news_finish_welcome(${id}, ${sent}, ${at})`;

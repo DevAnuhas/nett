@@ -859,6 +859,15 @@ begin
     order by l.was_due, l.id;
 end $$;
 
+-- Whether a claimed welcome is still to be sent, read just before the send: still subscribed, not
+-- sent, still due (a withdrawal clears it). A withdrawal seconds before the send gets no welcome.
+create function nett.news_welcome_still_due(p_id uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from nett.news_subscribers
+    where id = p_id and state = 'subscribed' and welcome_sent_at is null and welcome_due_at is not null)
+$$;
+
 -- The welcome email went (or, `p_sent` false, is given up): it is not due again, and a footer
 -- address goes once Resend holds the contact.
 create function nett.news_finish_welcome(p_id uuid, p_sent boolean, p_at timestamptz) returns void
@@ -912,7 +921,7 @@ revoke all on function nett.news_email_hash(text), nett.news_change_applies(text
   nett.news_account_properties(uuid), nett.news_mark_property_changes(timestamptz, integer),
   nett.news_resend_unsubscribed(uuid, timestamptz),
   nett.news_fail_sync(uuid, timestamptz, text), nett.news_claim_welcome(timestamptz, integer),
-  nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
+  nett.news_welcome_still_due(uuid), nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
   nett.news_prune(timestamptz)
   from public, anon, authenticated;
 
@@ -928,7 +937,7 @@ grant execute on function nett.news_reserve_send(text, timestamptz, integer),
   nett.news_mark_property_changes(timestamptz, integer),
   nett.news_resend_unsubscribed(uuid, timestamptz),
   nett.news_fail_sync(uuid, timestamptz, text), nett.news_claim_welcome(timestamptz, integer),
-  nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
+  nett.news_welcome_still_due(uuid), nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
   nett.news_prune(timestamptz)
   to nett_app, service_role;
 
