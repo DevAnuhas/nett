@@ -196,21 +196,53 @@ describe('sign_in.apple_revocations', () => {
     expect(withKey.counts).toMatchObject({ revoked: 1 });
   });
 
-  it('gives up at once a follow-up nothing could ever revoke', async () => {
+  it.each([
+    ['not in the shape the queue writes', (owner: string) => `${owner} not a token`],
+    [
+      'for a client id that is not one of Nett’s',
+      (owner: string) => `${owner} com.example.app v1.k1.AA.AA.AA`,
+    ],
+    ['with an envelope out of shape', (owner: string) => `${owner} ${APP} v1.k1.AA.AA.AA`],
+    ['with an envelope of a version it does not read', (owner: string) => `${owner} ${APP} v2.k1.AA.AA.AA`],
+  ])('gives up at once a follow-up %s: nothing could ever revoke it', async (_label, subjectFor) => {
     const key = await testSealKey();
     const apple = fakeApple();
     const owner = crypto.randomUUID();
-    const subject = `${owner} not a token`;
     onTestFinished(async () => cleanUp([{ userId: owner, email: '' }]));
-    await queueDeletionFollowup(testSql(), { kind: 'apple_token', subject }, at(0));
+    await queueDeletionFollowup(testSql(), { kind: 'apple_token', subject: subjectFor(owner) }, at(0));
     const run = await runJob({ apple, sealKeys: key.privateKeys }, at(HOUR));
     expect({ counts: run.counts, revokes: apple.revokes }).toMatchObject({
-      counts: { given_up: 1 },
+      counts: { given_up: 1, failed: 0 },
       revokes: [],
     });
     await expect(followupsOf(owner)).resolves.toMatchObject([
-      { attempts: 0, given_up_at: at(HOUR), last_error: 'malformed_subject' },
+      { attempts: 0, given_up_at: at(HOUR), last_error: 'unreadable_subject' },
     ]);
+  });
+
+  it.each([
+    [
+      'Apple says the client is not one (invalid_client)',
+      new AppleError('rejected', { status: 401, appleError: 'invalid_client' }),
+    ],
+    ['the Sign in with Apple key cannot sign', new AppleError('bad_key')],
+  ])('stops the run when %s, counting the try on the first row only', async (_label, refusal) => {
+    const key = await testSealKey();
+    const apple = fakeApple();
+    const { user, tokens } = await deleted(key, 'apple-job-halt', { clients: [APP, WEB] });
+    apple.answerRevoke(String(tokens[APP]), refusal);
+    apple.answerRevoke(String(tokens[WEB]), refusal);
+    const run = await runJob({ apple, sealKeys: key.privateKeys }, at(HOUR));
+    const rows = await followupsOf(user.userId);
+    expect({
+      counts: run.counts,
+      revokes: apple.revokes.length,
+      attempts: rows.map((r) => r.attempts).toSorted((a, b) => a - b),
+    }).toStrictEqual({
+      counts: { claimed: 2, revoked: 0, skipped: 0, failed: 1, given_up: 0 },
+      revokes: 1,
+      attempts: [0, 1],
+    });
   });
 
   it('stops at Apple’s rate limit, leaving the rest for the next hour', async () => {

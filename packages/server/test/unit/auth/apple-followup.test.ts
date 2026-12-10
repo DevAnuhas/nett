@@ -33,6 +33,7 @@ describe('parseAppleFollowup', () => {
       `${OWNER}  com.nettsavings.app ${ENVELOPE}`,
       `not-a-uuid com.nettsavings.app ${ENVELOPE}`,
       `${OWNER} com_nettsavings ${ENVELOPE}`,
+      `${OWNER} com.example.app ${ENVELOPE}`,
       `${OWNER} com.nettsavings.app `,
     ];
     expect(bad.map((subject) => parseAppleFollowup(subject))).toStrictEqual(bad.map(() => null));
