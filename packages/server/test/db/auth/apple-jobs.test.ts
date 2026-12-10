@@ -89,7 +89,7 @@ describe('sign_in.apple_revocations', () => {
     const run = await runJob({ apple, sealKeys: key.privateKeys }, at(HOUR));
     expect(run).toStrictEqual({
       outcome: 'ok',
-      counts: { claimed: 2, revoked: 2, already_gone: 0, skipped: 0, failed: 0, given_up: 0 },
+      counts: { claimed: 2, revoked: 2, skipped: 0, failed: 0, given_up: 0 },
     });
     expect(apple.revokes).toStrictEqual([
       { clientId: APP, token: tokens[APP] },
@@ -98,14 +98,19 @@ describe('sign_in.apple_revocations', () => {
     await expect(followupsOf(user.userId)).resolves.toStrictEqual([]);
   });
 
-  it('counts a token Apple says is already invalid as done', async () => {
+  it('gives a token Apple refuses with invalid_grant up at once, keeping the row for an operator', async () => {
     const key = await testSealKey();
     const apple = fakeApple();
-    const { user, tokens } = await deleted(key, 'apple-job-gone');
-    apple.answerRevoke(String(tokens[APP]), 'gone');
+    const { user, tokens } = await deleted(key, 'apple-job-invalid-grant');
+    apple.answerRevoke(
+      String(tokens[APP]),
+      new AppleError('rejected', { status: 400, appleError: 'invalid_grant' }),
+    );
     const run = await runJob({ apple, sealKeys: key.privateKeys }, at(HOUR));
-    expect(run.counts).toMatchObject({ claimed: 1, revoked: 0, already_gone: 1 });
-    await expect(followupsOf(user.userId)).resolves.toStrictEqual([]);
+    expect(run.counts).toMatchObject({ claimed: 1, revoked: 0, failed: 0, given_up: 1 });
+    await expect(followupsOf(user.userId)).resolves.toMatchObject([
+      { attempts: 0, given_up_at: at(HOUR), last_error: 'apple_invalid_grant' },
+    ]);
   });
 
   it('skips a person who still exists (a deletion that stopped half way), without counting a failure', async () => {
@@ -114,7 +119,7 @@ describe('sign_in.apple_revocations', () => {
     const { user } = await deleted(key, 'apple-job-present', { stays: true });
     const run = await runJob({ apple, sealKeys: key.privateKeys }, at(HOUR));
     expect({ counts: run.counts, revokes: apple.revokes }).toStrictEqual({
-      counts: { claimed: 1, revoked: 0, already_gone: 0, skipped: 1, failed: 0, given_up: 0 },
+      counts: { claimed: 1, revoked: 0, skipped: 1, failed: 0, given_up: 0 },
       revokes: [],
     });
     await expect(followupsOf(user.userId)).resolves.toMatchObject([
@@ -215,7 +220,7 @@ describe('sign_in.apple_revocations', () => {
     apple.answerRevoke(String(tokens[APP]), new AppleError('http', { status: 429 }));
     const run = await runJob({ apple, sealKeys: key.privateKeys }, at(HOUR));
     expect({ counts: run.counts, revokes: apple.revokes.length }).toStrictEqual({
-      counts: { claimed: 2, revoked: 0, already_gone: 0, skipped: 0, failed: 1, given_up: 0 },
+      counts: { claimed: 2, revoked: 0, skipped: 0, failed: 1, given_up: 0 },
       revokes: 1,
     });
     await expect(followupsOf(user.userId)).resolves.toHaveLength(2);
@@ -230,7 +235,6 @@ describe('sign_in.apple_revocations', () => {
     expect(run.counts).toStrictEqual({
       claimed: 1,
       revoked: 0,
-      already_gone: 0,
       skipped: 0,
       failed: 0,
       given_up: 0,

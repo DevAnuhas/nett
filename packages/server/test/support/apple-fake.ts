@@ -8,7 +8,7 @@ import { AppleError, isNettAppleClientId } from '../../src/auth/apple.ts';
 import type { AppleCodeExchange, AppleSignInPort } from '../../src/auth/apple.ts';
 import { isSealableToken } from '../../src/auth/apple-seal.ts';
 
-type RevokeAnswer = 'revoked' | 'gone' | AppleError;
+type RevokeAnswer = 'revoked' | AppleError;
 type ExchangeAnswer = AppleCodeExchange | AppleError;
 
 export interface AppleCall {
@@ -59,7 +59,6 @@ export function fakeApple(): FakeApple {
       revokes.push(checked(input.clientId, input.refreshToken));
       const answer = revokeAnswers.get(input.refreshToken) ?? 'revoked';
       if (answer instanceof AppleError) throw answer;
-      return answer;
     },
   };
 }

@@ -15,7 +15,8 @@
  *   The answer carries access_token, token_type, expires_in, refresh_token and id_token.
  * - POST https://appleid.apple.com/auth/revoke, form-encoded: client_id, client_secret, token,
  *   token_type_hint=refresh_token. 200 with no body once the token is invalidated, or when it already
- *   was.
+ *   was. `invalid_grant` is "a mismatched or invalid client identifier, … or invalid refresh
+ *   token" (errorresponse), so it is not "already done".
  * - Failures carry `{ "error": … }`, one of invalid_request, invalid_client, invalid_grant,
  *   unauthorized_client, unsupported_grant_type, invalid_scope.
  *
@@ -132,14 +133,15 @@ export interface AppleSignInPort {
     opts?: AppleCallOptions,
   ) => Promise<AppleCodeExchange>;
   /**
-   * Revokes a refresh token at /auth/revoke with a secret for its client id: `revoked` on 200,
-   * `gone` on invalid_grant (already revoked or expired; nothing left to do). Anything else throws
-   * AppleError, for the caller to retry. RangeError for input that could never be sent.
+   * Revokes a refresh token at /auth/revoke with a secret for its client id. Resolves on 200, which
+   * Apple also answers for a token that was already invalid. Anything else throws AppleError: its
+   * `invalid_grant` means a mismatched client id or an invalid token, which no retry fixes; the
+   * caller decides. RangeError for input that could never be sent.
    */
   revokeRefreshToken: (
     input: { clientId: string; refreshToken: string },
     opts?: AppleCallOptions,
-  ) => Promise<'revoked' | 'gone'>;
+  ) => Promise<void>;
 }
 
 export type AppleFailure = 'timeout' | 'aborted' | 'unreachable' | 'rejected' | 'http' | 'invalid_response';
@@ -334,13 +336,8 @@ export function appleSignInPort(config: AppleConfig): AppleSignInPort {
         token_type_hint: 'refresh_token',
       });
       const response = await post('/auth/revoke', form, opts);
-      if (response.ok) {
-        await response.body?.cancel().catch(() => null);
-        return 'revoked';
-      }
-      const failure = await failureOf(response);
-      if (failure.appleError === 'invalid_grant') return 'gone';
-      throw failure;
+      if (!response.ok) throw await failureOf(response);
+      await response.body?.cancel().catch(() => null);
     },
   };
 }

@@ -7,7 +7,8 @@
  *   user is confirmed gone; while the user still exists it is skipped (a deletion that stopped half
  *   way must never revoke a live account's sign-in). The envelope is opened with the functions'
  *   private keys for that owner and client id, and the token revoked at Apple with a client secret
- *   for that client id. `200` or invalid_grant ends it; anything else is retried with the shared
+ *   for that client id. `200` ends it; Apple's invalid_grant (a mismatched client id or an invalid
+ *   token) gives it up at once, kept for an operator; anything else is retried with the shared
  *   follow-up rules (jobs/followups.ts: 1, 2, 4, 8, 16 hours, then daily; given up after 7 days, kept
  *   and counted by the admin panel).
  *
@@ -61,14 +62,7 @@ export interface SignInJobsDeps {
   sealKeys: Readonly<Record<string, JsonWebKey>> | null;
 }
 
-type RevocationOutcome =
-  | 'revoked'
-  | 'already_gone'
-  | 'skipped'
-  | 'failed'
-  | 'given_up'
-  | 'rate_limited'
-  | 'stopped';
+type RevocationOutcome = 'revoked' | 'skipped' | 'failed' | 'given_up' | 'rate_limited' | 'stopped';
 
 function isRateLimited(error: unknown): boolean {
   return error instanceof AppleError && error.status === 429;
@@ -87,18 +81,31 @@ async function opened(
   }
 }
 
-/** Apple's answer to the revocation, or the error it ended in. */
+/** Null once Apple revoked the token, or the error the revocation ended in. */
 async function revokedAtApple(
   ctx: JobContext,
   apple: AppleSignInPort,
   clientId: string,
   refreshToken: string,
-): Promise<{ answer: 'revoked' | 'gone' } | { error: unknown }> {
+): Promise<{ error: unknown } | null> {
   try {
-    return { answer: await apple.revokeRefreshToken({ clientId, refreshToken }, { signal: ctx.signal }) };
+    await apple.revokeRefreshToken({ clientId, refreshToken }, { signal: ctx.signal });
+    return null;
   } catch (error) {
     return { error };
   }
+}
+
+/** Kept for an operator at once with `code`, never retried: no retry could revoke it. */
+async function giveUpNow(ctx: JobContext, row: ClaimedFollowup, code: string): Promise<'given_up'> {
+  const followup = { kind: KIND, subject: row.subject, createdAt: row.createdAt } as const;
+  await giveUpDeletionFollowup(ctx.sql, followup, ctx.now, code);
+  return 'given_up';
+}
+
+/** Apple's `invalid_grant`: a mismatched client id or an invalid token, which no retry fixes. */
+function isInvalidGrant(error: unknown): boolean {
+  return error instanceof AppleError && error.appleError === 'invalid_grant';
 }
 
 async function revokeOne(
@@ -108,26 +115,22 @@ async function revokeOne(
   row: ClaimedFollowup,
 ): Promise<RevocationOutcome> {
   const token = parseAppleFollowup(row.subject);
-  if (token === null) {
-    // Nothing could ever revoke it: kept for an operator at once, never retried.
-    const followup = { kind: KIND, subject: row.subject, createdAt: row.createdAt } as const;
-    await giveUpDeletionFollowup(ctx.sql, followup, ctx.now, 'malformed_subject');
-    return 'given_up';
-  }
+  if (token === null) return giveUpNow(ctx, row, 'malformed_subject');
   // Only once the account is confirmed gone: a deletion that stopped half way leaves a live person.
   if (await authUserExists(ctx.sql, token.ownerId)) return followupNotYet(ctx, KIND, row, null);
   const sealed = await opened(token, sealKeys);
   // A missing key can be added to the functions: retried like any failure, given up after 7 days.
   if ('code' in sealed) return followupNotYet(ctx, KIND, row, { code: sealed.code });
-  const result = await revokedAtApple(ctx, apple, token.clientId, sealed.refreshToken);
-  if ('error' in result) {
+  const failure = await revokedAtApple(ctx, apple, token.clientId, sealed.refreshToken);
+  if (failure !== null) {
     // The job's budget ran out mid-call: leave the row leased; it is due again when the lease ends.
-    if (isAppleAborted(result.error)) return 'stopped';
-    const outcome = await followupNotYet(ctx, KIND, row, { code: errorCode(result.error) });
-    return isRateLimited(result.error) && outcome === 'failed' ? 'rate_limited' : outcome;
+    if (isAppleAborted(failure.error)) return 'stopped';
+    if (isInvalidGrant(failure.error)) return giveUpNow(ctx, row, errorCode(failure.error));
+    const outcome = await followupNotYet(ctx, KIND, row, { code: errorCode(failure.error) });
+    return isRateLimited(failure.error) && outcome === 'failed' ? 'rate_limited' : outcome;
   }
   await finishDeletionFollowup(ctx.sql, KIND, row.subject);
-  return result.answer === 'revoked' ? 'revoked' : 'already_gone';
+  return 'revoked';
 }
 
 async function appleRevocations(
@@ -136,7 +139,7 @@ async function appleRevocations(
   sealKeys: Readonly<Record<string, JsonWebKey>>,
 ): Promise<JobResult> {
   const rows = await claimDeletionFollowups(ctx.sql, KIND, ctx.now, APPLE_REVOCATIONS_PER_RUN);
-  const counts = { claimed: rows.length, revoked: 0, already_gone: 0, skipped: 0, failed: 0, given_up: 0 };
+  const counts = { claimed: rows.length, revoked: 0, skipped: 0, failed: 0, given_up: 0 };
   // A claimed row left untouched (out of time, rate limited) is due again when its lease ends.
   for (const row of rows) {
     if (!ctx.hasTime()) break;

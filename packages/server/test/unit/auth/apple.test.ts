@@ -377,7 +377,7 @@ describe('revokeRefreshToken', () => {
     const port = appleSignInPort({ key, fetch: apple.fetch, now: () => NOW });
     await expect(
       port.revokeRefreshToken({ clientId: APPLE_WEB_CLIENT_ID, refreshToken: REFRESH }),
-    ).resolves.toBe('revoked');
+    ).resolves.toBeUndefined();
     const request = firstSent(apple.sent);
     expect(request).toMatchObject({
       url: 'https://appleid.apple.com/auth/revoke',
@@ -389,7 +389,7 @@ describe('revokeRefreshToken', () => {
     expect(secret.claims).toMatchObject({ sub: APPLE_WEB_CLIENT_ID, aud: 'https://appleid.apple.com' });
   });
 
-  it('reads invalid_grant as gone: the token was already revoked or has expired', async () => {
+  it('reads invalid_grant as Apple refusing, never as done: a mismatched client id or an invalid token', async () => {
     const { key } = await testKey();
     const port = appleSignInPort({
       key,
@@ -397,8 +397,8 @@ describe('revokeRefreshToken', () => {
       now: () => NOW,
     });
     await expect(
-      port.revokeRefreshToken({ clientId: APPLE_APP_CLIENT_ID, refreshToken: REFRESH }),
-    ).resolves.toBe('gone');
+      ended(port.revokeRefreshToken({ clientId: APPLE_APP_CLIENT_ID, refreshToken: REFRESH })),
+    ).resolves.toBe('apple_invalid_grant');
   });
 
   it('throws every other answer, for the job to retry', async () => {
