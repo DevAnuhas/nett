@@ -236,7 +236,7 @@ export interface NewsWelcomeRow {
   /** The account's address; null when it has none. */
   email: string | null;
   attempts: number;
-  /** When it first became due. */
+  /** When it was first due: retries never move it, so a welcome that keeps failing is given up. */
   dueSince: Date;
 }
 

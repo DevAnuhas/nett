@@ -61,11 +61,12 @@ export async function subscriber(tx: TxSql, s: Subscriber): Promise<string> {
   const properties = s.syncedProperties === undefined ? null : tx.json(s.syncedProperties);
   const [row] = await tx<{ id: string }[]>`
     insert into nett.news_subscribers (owner_id, email_hash, email, state, state_at, resend_contact_id,
-      contact_email_hash, revision, synced_revision, next_sync_at, welcome_due_at, created_at,
-      synced_state, synced_properties)
+      contact_email_hash, revision, synced_revision, next_sync_at, welcome_due_at, welcome_first_due_at,
+      created_at, synced_state, synced_properties)
     values (${s.ownerId ?? null}, ${emailKey}, ${s.ownerId === undefined ? (s.email ?? null) : null},
       ${s.state ?? 'subscribed'}, ${ERA}, ${s.contactId ?? null}, ${contactHash}, 2,
-      ${s.synced === true ? 2 : 1}, ${ERA}, ${s.welcomeDue ?? null}, ${ERA}, ${s.syncedState ?? null},
+      ${s.synced === true ? 2 : 1}, ${ERA}, ${s.welcomeDue ?? null}, ${s.welcomeDue ?? null}, ${ERA},
+      ${s.syncedState ?? null},
       ${properties}::jsonb)
     returning id`;
   if (row === undefined) throw new Error('no subscriber');

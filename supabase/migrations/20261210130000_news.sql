@@ -68,6 +68,9 @@ create table nett.news_subscribers (
   sync_error text check (sync_error is null or sync_error ~ '^[A-Za-z0-9_.:-]{1,64}$'),
   -- The welcome email after an onboarding opt-in (accounts only): due, sent, failed tries.
   welcome_due_at timestamptz,
+  -- When the welcome was first due: retries move welcome_due_at, never this, so a welcome that keeps
+  -- failing is given up 7 days after it, as every job gives up.
+  welcome_first_due_at timestamptz,
   welcome_sent_at timestamptz,
   welcome_attempts integer not null default 0 check (welcome_attempts >= 0),
   created_at timestamptz not null,
@@ -449,7 +452,7 @@ begin
   v_changed := nett.news_record(v_id, case when p_opt_in then 'subscribed' else 'withdrawn' end,
                                 p_source, p_version, null, p_at, false);
   if v_changed and p_opt_in and p_source = 'onboarding' then
-    update nett.news_subscribers s set welcome_due_at = p_at
+    update nett.news_subscribers s set welcome_due_at = p_at, welcome_first_due_at = p_at
     where s.id = v_id and s.welcome_sent_at is null;
   end if;
   return query select case when v_changed then 'recorded' else 'unchanged' end,
@@ -814,7 +817,7 @@ language sql security definer set search_path = '' as $$
 $$;
 
 -- Claims up to p_limit welcome emails due (subscribed accounts, never sent), each leased for 15
--- minutes: the subscriber, its address, and the failed tries so far.
+-- minutes: the subscriber, its address, the failed tries so far, and when it was first due.
 create function nett.news_claim_welcome(p_now timestamptz, p_limit integer)
 returns table (id uuid, email text, attempts integer, due_since timestamptz)
 language plpgsql security definer set search_path = '' as $$
@@ -824,7 +827,8 @@ begin
   end if;
   return query
     with due as (
-      select s.id, s.welcome_due_at from nett.news_subscribers s
+      select s.id, s.welcome_due_at, coalesce(s.welcome_first_due_at, s.welcome_due_at) as first_due
+      from nett.news_subscribers s
       where s.welcome_due_at <= p_now and s.welcome_sent_at is null and s.state = 'subscribed'
         and s.owner_id is not null
       order by s.welcome_due_at, s.id
@@ -833,9 +837,9 @@ begin
     ), leased as (
       update nett.news_subscribers s set welcome_due_at = p_now + interval '15 minutes'
       from due where s.id = due.id
-      returning s.id, s.owner_id, s.welcome_attempts, due.welcome_due_at as was_due
+      returning s.id, s.owner_id, s.welcome_attempts, due.welcome_due_at as was_due, due.first_due
     )
-    select l.id, (select lower(u.email) from auth.users u where u.id = l.owner_id), l.welcome_attempts, l.was_due
+    select l.id, (select lower(u.email) from auth.users u where u.id = l.owner_id), l.welcome_attempts, l.first_due
     from leased l
     order by l.was_due, l.id;
 end $$;

@@ -276,6 +276,32 @@ describe('news jobs', () => {
       });
     });
 
+    it('gives a welcome up 7 days after it was first due, however often its retries moved it', async () => {
+      const user = await person('news-welcome-giveup');
+      const resend = fakeResend();
+      const outcome = await rolledBack(async (tx) => {
+        const id = await subscriber(tx, { ownerId: user.userId, welcomeDue: ERA });
+        const runs: string[] = [];
+        for (let day = 0; day <= 8; day += 1) {
+          resend.failNext('send', resendOutage());
+          // oxlint-disable-next-line no-await-in-loop -- one run a day, in order
+          const { counts } = await runJob(tx, jobDeps(resend), 'news.welcome', at(day * DAY + HOUR));
+          runs.push(`${String(counts.failed)}/${String(counts.given_up)}`);
+        }
+        return { runs, row: await stateOf(tx, id) };
+      });
+      expect({
+        runs: outcome.runs,
+        row: [outcome.row?.welcome_due_at, outcome.row?.welcome_sent_at],
+        sent: resend.sent,
+      }).toStrictEqual({
+        // Failing daily; the run 7 days after it was first due gives it up, and nothing is due after.
+        runs: ['1/0', '1/0', '1/0', '1/0', '1/0', '1/0', '1/0', '0/1', '0/0'],
+        row: [null, null],
+        sent: [],
+      });
+    });
+
     it('never welcomes someone who withdrew before it went', async () => {
       const user = await person('news-welcome-withdrawn');
       const resend = fakeResend();
