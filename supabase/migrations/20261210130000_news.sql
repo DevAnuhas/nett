@@ -649,17 +649,20 @@ create trigger nett_news_subscriber_deleted after delete on nett.news_subscriber
   for each row when (old.owner_id is not null)
   execute function nett.news_on_subscriber_deleted();
 
--- An account going that has a subscriber row: its address (and any old one not cleaned yet) is
--- queued too (`<owner id>:<address>`), so the deletion also reaches a contact a push made but never
--- recorded (one whose answer was lost).
--- The address stays in the queue only until that is done, or given up for an operator (D-191).
+-- An account going whose row Resend may hold more for than Nett stored: its address while what
+-- Resend holds is unknown (a push whose answer was lost may have made a contact there), and each old
+-- address its pushes have not cleaned yet, are queued too (`<owner id>:<address>`). A settled row
+-- needs none: its stored contact is the address's, and a push still on its way queues the address
+-- itself when it reports (news_report_gone). The address is personal data, so it is queued only then,
+-- and stays only until the deletion is done, or given up for an operator (D-191).
 create function nett.news_on_auth_user_deleted() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   v_email text;
 begin
   for v_email in
-    select distinct e from nett.news_subscribers s, unnest(s.other_addresses || array[lower(old.email)]) e
+    select distinct e from nett.news_subscribers s,
+      unnest(s.other_addresses || case when s.synced_state is null then array[lower(old.email)] else '{}' end) e
     where s.owner_id = old.id and e is not null
   loop
     -- Two minutes on, so a request Resend may still be finishing for the address lands first.
