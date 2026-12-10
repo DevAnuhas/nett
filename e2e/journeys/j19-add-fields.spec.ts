@@ -51,9 +51,8 @@ const RECORD = `(() => {
 })();`;
 
 test.afterEach(async ({ page }, testInfo) => {
-  const log = await page
-    .evaluate(() => (globalThis as unknown as { j19Events?: unknown[] }).j19Events ?? [])
-    .catch(() => []);
+  const events: unknown = await page.evaluate(() => Reflect.get(globalThis, 'j19Events')).catch(() => []);
+  const log: unknown[] = Array.isArray(events) ? events : [];
   const failed = testInfo.status !== testInfo.expectedStatus;
   const lines = [
     `J19-DIAG ${failed ? 'FAILED' : 'passed'} repeat=${testInfo.repeatEachIndex} events=${log.length}`,
