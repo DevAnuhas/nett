@@ -18,17 +18,21 @@ export interface FunctionEnv {
   NETT_DB_URL: string;
   /** Injected by Supabase: the project URL as seen from inside the function runtime. */
   SUPABASE_URL: string;
-  /** Secret API key for Storage (`supabase secrets set`), else the legacy service key. Null: no storage. */
+  /**
+   * The key for Storage: SUPABASE_SECRET_KEY should the runtime have one by that name, else the
+   * legacy SUPABASE_SERVICE_ROLE_KEY Supabase injects. Null: no storage.
+   */
   storageKey: string | null;
   /** The default service credential injected by the project, for the model metadata probe. */
   modelCheckKey: string | null;
   /**
-   * Every secret key of the project this function holds, each trimmed, never blank, never a
-   * publishable or anon key: every entry of the injected SUPABASE_SECRET_KEYS, the legacy
-   * SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_SECRET_KEY where a local setup has one (hosted
-   * functions can't: Supabase refuses secrets named SUPABASE_*). The PDF function accepts a key
-   * derived from any of them (statement-files-key.ts), so the web's secret key, whichever of the
-   * project's it is, and the app's and MCP's storage key all match.
+   * Every secret key of the project this function holds, each trimmed, never blank: every entry of
+   * the injected SUPABASE_SECRET_KEYS, the legacy SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_SECRET_KEY
+   * should the runtime have one by that name (no one can set it: Supabase refuses secrets named
+   * SUPABASE_*, and the CLI leaves them out of env files). A key that looks public is dropped,
+   * whatever variable it came in (looksPublic). The PDF function accepts a key derived from any of
+   * them (statement-files-key.ts), so the web's secret key, whichever of the project's it is, and
+   * the app's and MCP's storage key all match.
    */
   projectSecretKeys: string[];
   /** Public URL of the web app (links in tool results). */
@@ -88,6 +92,30 @@ function everyProjectKey(source: string | null): string[] {
   } catch {
     return [];
   }
+}
+
+/** The `role` a JWT's payload claims, or null when the text is no JWT. Unverified: only to drop. */
+function jwtRole(token: string): string | null {
+  const [, payload, ...rest] = token.split('.');
+  if (payload === undefined || rest.length !== 1) return null;
+  try {
+    const base64 = payload.replaceAll('-', '+').replaceAll('_', '/');
+    const claims: unknown = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
+    const role: unknown =
+      typeof claims === 'object' && claims !== null ? Reflect.get(claims, 'role') : undefined;
+    return typeof role === 'string' ? role : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a key is one anyone may hold: a publishable key (`sb_publishable_…`) or a JWT whose role
+ * is `anon` (the legacy anon key). A key derived from one must never open the PDF function, so it
+ * is dropped from the project's secret keys even if a setting puts it among them.
+ */
+export function looksPublic(key: string): boolean {
+  return key.startsWith('sb_publishable_') || jwtRole(key) === 'anon';
 }
 
 function defaultProjectKey(source: string | null): string | null {
@@ -208,7 +236,7 @@ export function parseFunctionEnv(get: (name: string) => string | undefined): Par
         ...everyProjectKey(read('SUPABASE_SECRET_KEYS')),
         ...[read('SUPABASE_SERVICE_ROLE_KEY'), read('SUPABASE_SECRET_KEY')].filter((k) => k !== null),
       ]),
-    ],
+    ].filter((key) => !looksPublic(key)),
     NETT_APP_URL: optionalUrl('NETT_APP_URL'),
     NETT_MCP_URL: optionalUrl('NETT_MCP_URL'),
     NETT_PUBLIC_SUPABASE_URL: optionalUrl('NETT_PUBLIC_SUPABASE_URL'),

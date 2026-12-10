@@ -126,6 +126,44 @@ describe('the PDF function', () => {
   });
 
   it.each([
+    {
+      name: 'over the limit',
+      give: (controller: ReadableStreamDefaultController<Uint8Array>) => {
+        controller.enqueue(new Uint8Array(STATEMENT_FILES_LIMITS.maxBodyBytes + 1));
+      },
+    },
+    {
+      name: 'that errors',
+      give: (controller: ReadableStreamDefaultController<Uint8Array>) => {
+        controller.error(new Error('the body was read'));
+      },
+    },
+  ])('refuses a wrong key with 401 before reading a body $name, never pulling it', async ({ give }) => {
+    // The key is checked before the body: a caller without it can't make the function read anything.
+    const key = await statementFilesKey('sample-secret-key');
+    const pulls: number[] = [];
+    // highWaterMark 0: the stream is pulled only when someone reads it, never to fill a queue.
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull: (controller) => {
+          pulls.push(1);
+          give(controller);
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    // A streamed body needs `duplex` in Node; the DOM's RequestInit type doesn't name it yet.
+    const init: RequestInit & { duplex: 'half' } = {
+      method: 'POST',
+      headers: { authorization: 'Bearer not-the-key', 'content-type': 'multipart/form-data; boundary=x' },
+      body,
+      duplex: 'half',
+    };
+    const response = await createStatementFilesHandler({ keys: [key] })(new Request(FUNCTION_URL, init));
+    expect({ status: response.status, pulls: pulls.length }).toStrictEqual({ status: 401, pulls: 0 });
+  });
+
+  it.each([
     { name: 'a GET', init: { method: 'GET' }, status: 405 },
     { name: 'JSON', init: { body: '{}', headers: { 'content-type': 'application/json' } }, status: 415 },
     { name: 'a form without a pdf', init: { body: formWith({ password: PASSWORD }) }, status: 400 },
@@ -268,10 +306,14 @@ describe('statementFilesReader', () => {
     ]);
   });
 
-  it('throws for every PDF in a function without a secret key, calling nothing', async () => {
+  it.each([
+    ['no secret key', null],
+    ['an empty one', ''],
+    ['a blank one', '   '],
+  ])('throws for every PDF with %s, calling nothing', async (_, secret) => {
     const { send, requests } = throughHandler({ keys: [] });
     await expect(
-      statementFilesReader('http://functions.test', null, send)(statementPdf(OCTOBER), {}),
+      statementFilesReader('http://functions.test', secret, send)(statementPdf(OCTOBER), {}),
     ).rejects.toBeInstanceOf(PdfReaderUnavailableError);
     expect(requests).toStrictEqual([]);
   });

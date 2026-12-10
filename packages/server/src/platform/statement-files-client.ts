@@ -134,19 +134,22 @@ export function httpPdfReader(target: StatementFilesTarget | null, send: typeof 
 }
 
 /**
- * The reader a function builds at cold start from its project URL and secret key: the key is
- * derived once, on the first PDF. Without a secret key every PDF throws PdfReaderUnavailableError.
+ * The reader built from a project URL and secret key (the web's, or a function's at cold start):
+ * the key is derived once, on the first PDF, from the secret key trimmed. Without a secret key, or
+ * with an empty one, every PDF throws PdfReaderUnavailableError and nothing is sent.
  */
 export function statementFilesReader(
   supabaseUrl: string,
   secretKey: string | null,
   send: typeof fetch = fetch,
 ): PdfReader {
-  if (secretKey === null) return httpPdfReader(null, send);
+  // No key, or an empty one (from which no key can be derived): every PDF is "try again".
+  const secret = secretKey?.trim() ?? '';
+  if (secret === '') return httpPdfReader(null, send);
   const url = statementFilesUrl(supabaseUrl);
   let key: Promise<string> | null = null;
   return async (bytes, opts) => {
-    key ??= statementFilesKey(secretKey);
+    key ??= statementFilesKey(secret);
     return httpPdfReader({ url, key: await key }, send)(bytes, opts);
   };
 }

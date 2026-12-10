@@ -24,6 +24,16 @@ function reading(vars: Readonly<Record<string, string>>): (name: string) => stri
   return (name) => vars[name];
 }
 
+/** A value as JSON in base64url, as a JWT carries its parts. */
+function base64url(value: unknown): string {
+  return btoa(JSON.stringify(value)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+
+/** A JWT-shaped key with these claims and a dummy signature: synthetic, never a project's. */
+function syntheticJwt(claims: Readonly<Record<string, string>>): string {
+  return `${base64url({ alg: 'HS256', typ: 'JWT' })}.${base64url(claims)}.sample-signature`;
+}
+
 describe('the Edge Functions environment', () => {
   it('uses the injected default project key for the metadata check and keeps storage separate', () => {
     const { env } = parseFunctionEnv(
@@ -57,6 +67,37 @@ describe('the Edge Functions environment', () => {
     expect(env.projectSecretKeys.toSorted()).toStrictEqual(
       ['legacy-service-role', 'sb_secret_default', 'sb_secret_web'].toSorted(),
     );
+  });
+
+  it('holds SUPABASE_SECRET_KEY too, should the runtime have one by that name', () => {
+    const { env } = parseFunctionEnv(
+      reading({
+        NETT_DB_URL: DB_URL,
+        SUPABASE_URL: PROJECT_URL,
+        SUPABASE_SECRET_KEYS: JSON.stringify({ default: 'sb_secret_default' }),
+        SUPABASE_SERVICE_ROLE_KEY: 'legacy-service-role',
+        SUPABASE_SECRET_KEY: 'sb_secret_named',
+      }),
+    );
+    expect(env.projectSecretKeys.toSorted()).toStrictEqual(
+      ['legacy-service-role', 'sb_secret_default', 'sb_secret_named'].toSorted(),
+    );
+  });
+
+  it('drops a key that looks public, whatever variable it came in', () => {
+    // A publishable key, or a JWT whose role is anon, is one anyone may hold: a key derived from it
+    // must never open the PDF function, even when the project's settings put it in the wrong place.
+    const serviceRole = syntheticJwt({ role: 'service_role', iss: 'supabase' });
+    const { env } = parseFunctionEnv(
+      reading({
+        NETT_DB_URL: DB_URL,
+        SUPABASE_URL: PROJECT_URL,
+        SUPABASE_SECRET_KEYS: JSON.stringify({ default: 'sb_publishable_sample', other: 'sb_secret_other' }),
+        SUPABASE_SERVICE_ROLE_KEY: syntheticJwt({ role: 'anon', iss: 'supabase' }),
+        SUPABASE_SECRET_KEY: serviceRole,
+      }),
+    );
+    expect(env.projectSecretKeys.toSorted()).toStrictEqual([serviceRole, 'sb_secret_other'].toSorted());
   });
 
   it('holds each key once, and none when the project gives none', () => {
