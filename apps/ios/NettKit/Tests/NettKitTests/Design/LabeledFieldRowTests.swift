@@ -68,7 +68,7 @@ struct LabeledFieldRowTests {
   func labelFocuses() throws {
     let source = try UXAuditSource.file("NettKit/Sources/NettKit/Design/LabeledFieldRow.swift")
     #expect(source.matches(#"\.onTapGesture \{ focused = true \}"#).count == 1)
-    #expect(source.matches(#"field\.focused\(\$focused\)"#).count == 2, "both layouts")
+    #expect(source.matches(#"field\.focused\(\$focused\)"#).count == 1, "on the field itself, in both layouts")
     #expect(source.matches(#"\.accessibilityHidden\(true\)"#).count == 1, "the label is never spoken")
   }
 }

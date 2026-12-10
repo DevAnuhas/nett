@@ -220,6 +220,21 @@ extension XCUIApplication {
     return false
   }
 
+  /// Taps the visible label of `field`'s row (`LabeledFieldRow`), which VoiceOver never reads and so
+  /// cannot be found by name. The row's cell tells where it is: when the field starts well below the
+  /// cell's top, the label is above it (stacked, at accessibility sizes); else the label is on the
+  /// field's line, at the row's leading edge (a prefix such as "Rs" sits beside the field, never
+  /// there). Returns false when no cell holds the field.
+  @discardableResult
+  func tapLabel(of field: XCUIElement) -> Bool {
+    let middle = CGPoint(x: field.frame.midX, y: field.frame.midY)
+    guard let cell = cells.allElementsBoundByIndex.first(where: { $0.frame.contains(middle) }) else { return false }
+    let above = field.frame.minY - cell.frame.minY
+    let y = above > 30 ? cell.frame.minY + above / 2 : field.frame.midY
+    coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: cell.frame.minX + 24, dy: y)).tap()
+    return true
+  }
+
   /// Drags the content up until `element`'s bottom is clear of whatever covers the screen's bottom
   /// (`coveredFrom`), at most `drags` times. Upward only, as `tapWhereVisible`.
   func lift(_ element: XCUIElement, drags: Int = 6) {

@@ -14,15 +14,23 @@ import SwiftUI
 /// in a plain stack, not `LabeledContent`: there `LabeledContent` reported label and field as one
 /// element, whose middle falls between the two, so a tap there and VoiceOver's activation focused
 /// nothing (review of #117, 10 Dec 2026). In the stack the field's frame is its own.
+///
+/// `field` is the text field itself, never a stack around it: the row's focus goes on it, and a
+/// stack cannot take focus (review of #117, 10 Dec 2026: Notifications' threshold wrapped "Rs" and
+/// its field in one, so a tap on its label focused nothing). Text drawn before the field, such as a
+/// currency, goes in `prefix`.
 public struct LabeledFieldRow<Field: View>: View {
   let label: String
+  let prefix: Text?
   let field: Field
   @Environment(\.dynamicTypeSize) private var typeSize
   @FocusState private var focused: Bool
 
-  /// `label` is shown; `field` is the editable field, titled with the same words for VoiceOver.
-  public init(_ label: String, @ViewBuilder field: () -> Field) {
+  /// `label` is shown; `field` is the editable field, titled with the same words for VoiceOver;
+  /// `prefix` is drawn just before the field ("Rs").
+  public init(_ label: String, prefix: Text? = nil, @ViewBuilder field: () -> Field) {
     self.label = label
+    self.prefix = prefix
     self.field = field()
   }
 
@@ -30,14 +38,22 @@ public struct LabeledFieldRow<Field: View>: View {
     if typeSize.isAccessibilitySize {
       VStack(alignment: .leading, spacing: 4) {
         labelText
-        field.focused($focused).multilineTextAlignment(.leading)
+        fieldLine.multilineTextAlignment(.leading)
       }
     } else {
       LabeledContent {
-        field.focused($focused).multilineTextAlignment(.trailing)
+        fieldLine.multilineTextAlignment(.trailing)
       } label: {
         labelText
       }
+    }
+  }
+
+  /// The prefix, if any, and the field, which takes the row's focus.
+  private var fieldLine: some View {
+    HStack(spacing: 4) {
+      if let prefix { prefix }
+      field.focused($focused)
     }
   }
 

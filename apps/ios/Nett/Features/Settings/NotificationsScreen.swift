@@ -90,20 +90,20 @@ private struct ThresholdSection: View {
 
   var body: some View {
     Section {
-      LabeledFieldRow(NotificationsModel.thresholdLabel) {
-        HStack(spacing: 4) {
-          Text(MoneyFormatter.prefix(model.currency).trimmingCharacters(in: .whitespaces))
-            .foregroundStyle(Color.palette.textMuted)
-          TextField(
-            NotificationsModel.thresholdLabel, text: $model.thresholdText,
-            prompt: Text(NotificationsModel.thresholdPrompt)
-          )
-          .keyboardType(.numberPad)
-          .monospacedDigit()
-          // Its own width: the currency stays beside the number at the row's trailing edge.
-          .fixedSize(horizontal: true, vertical: false)
-          .focused(focus, equals: .threshold)
-        }
+      LabeledFieldRow(
+        NotificationsModel.thresholdLabel,
+        prefix: Text(MoneyFormatter.prefix(model.currency).trimmingCharacters(in: .whitespaces))
+          .foregroundStyle(Color.palette.textMuted)
+      ) {
+        TextField(
+          NotificationsModel.thresholdLabel, text: $model.thresholdText,
+          prompt: Text(NotificationsModel.thresholdPrompt)
+        )
+        .keyboardType(.numberPad)
+        .monospacedDigit()
+        // Its own width: the currency stays beside the number at the row's trailing edge.
+        .fixedSize(horizontal: true, vertical: false)
+        .focused(focus, equals: .threshold)
       }
       Button {
         Task { if let profile = await model.saveThreshold() { saved(profile) } }
