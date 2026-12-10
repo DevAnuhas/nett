@@ -449,6 +449,26 @@ function compilerProcessOf(api: API): Killable {
   return child;
 }
 
+/**
+ * Runs `check` with a real TypeScript API over a one-file project, and closes it however `check`
+ * ends (closing twice is safe: the channel's own close swallows its errors).
+ */
+async function withCompiler(check: (api: API) => Promise<void>): Promise<void> {
+  const api = new API({
+    cwd: '/probe',
+    fs: createVirtualFileSystem({
+      '/probe/tsconfig.json': JSON.stringify({ compilerOptions: { noLib: true }, files: ['a.ts'] }),
+      '/probe/a.ts': 'export const a = 1;',
+    }),
+  });
+  try {
+    api.updateSnapshot({ openProjects: ['/probe/tsconfig.json'] });
+    await check(api);
+  } finally {
+    closeAfterFailure(api);
+  }
+}
+
 describe('closeAfterFailure', () => {
   it('keeps the first error: a close that throws is dropped, and the client underneath is still closed', () => {
     const closed: string[] = [];
@@ -467,21 +487,15 @@ describe('closeAfterFailure', () => {
   });
 
   it('closes the real channel to a compiler process that died (TypeScript 7.0.2 itself)', async () => {
-    const api = new API({
-      cwd: '/probe',
-      fs: createVirtualFileSystem({
-        '/probe/tsconfig.json': JSON.stringify({ compilerOptions: { noLib: true }, files: ['a.ts'] }),
-        '/probe/a.ts': 'export const a = 1;',
-      }),
+    await withCompiler(async (api) => {
+      const channel = field(field(api, 'client'), 'channel');
+      const child = compilerProcessOf(api);
+      const exited = once(child, 'exit');
+      child.kill('SIGKILL');
+      await exited;
+      closeAfterFailure(api);
+      expect(field(channel, 'readFd')).toBe(-1);
     });
-    api.updateSnapshot({ openProjects: ['/probe/tsconfig.json'] });
-    const channel = field(field(api, 'client'), 'channel');
-    const child = compilerProcessOf(api);
-    const exited = once(child, 'exit');
-    child.kill('SIGKILL');
-    await exited;
-    closeAfterFailure(api);
-    expect(field(channel, 'readFd')).toBe(-1);
   });
 });
 
@@ -752,6 +766,244 @@ describe('findUnsettledSheetTests: more ways to open and to settle', () => {
       '});',
     ].join('\n');
     expect(flagged(source)).toStrictEqual([]);
+  });
+});
+
+/** A child block whose test opens nothing and whose afterEach is a plain cleanup(). */
+const PLAIN_CHILD = [
+  "  describe('child', () => {",
+  '    afterEach(() => {',
+  '      cleanup();',
+  '    });',
+  "    it('x', () => { expect(1).toBe(1); });",
+  '  });',
+];
+
+describe('findUnsettledSheetTests: a before hook opens wherever it is written', () => {
+  it('passes a parent’s opener to its children from a condition, a loop, a callback or a helper', () => {
+    const helper = ['function useWide(): void {', '  beforeEach(() => { stubViewport(true); });', '}'];
+    expect([
+      flagged(
+        file(
+          "describe.each([true, false])('wide %s', (wide) => {",
+          '  if (wide) {',
+          '    beforeEach(() => { stubViewport(true); });',
+          '  }',
+          ...PLAIN_CHILD,
+          '});',
+        ),
+      ),
+      flagged(
+        file(
+          'for (const wide of [true]) beforeEach(() => { stubViewport(wide); });',
+          ...PLAIN_CHILD.map((line) => line.slice(2)),
+        ),
+      ),
+      flagged(
+        file(
+          "describe('parent', () => {",
+          '  [true].forEach((wide) => {',
+          '    beforeEach(() => { stubViewport(wide); });',
+          '  });',
+          ...PLAIN_CHILD,
+          '});',
+        ),
+      ),
+      flagged(
+        file(
+          ...helper,
+          "describe('parent', () => {",
+          '  for (const _ of [1]) useWide();',
+          ...PLAIN_CHILD,
+          '});',
+        ),
+      ),
+      flagged(
+        file(
+          ...helper,
+          'const wide = true;',
+          'if (wide) useWide();',
+          ...PLAIN_CHILD.map((line) => line.slice(2)),
+        ),
+      ),
+    ]).toStrictEqual([['child'], ['child'], ['child'], ['child'], ['child']]);
+  });
+});
+
+/** Describe `a` uses a name `td` bound in some other way; describe `b` has a function td that settles. */
+function sharedName(...inA: string[]): string {
+  return file(
+    "describe('a', () => {",
+    ...inA,
+    "  it('x', () => { stubViewport(true); });",
+    '});',
+    "describe('b', () => {",
+    '  function td(): void {',
+    '    afterEach(afterSheetTest);',
+    '  }',
+    '  td();',
+    "  it('y', () => { stubViewport(true); });",
+    '});',
+  );
+}
+
+describe('findUnsettledSheetTests: a name bound more than once', () => {
+  it('credits no function whose name is also bound some other way in the file', () => {
+    expect([
+      flagged(sharedName('  const { td } = harness();', '  td();')),
+      flagged(sharedName('  const td = makeTeardown();', '  td();')),
+      flagged(["import { td } from './harness';", sharedName('  td();')].join('\n')),
+      flagged(
+        sharedName('  td();').replace(
+          "describe('a', () => {",
+          "describe.each([harness().td])('a', (td) => {",
+        ),
+      ),
+    ]).toStrictEqual([
+      ['a', 'b'],
+      ['a', 'b'],
+      ['a', 'b'],
+      ['a', 'b'],
+    ]);
+  });
+
+  it('settles by no name that is also bound some other way in the file', () => {
+    const source = file(
+      "describe('a', () => {",
+      '  const { done } = harness();',
+      '  afterEach(done);',
+      "  it('x', () => { stubViewport(true); });",
+      '});',
+      "describe('b', () => {",
+      '  async function done(): Promise<void> {',
+      '    await afterSheetTest();',
+      '  }',
+      '  afterEach(done);',
+      "  it('y', () => { stubViewport(true); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual(['a', 'b']);
+  });
+
+  it('takes a function’s overloads and its implementation as one', () => {
+    const source = file(
+      'function td(): void;',
+      'function td(on: boolean): void;',
+      'function td(_on?: boolean): void {',
+      '  afterEach(afterSheetTest);',
+      '}',
+      "describe('overloaded', () => {",
+      '  td();',
+      "  it('a', () => { stubViewport(true); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual([]);
+  });
+});
+
+describe('findUnsettledSheetTests: an afterEach after an early exit', () => {
+  it('credits no afterEach that a return or a throw before it may skip, but a return in a nested function does not count', () => {
+    const source = file(
+      'function skipped(on: boolean): void {',
+      '  if (!on) return;',
+      '  afterEach(afterSheetTest);',
+      '}',
+      'function thrown(on: boolean): void {',
+      "  if (!on) throw new Error('off');",
+      '  afterEach(afterSheetTest);',
+      '}',
+      'function nested(): void {',
+      '  const ready = (): boolean => {',
+      '    return true;',
+      '  };',
+      '  afterEach(afterSheetTest);',
+      '  ready();',
+      '}',
+      "describe('e', () => {",
+      '  skipped(false);',
+      "  it('a', () => { stubViewport(true); });",
+      '});',
+      "describe('f', () => {",
+      '  thrown(false);',
+      "  it('b', () => { stubViewport(true); });",
+      '});',
+      "describe('g', () => {",
+      '  nested();',
+      "  it('c', () => { stubViewport(true); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual(['e', 'f']);
+  });
+});
+
+describe('findUnsettledSheetTests: a describe whose body is not in this file', () => {
+  it('reports one inside or as an opening block, unless something around it settles', () => {
+    const source = file(
+      "import { sharedSuite, suites } from './shared';",
+      "describe('outer', () => {",
+      '  beforeEach(() => { stubViewport(true); });',
+      "  describe('imp', sharedSuite);",
+      "  describe('ns', suites.x);",
+      '});',
+      "describe.each([{ ui: <ConfirmSheet open /> }])('table', sharedSuite);",
+      "describe('settled outer', () => {",
+      '  beforeEach(() => { stubViewport(true); });',
+      '  afterEach(afterSheetTest);',
+      "  describe('settled', sharedSuite);",
+      '});',
+    );
+    const unread = 'its body is not in this file';
+    expect(findUnsettledSheetTests(source)).toStrictEqual([
+      { line: 5, title: 'imp', opens: unread },
+      { line: 6, title: 'ns', opens: unread },
+      { line: 8, title: 'table', opens: unread },
+    ]);
+  });
+
+  it('leaves one alone in a file where nothing opens', () => {
+    const source = file("import { sharedSuite } from './shared';", "describe('quiet', sharedSuite);");
+    expect(flagged(source)).toStrictEqual([]);
+  });
+});
+
+/** A block that opens, with this afterEach body. */
+function afterBody(...body: string[]): string {
+  return file(
+    "describe('b', () => {",
+    '  afterEach(async () => {',
+    ...body.map((line) => `    ${line}`),
+    '  });',
+    "  it('a', () => { stubViewport(true); });",
+    '});',
+  );
+}
+
+describe('findUnsettledSheetTests: a settle call counts only as an awaited statement of the hook', () => {
+  it('flags a settle call in a condition, in a callback, after an early return, or not awaited', () => {
+    expect([
+      flagged(afterBody('cleanup();', 'if (shown) await focusReturned();')),
+      flagged(afterBody('if (shown) await afterSheetTest();')),
+      flagged(afterBody('cleanup();', '[1].forEach(async () => { await focusReturned(); });')),
+      flagged(afterBody('cleanup();', 'if (!shown) return;', 'await focusReturned();')),
+      flagged(afterBody('cleanup();', 'void focusReturned();')),
+      flagged(afterBody('afterSheetTest();')),
+    ]).toStrictEqual([['b'], ['b'], ['b'], ['b'], ['b'], ['b']]);
+  });
+
+  it('passes a settle call the hook returns, or awaits after its cleanup()', () => {
+    const returned = file(
+      "describe('b', () => {",
+      '  afterEach(() => {',
+      '    cleanup();',
+      '    return focusReturned();',
+      '  });',
+      "  it('a', () => { stubViewport(true); });",
+      '});',
+    );
+    expect([flagged(returned), flagged(afterBody('cleanup();', 'await sheetsClosed();'))]).toStrictEqual([
+      [],
+      [],
+    ]);
   });
 });
 

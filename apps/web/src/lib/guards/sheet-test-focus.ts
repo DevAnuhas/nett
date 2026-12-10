@@ -13,12 +13,15 @@
  * `.skipIf`, `.runIf`, a tagged-template `.each`), and the file's own names for them (`const
  * sheetTest = test.extend(…)`); a method that shares the name is not one. A body may be passed by
  * reference: `describe('t', suite)` reads the file's function `suite` as the describe's body, and
- * `it('t', openSheet)` reads `openSheet` as the test's.
+ * `it('t', openSheet)` reads `openSheet` as the test's. A describe whose body is not in this file
+ * (`describe('t', importedSuite)`, `suites.x`) is reported, "its body is not in this file", when it
+ * or a block around it (the file included) opens something and nothing around it settles.
  *
- * Hooks: a hook belongs to a block when it is a statement of the block's own body (the file's, for
- * the file), or of a function of the file's that such a statement calls (`useSheetTeardown();`).
- * A hook anywhere else (in a loop, a condition, a callback, a function used some other way) belongs
- * to no block.
+ * Hooks: an afterEach belongs to a block when it is a direct statement of the block's own body (the
+ * file's, for the file), or of a function of the file's that such a statement calls
+ * (`useSheetTeardown();`), with no `return` or `throw` before it that may end that body early. A
+ * before hook opens for the block it is written in wherever it is: in a loop, a condition, a
+ * callback, or a function of the file's that the block uses.
  *
  * May open one: its tests or hooks, a before hook of a block around it, or a function, class or
  * value of the file's that they use, call `stubViewport` (as a member, by an alias, through a
@@ -31,60 +34,70 @@
  * included; in the file, only its tests and before hooks do.
  *
  * Settles focus: an afterEach of the block, of a block around it, or of the file, is
- * `afterSheetTest` or calls it, or calls `focusReturned` or `sheetsClosed` after its own last bare
- * `cleanup()`. Settling before the unmount, or in a separate hook, does not count: Vitest runs
- * after hooks last registered first. Those names count only as imported from lib/testing/sheet (by
- * name, by alias or through a namespace import); a function of the file's own (an arrow function
- * too) counts by what its body does.
+ * `afterSheetTest`, or awaits it, or awaits `focusReturned` or `sheetsClosed` after a `cleanup()` of
+ * its own. Each of those is a direct statement of the hook (`await f();`, `return f();`, `() => f()`)
+ * with no early exit before it: a call the hook does not wait for, or one in a condition, a loop or a
+ * callback, does not count. Settling before the unmount, or in a separate hook, does not count:
+ * Vitest runs after hooks last registered first. Those names count only as imported from
+ * lib/testing/sheet (by name, by alias or through a namespace import); a function of the file's own
+ * (an arrow function too) counts by what its body does, the same way.
  *
  * Known limits. These flag a block that may in fact settle:
- * - Names are matched by name, not by scope. A function name declared twice in a file stands for
- *   both: either may open, the hooks in neither count, and it settles only if both do.
- * - A hook outside a block's own statements (in a loop, `forEach(suite)`, a condition) counts for
- *   no block.
- * - Settling in a `test.extend` fixture's own teardown does not count.
+ * - Names are matched by name, not by scope. A function's afterEach hooks count, and it settles,
+ *   only when its name is bound once in the file (its overloads and implementation are one); any
+ *   other binding of the name (a function, a variable, a parameter, a destructured name, an import)
+ *   means neither counts. A name opens if anything of the file's bound to it does.
+ * - An afterEach that is not a direct statement of its block (in a loop, `forEach(suite)`, a
+ *   condition, after an early `return`) counts for no block, and a before hook opens even where it
+ *   may never run (`if (false) beforeEach(…)`).
+ * - Settling in a `test.extend` fixture's own teardown, or in a `try`/`finally`, does not count.
+ * - A describe whose body is not in this file is reported even if that body settles itself.
  *
  * These miss a block that opens one:
- * - A helper imported from another file is not read (lib/testing/sheet's names aside).
+ * - A helper imported from another file is not read (lib/testing/sheet's names aside), except as a
+ *   describe's body (above).
+ * - An overlay inside a component of another name (`RevokeButton`, `DateRangeFilter`, `CountCash`),
+ *   opened by a click and never queried by role.
  * - A constant is followed one step, and not from inside a template or a join (`` `${DIALOG} li` ``).
  * - A selector with another attribute operator (`[role~=dialog]`), and a role or tag built at run
  *   time, are not seen.
+ * - A bare `cleanup()` counts as the unmount whatever the name is bound to.
  */
-import type { Node, SourceFile } from 'typescript/unstable/ast';
+import type { Node } from 'typescript/unstable/ast';
 import {
   isArrowFunction,
-  isAsExpression,
   isBindingElement,
-  isBlock,
   isCallExpression,
   isClassDeclaration,
-  isElementAccessExpression,
-  isExpressionStatement,
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
   isImportDeclaration,
-  isImportSpecifier,
   isJsxOpeningElement,
   isJsxSelfClosingElement,
   isNamedImports,
   isNamespaceImport,
-  isNoSubstitutionTemplateLiteral,
-  isNonNullExpression,
-  isParameterDeclaration,
-  isParenthesizedExpression,
-  isPropertyAccessExpression,
-  isPropertyAssignment,
-  isSatisfiesExpression,
-  isSourceFile,
-  isStringLiteral,
-  isTaggedTemplateExpression,
-  isTypeAssertion,
   isVariableDeclaration,
 } from 'typescript/unstable/ast/is';
 import { createVirtualFileSystem } from 'typescript/unstable/fs';
 import { API } from 'typescript/unstable/sync';
 import { lineAt } from './native-controls';
+import {
+  bindingCounts,
+  calleeName,
+  chainRoot,
+  childrenOf,
+  isDeclarationName,
+  isFunction,
+  referenceName,
+  statementsOf,
+  stepsOf,
+  stringValue,
+  textOf,
+  unwrap,
+  walk,
+} from './syntax';
+import type { Parsed } from './syntax';
 
 export interface UnsettledBlock {
   /** 1-based line of the describe, of the file's first top-level test, or of the parse error. */
@@ -132,79 +145,6 @@ function virtualPath(path: string): string {
   return `${VIRTUAL_ROOT}/${path.replace(/^\/+/u, '')}`;
 }
 
-/** A file's text and tree. */
-interface Parsed {
-  path: string;
-  text: string;
-  tree: SourceFile;
-}
-
-/** The text of `node` in its file. */
-function textOf(file: Parsed, node: Node): string {
-  return file.text.slice(node.getStart(file.tree), node.end);
-}
-
-/** A string literal's value, or undefined for anything else. */
-function stringValue(node: Node | undefined): string | undefined {
-  if (node !== undefined && (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node))) {
-    return node.text;
-  }
-  return undefined;
-}
-
-/** `node` without the parentheses, casts and non-null marks around it: `(('x' as const))!` → 'x'. */
-function unwrap(node: Node): Node {
-  if (
-    isParenthesizedExpression(node) ||
-    isAsExpression(node) ||
-    isSatisfiesExpression(node) ||
-    isNonNullExpression(node) ||
-    isTypeAssertion(node)
-  ) {
-    return unwrap(node.expression);
-  }
-  return node;
-}
-
-/** The nodes directly under `node`, in source order. */
-function childrenOf(node: Node): Node[] {
-  const list: Node[] = [];
-  node.forEachChild((child) => {
-    list.push(child);
-  });
-  return list;
-}
-
-/** The name a call is made by: `f(…)` → f, `a.b.f(…)` and `a['f'](…)` → f. */
-function calleeName(callee: Node): string | undefined {
-  if (isIdentifier(callee)) return callee.text;
-  if (isPropertyAccessExpression(callee)) return callee.name.text;
-  if (isElementAccessExpression(callee)) return stringValue(callee.argumentExpression);
-  return undefined;
-}
-
-/** The name a reference is written with: `f` → f; `ns.f` and `ns['f']` → ns.f; else undefined. */
-function referenceName(node: Node): string | undefined {
-  if (isIdentifier(node)) return node.text;
-  if (isPropertyAccessExpression(node) && isIdentifier(node.expression)) {
-    return `${node.expression.text}.${node.name.text}`;
-  }
-  if (isElementAccessExpression(node) && isIdentifier(node.expression)) {
-    const member = stringValue(node.argumentExpression);
-    return member === undefined ? undefined : `${node.expression.text}.${member}`;
-  }
-  return undefined;
-}
-
-/** The bare identifier a call chain starts from: `describe.each(x)(…)` → describe; `re.test(…)` → re. */
-function chainRoot(callee: Node): string | undefined {
-  if (isIdentifier(callee)) return callee.text;
-  if (isPropertyAccessExpression(callee)) return chainRoot(callee.expression);
-  if (isCallExpression(callee)) return chainRoot(callee.expression);
-  if (isTaggedTemplateExpression(callee)) return chainRoot(callee.tag);
-  return undefined;
-}
-
 /** `/a/b/c.test.ts` + `../d` → `/a/d`: a module specifier resolved against the file it is in. */
 function resolveSpecifier(from: string, specifier: string): string {
   const bare = specifier.replace(/\.tsx?$/u, '');
@@ -244,21 +184,10 @@ function sheetImports(file: Parsed): Map<string, string> {
   return names;
 }
 
-/** Visits `node` and everything under it, in source order. */
-function walk(node: Node, each: (node: Node) => void): void {
-  each(node);
-  for (const child of childrenOf(node)) walk(child, each);
-}
-
-/** Whether `node` is a function: a declaration, an expression or an arrow. */
-function isFunction(node: Node): boolean {
-  return isFunctionDeclaration(node) || isFunctionExpression(node) || isArrowFunction(node);
-}
-
 /**
  * The file's own named declarations, by name, each with what it holds: a function or a class
- * itself, a variable its initializer (each name a destructuring binds, the whole initializer). A
- * name declared twice keeps both.
+ * itself (its implementation, not its overloads), a variable its initializer (each name a
+ * destructuring binds, the whole initializer). A name declared twice keeps both.
  */
 function ownDeclarations(file: Parsed): Map<string, Node[]> {
   const declared = new Map<string, Node[]>();
@@ -266,9 +195,11 @@ function ownDeclarations(file: Parsed): Map<string, Node[]> {
     declared.set(name, [...(declared.get(name) ?? []), value]);
   };
   walk(file.tree, (node) => {
-    if ((isFunctionDeclaration(node) || isClassDeclaration(node)) && node.name !== undefined) {
+    // A function's overload signatures have no body: its implementation is the declaration.
+    if (isFunctionDeclaration(node) && node.body !== undefined && node.name !== undefined) {
       add(node.name.text, node);
     }
+    if (isClassDeclaration(node) && node.name !== undefined) add(node.name.text, node);
     if (isVariableDeclaration(node) && node.initializer !== undefined) {
       const { initializer } = node;
       if (isIdentifier(node.name)) add(node.name.text, initializer);
@@ -315,19 +246,11 @@ interface Names {
 interface Scan extends Names {
   /** The file's own functions by name, and each function node (walked only where it is used). */
   functions: ReadonlyMap<string, readonly Node[]>;
+  /** How many times each name is bound in the file (a function counts by name only when once). */
+  bindings: ReadonlyMap<string, number>;
   functionNodes: ReadonlySet<Node>;
   apis: ReadonlyMap<string, string>;
   openers: ReadonlySet<string>;
-}
-
-/** The named calls (`f(…)`, `ns.f(…)`, not `x.y.f(…)`) under `node`, each with where it starts. */
-function namedCalls(file: Parsed, node: Node): { name: string; at: number }[] {
-  const calls: { name: string; at: number }[] = [];
-  walk(node, (inner) => {
-    const name = isCallExpression(inner) ? referenceName(inner.expression) : undefined;
-    if (name !== undefined) calls.push({ name, at: inner.getStart(file.tree) });
-  });
-  return calls;
 }
 
 interface Settlers {
@@ -337,21 +260,26 @@ interface Settlers {
   settle: Set<string>;
 }
 
-/** Whether `hook`, an afterEach's argument or a function, ends a sheet test in full. */
-function endsInFull(file: Parsed, hook: Node, known: Settlers): boolean {
+/**
+ * Whether `hook`, an afterEach's argument or a function, ends a sheet test in full: it is a teardown,
+ * or awaits one, or awaits a settle call after a `cleanup()`. Each as a direct statement of its own.
+ */
+function endsInFull(hook: Node, known: Settlers): boolean {
   if (!isFunction(hook)) return known.teardown.has(referenceName(hook) ?? '');
-  const calls = namedCalls(file, hook);
-  if (calls.some((call) => known.teardown.has(call.name))) return true;
-  const lastCleanup = Math.max(-1, ...calls.filter((call) => call.name === 'cleanup').map((call) => call.at));
-  return lastCleanup !== -1 && calls.some((call) => known.settle.has(call.name) && call.at > lastCleanup);
+  const steps = stepsOf(hook);
+  if (steps.some((step) => step.awaited && known.teardown.has(step.name))) return true;
+  const cleanup = steps.findIndex((step) => step.name === 'cleanup');
+  return (
+    cleanup !== -1 && steps.slice(cleanup + 1).some((step) => step.awaited && known.settle.has(step.name))
+  );
 }
 
 /**
- * What the file's names do, to a fixed point: which end a test in full, and which settle. A name
- * declared twice does either only if each of its functions does.
+ * What the file's names do, to a fixed point: which end a test in full, and which settle (await a
+ * settle call as a direct statement). A name bound more than once in the file does neither.
  */
 function settlers(scan: Scan): Settlers {
-  const { file, functions } = scan;
+  const { functions } = scan;
   const imported = [...scan.imports];
   const named = (exported: string) =>
     imported.filter(([, name]) => name === exported).map(([local]) => local);
@@ -361,34 +289,20 @@ function settlers(scan: Scan): Settlers {
   };
   for (let changed = true; changed;) {
     changed = false;
-    for (const [name, bodies] of functions) {
-      if (!known.teardown.has(name) && bodies.every((body) => endsInFull(file, body, known))) {
+    for (const [name, [body]] of functions) {
+      if (body === undefined || !boundOnce(scan, name)) continue;
+      if (!known.teardown.has(name) && endsInFull(body, known)) {
         known.teardown.add(name);
         changed = true;
       }
-      const settles = (body: Node) => namedCalls(file, body).some((call) => known.settle.has(call.name));
-      if (!known.settle.has(name) && bodies.every((body) => settles(body))) {
+      const settles = stepsOf(body).some((step) => step.awaited && known.settle.has(step.name));
+      if (!known.settle.has(name) && settles) {
         known.settle.add(name);
         changed = true;
       }
     }
   }
   return known;
-}
-
-/** Whether `node` is where a name is declared or a property is named, not a use of it. */
-function isDeclarationName(node: Node): boolean {
-  const { parent } = node;
-  return (
-    (isVariableDeclaration(parent) && parent.name === node) ||
-    (isFunctionDeclaration(parent) && parent.name === node) ||
-    (isClassDeclaration(parent) && parent.name === node) ||
-    (isParameterDeclaration(parent) && parent.name === node) ||
-    (isBindingElement(parent) && (parent.name === node || parent.propertyName === node)) ||
-    (isPropertyAccessExpression(parent) && parent.name === node) ||
-    (isPropertyAssignment(parent) && parent.name === node) ||
-    isImportSpecifier(parent)
-  );
 }
 
 /**
@@ -462,6 +376,11 @@ function openingValues(names: Names): Set<string> {
   return openers;
 }
 
+/** Whether `name` is bound once in the file, to one function of its own: then it stands for that function. */
+function boundOnce(scan: Scan, name: string): boolean {
+  return scan.bindings.get(name) === 1 && scan.functions.get(name)?.length === 1;
+}
+
 /** Everything about one parsed file that the walk reads. */
 function scanOf(file: Parsed): Scan {
   const values = ownDeclarations(file);
@@ -475,6 +394,7 @@ function scanOf(file: Parsed): Scan {
     ...names,
     functions,
     functionNodes: new Set([...functions.values()].flat()),
+    bindings: bindingCounts(file),
     apis: apiNames(values),
     openers: openingValues(names),
   };
@@ -493,6 +413,8 @@ interface Block {
   children: Block[];
   /** The file's functions walked as part of it, each → whether its hooks counted. */
   followed: Map<Node, boolean>;
+  /** A describe whose body is not in this file (`describe('t', importedSuite)`): nothing of it was read. */
+  unread: boolean;
 }
 
 function newBlock(title: string, line: number): Block {
@@ -505,6 +427,7 @@ function newBlock(title: string, line: number): Block {
     firstTest: undefined,
     children: [],
     followed: new Map(),
+    unread: false,
   };
 }
 
@@ -537,28 +460,6 @@ function hookOf(node: Node): { name: string; argument: Node } | undefined {
   return argument === undefined ? undefined : { name: node.expression.text, argument };
 }
 
-/**
- * What a body runs: each of its statements, marked direct when it is an expression of the body's
- * own (where a hook belongs to the block). An arrow's expression body is its one direct statement;
- * a body that is not a function (`withX(() => …)`) has none.
- */
-function statementsOf(body: Node): { node: Node; direct: boolean }[] {
-  if (isSourceFile(body)) return body.statements.map((statement) => asStatement(statement));
-  if (isFunctionDeclaration(body) || isFunctionExpression(body) || isArrowFunction(body)) {
-    const inner = body.body;
-    if (inner === undefined) return [];
-    if (isBlock(inner)) return inner.statements.map((statement) => asStatement(statement));
-    return [{ node: inner, direct: true }];
-  }
-  return [{ node: body, direct: false }];
-}
-
-function asStatement(statement: Node): { node: Node; direct: boolean } {
-  return isExpressionStatement(statement)
-    ? { node: statement.expression, direct: true }
-    : { node: statement, direct: false };
-}
-
 /** Where the walk is: the block it fills, whether signs count there, and the functions it came through. */
 interface Place {
   block: Block;
@@ -570,12 +471,12 @@ interface Place {
 
 /**
  * Walks the file's own function(s) named `name` as part of `place`'s block, where they are used.
- * Their hooks count only when the use is a statement of the block's own body (`direct`), and only
- * when the name is one function's.
+ * Their afterEach hooks count only when the use is a direct statement of the block's own body, and
+ * only when the name is bound once in the file; their before hooks count wherever they are used.
  */
 function follow(scan: Scan, name: string, place: Place, direct: boolean): void {
   const bodies = scan.functions.get(name) ?? [];
-  const hooksCount = direct && bodies.length === 1;
+  const hooksCount = direct && boundOnce(scan, name);
   for (const body of bodies) {
     const seen = place.block.followed.get(body);
     if (place.through.has(body) || seen === true || (seen === false && !hooksCount)) continue;
@@ -597,28 +498,26 @@ function visitDescribe(scan: Scan, node: Node, describe: { title: string; body: 
   for (const part of childrenOf(node)) {
     if (part !== describe.body) visit(scan, part, inner, false);
   }
-  if (isIdentifier(describe.body)) {
-    follow(scan, describe.body.text, inner, true);
-    return;
-  }
-  for (const statement of statementsOf(describe.body)) {
-    visit(scan, statement.node, inner, statement.direct);
-  }
+  const { body } = describe;
+  if (isIdentifier(body)) follow(scan, body.text, inner, true);
+  else for (const statement of statementsOf(body)) visit(scan, statement.node, inner, statement.direct);
+  // A body by reference to no function of the file's, or built by a call, may hold anything.
+  const read = isFunction(body) || (isIdentifier(body) && scan.functions.has(body.text));
+  child.unread = !read && child.firstTest === undefined && child.children.length === 0;
 }
 
 /**
- * Notes what `node` itself is in `place`'s block: a test, a hook (it belongs to the block only when
- * `direct`), a sign. Gives the place its children are in: a test or a before hook makes signs count.
+ * Notes what `node` itself is in `place`'s block: a test, a hook, a sign. An afterEach belongs to the
+ * block only when `direct`; a before hook, which may open something, wherever it is written. Gives
+ * the place its children are in: a test or a before hook makes signs count.
  */
 function note(scan: Scan, node: Node, place: Place, what: { isTest: boolean; direct: boolean }): Place {
   const { block } = place;
   const at = node.getStart(scan.file.tree);
   if (what.isTest && (block.firstTest === undefined || at < block.firstTest)) block.firstTest = at;
   const hook = hookOf(node);
-  if (hook !== undefined && what.direct) {
-    if (hook.name === AFTER) block.after.push(hook.argument);
-    if (BEFORE.has(hook.name)) block.before.push(hook.argument);
-  }
+  if (hook?.name === AFTER && what.direct) block.after.push(hook.argument);
+  if (hook !== undefined && BEFORE.has(hook.name)) block.before.push(hook.argument);
   const counts = place.counts || what.isTest || (hook !== undefined && BEFORE.has(hook.name));
   const sign = counts ? signOf(scan, node, scan.openers) : undefined;
   if (sign !== undefined) block.signs.push({ at, text: sign });
@@ -646,6 +545,19 @@ function visit(scan: Scan, node: Node, place: Place, direct: boolean): void {
   for (const child of childrenOf(node)) visit(scan, child, here, false);
 }
 
+/** What a block takes from the blocks around it. */
+interface Around {
+  /** An afterEach around it settles focus. */
+  settled: boolean;
+  /** The first sign of a before hook around it, which runs before each of its tests too. */
+  inherited: string | undefined;
+  /** The first sign that a block around it (or the file) opens something. */
+  opening: string | undefined;
+}
+
+/** What a describe whose body is not in this file is reported as. */
+const UNREAD = 'its body is not in this file';
+
 /** The findings for one parsed file. */
 function judge(file: Parsed): UnsettledBlock[] {
   const scan = scanOf(file);
@@ -654,20 +566,27 @@ function judge(file: Parsed): UnsettledBlock[] {
   const top: Place = { block: root, counts: false, through: new Set() };
   for (const statement of statementsOf(file.tree)) visit(scan, statement.node, top, statement.direct);
   const found = new Map<string, UnsettledBlock>();
+  // A function of describes used by two blocks gives the same block twice: report it once.
+  const add = (finding: UnsettledBlock): void => {
+    found.set(`${finding.line}:${finding.title}`, finding);
+  };
   const beforeSign = (block: Block): string | undefined =>
     block.before.map((hook) => firstSign(scan, hook, scan.openers)).find((sign) => sign !== undefined);
-  const report = (block: Block, settledAbove: boolean, openedAbove?: string): void => {
-    const settled = settledAbove || block.after.some((hook) => endsInFull(file, hook, known));
-    const inherited = openedAbove ?? beforeSign(block);
+  const report = (block: Block, around: Around): void => {
+    const settled = around.settled || block.after.some((hook) => endsInFull(hook, known));
+    const inherited = around.inherited ?? beforeSign(block);
     const opens = block.signs.toSorted((a, b) => a.at - b.at)[0]?.text ?? inherited;
-    if (block.firstTest !== undefined && opens !== undefined && !settled) {
+    const opening = around.opening ?? opens;
+    if (!settled && block.firstTest !== undefined && opens !== undefined) {
       const line = block === root ? lineAt(file.text, block.firstTest) : block.line;
-      // A function of describes used by two blocks gives the same block twice: report it once.
-      found.set(`${line}:${block.title}`, { line, title: block.title, opens });
+      add({ line, title: block.title, opens });
     }
-    for (const child of block.children) report(child, settled, inherited);
+    if (!settled && block.unread && opening !== undefined) {
+      add({ line: block.line, title: block.title, opens: UNREAD });
+    }
+    for (const child of block.children) report(child, { settled, inherited, opening });
   };
-  report(root, false);
+  report(root, { settled: false, inherited: undefined, opening: undefined });
   return [...found.values()].toSorted((a, b) => a.line - b.line);
 }
 
