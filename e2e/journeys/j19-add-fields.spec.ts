@@ -8,63 +8,6 @@ import { addBankAccount, addPerson, expectToast, gotoApp, searchTimeline } from 
 import { expect, test } from '../support/fixtures.ts';
 import { signIn } from '../support/session.ts';
 
-// DIAGNOSTIC, temporary (J19 mobile race): every focus, selection and input event in the page, and
-// each server action's start and end, with the page's own clock. Values only for the amount field.
-const RECORD = `(() => {
-  const log = [];
-  window.j19Events = log;
-  const t = () => Math.round(performance.now());
-  const name = (el) => {
-    if (!(el instanceof Element)) return el === null || el === undefined ? '-' : String(el.nodeName);
-    const role = el.getAttribute('role');
-    const label = el.getAttribute('aria-label');
-    return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (role ? '[' + role + ']' : '') + (label ? '"' + label.slice(0, 24) + '"' : '');
-  };
-  const amount = () => document.getElementById('fast-add-text');
-  const readback = () => {
-    const field = amount();
-    const id = field && field.getAttribute('aria-describedby');
-    const node = id && document.getElementById(id);
-    return node ? node.textContent : '';
-  };
-  const note = (row) => {
-    const field = amount();
-    row.push(field ? field.value : '(no field)', readback(), name(document.activeElement));
-    log.push(row);
-  };
-  for (const type of ['focusin', 'focusout', 'select', 'beforeinput', 'input', 'change', 'pointerdown', 'click']) {
-    document.addEventListener(type, (e) => {
-      note([t(), type, name(e.target), e.relatedTarget ? name(e.relatedTarget) : '', e.inputType || '']);
-    }, true);
-  }
-  const fetch0 = window.fetch;
-  window.fetch = function (input, init) {
-    const headers = (init && init.headers) || {};
-    const action = headers['Next-Action'] || headers['next-action'];
-    if (!action) return fetch0.apply(this, arguments);
-    note([t(), 'action-start', String(action).slice(0, 10), '', '']);
-    return fetch0.apply(this, arguments).then((response) => {
-      note([t(), 'action-end', String(action).slice(0, 10), String(response.status), '']);
-      return response;
-    });
-  };
-})();`;
-
-test.afterEach(async ({ page }, testInfo) => {
-  const events: unknown = await page
-    .evaluate((): unknown => Reflect.get(globalThis, 'j19Events'))
-    .catch(() => []);
-  const log: unknown[] = Array.isArray(events) ? events : [];
-  const failed = testInfo.status !== testInfo.expectedStatus;
-  const lines = [
-    `J19-DIAG ${failed ? 'FAILED' : 'passed'} repeat=${testInfo.repeatEachIndex} events=${log.length}`,
-  ];
-  // A pass prints one line; a failure prints the whole last page's log.
-  if (failed) lines.push(...log.map((row) => `J19-DIAG ${JSON.stringify(row)}`));
-  // oxlint-disable-next-line no-console -- DIAGNOSTIC, temporary: printed to the CI log
-  console.log(lines.join('\n'));
-});
-
 const MONTHS = [
   'January',
   'February',
@@ -107,7 +50,6 @@ test('J19 Add: a split spend with a project and a day, money in, and a person pa
   makeUser,
 }) => {
   const user = await makeUser('j19');
-  await page.addInitScript(RECORD);
   await signIn(page, user);
   await addBankAccount(page, { bank: 'ComBank', name: 'ComBank Savings', accountNumber: '8000000001' });
   await addPerson(page, 'Ama Perera');
