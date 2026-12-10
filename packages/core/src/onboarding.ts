@@ -97,8 +97,12 @@ const PAYMENT_KEYS = ['kind', 'label', 'amount'] as const;
 const ITEM_KEYS = ['kind', 'label', 'amount', 'percentBp'] as const;
 /** One Unicode White_Space character: Swift reads the same property (`Unicode.Scalar.Properties.isWhitespace`, D-195). */
 const WHITE_SPACE = /^\p{White_Space}$/u;
-/** Controls (tab, newline, NUL, DEL, C1) and lone surrogates: nothing a one-line label holds, or Postgres stores. */
-const BAD_CHARACTER = /[\p{Cc}\p{Cs}]/u;
+/**
+ * What a one-line, readable label never holds (D-195): controls (tab, newline, NUL, DEL, C1), lone
+ * surrogates, line and paragraph separators, and the bidirectional embeddings, overrides and isolates,
+ * which can show a label as other than what it holds.
+ */
+const BAD_CHARACTER = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u;
 
 /** Collects every problem in the order the shape lists its fields. */
 class Problems {

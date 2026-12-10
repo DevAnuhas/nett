@@ -14,7 +14,7 @@ import {
 import { institutionByCode, INSTITUTIONS } from '../src/institutions.ts';
 import { MAX_LABEL_LENGTH, MAX_PICTURE_AMOUNT, parsePicture, PICTURE_PROBLEMS } from '../src/onboarding.ts';
 import type { MonthlyItem, OnboardingPicture, PictureProblem } from '../src/onboarding.ts';
-import { PICTURE_VECTORS } from '../src/onboarding-picture-vectors.ts';
+import { LABEL_BREAKERS, PICTURE_VECTORS } from '../src/onboarding-picture-vectors.ts';
 import type { PictureVector } from '../src/onboarding-picture-vectors.ts';
 
 const cases = PICTURE_VECTORS.map((v) => [v.why, v] as const);
@@ -188,6 +188,14 @@ const PROMISED: readonly (readonly [string, (v: PictureVector) => boolean])[] = 
     },
   ],
   ['two savings items refused', refusedWith('second_savings')],
+  ...LABEL_BREAKERS.map(
+    ([name, char]) =>
+      [
+        `${name} inside a label refused`,
+        (v: PictureVector) =>
+          refusedWith('bad_character')(v) && labelsSent(v).some((label) => label.slice(1, -1).includes(char)),
+      ] as const,
+  ),
 ];
 
 describe('the picture vectors cover what the contract promises', () => {

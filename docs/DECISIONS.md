@@ -1932,7 +1932,7 @@ A label is checked in three places (the browser, the server, the iPhone app) and
 
 - **Trimmed of Unicode White_Space** at both ends (`\p{White_Space}` in JavaScript, `Unicode.Scalar.Properties.isWhitespace` in Swift), not each language's own idea of a space: JavaScript's `trim` drops U+FEFF and Swift's does not. The trim scans in from each end; a trim regex such as `/\s+$/` backtracks quadratically, and a long padded label took 24 seconds to check.
 - **1 to 40 code points** after trimming: what Postgres's `char_length` and Swift's `unicodeScalars.count` count. Graphemes would match what a person sees, but each platform segments them with its own Unicode tables, which change between versions; JavaScript's `length` counts UTF-16 units, so an emoji would count twice.
-- **No control characters or lone surrogates** (`\p{Cc}`, `\p{Cs}`): a label is one line, and Postgres refuses NUL in text, so the save would fail at its last step.
+- **One line, and shown as it is.** No control characters or lone surrogates (`\p{Cc}`, `\p{Cs}`): Postgres refuses NUL in text, so the save would fail at its last step. No line or paragraph separators (U+2028, U+2029) inside a label: they are White_Space, so at either end they are dropped like a trailing newline, but inside they break it onto two lines. No bidirectional embeddings, overrides or isolates (U+202A–U+202E, U+2066–U+2069), anywhere: they can show a label as other than what it holds, a right-to-left override turning "Rent" around on screen.
 
 Cost: a label of emoji built from several code points each (a family, a flag) is refused before 40 symbols show on screen.
 

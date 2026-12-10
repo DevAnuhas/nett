@@ -45,7 +45,7 @@ The check is `parsePicture(input, catalog)`. It answers `{ ok: true, picture }` 
 
 - **The catalog comes in as data** (`INSTITUTIONS` on the server, the same rows on a device), because the catalog module reads the parser registry, which never ships to the browser; only its banks and wallets can be picked (D-194).
 - **Strict:** a key the shape lacks is refused, and so is a list longer than its limit, without reading its items (D-194).
-- **Labels** lose the Unicode White_Space around them, then hold 1 to 40 code points and no control character or lone surrogate, counted the way Postgres and Swift count (D-195).
+- **Labels** lose the Unicode White_Space around them, then hold 1 to 40 code points, counted the way Postgres and Swift count, and none of: a control character, a lone surrogate, a line or paragraph separator, a bidirectional control (D-195).
 
 **The same answers everywhere.** `packages/core/fixtures/onboarding-picture.json` holds what a device may send and, for each, the picture or the exact problem list, in order, with paths: every problem code, unknown keys at the top and nested, labels at the 40-code-point line with combining marks, surrogate pairs and joined emoji, white space dropped, a repeated institution, a wallet, a card network refused, version 2 refused, the largest amounts, both kinds of savings and a second savings item. It is made and checked as the estimate's file is (§3), and the iPhone's Swift port runs it with its own copy of the catalog. Swift's `Codable` ignores keys it does not know, so the port checks every object's keys against the shape itself and refuses the rest as `unknown_key`. A lone surrogate cannot travel in JSON, so that rule is tested in TypeScript only.
 

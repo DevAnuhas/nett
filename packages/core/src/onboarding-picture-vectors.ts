@@ -114,6 +114,26 @@ function largest(): OnboardingPicture {
   };
 }
 
+/**
+ * Characters that would make a label more than one line, or read differently from what it holds
+ * (D-195): the line and paragraph separators, and the bidirectional embeddings, overrides and isolates.
+ */
+export const LABEL_BREAKERS: readonly (readonly [string, string])[] = [
+  ['a line separator', '\u2028'],
+  ['a paragraph separator', '\u2029'],
+  ['a left-to-right embedding', '\u202A'],
+  ['a right-to-left embedding', '\u202B'],
+  ['a pop directional formatting', '\u202C'],
+  ['a left-to-right override', '\u202D'],
+  ['a right-to-left override', '\u202E'],
+  ['a left-to-right isolate', '\u2066'],
+  ['a right-to-left isolate', '\u2067'],
+  ['a first strong isolate', '\u2068'],
+  ['a pop directional isolate', '\u2069'],
+];
+
+const codeOf = (char: string): string => `U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}`;
+
 const ACUTE = '\u0301'; // a combining acute accent: its own code point
 const FAMILY = '\u{1F469}\u200D\u{1F469}\u200D\u{1F467}'; // woman, ZWJ, woman, ZWJ, girl: 5 code points
 
@@ -439,6 +459,18 @@ export const PICTURE_VECTORS: readonly PictureVector[] = [
     input: rentLabelled('Flat\trent'),
     expected: refused(['monthly.0.label', 'bad_character']),
   },
+  // A separator at either end is white space and is dropped; inside it breaks the line. A bidirectional
+  // control is no white space, so it is refused at the start too.
+  ...LABEL_BREAKERS.map(([name, char]) => ({
+    why: `${name} (${codeOf(char)}) inside a label`,
+    input: rentLabelled(`Flat${char}rent`),
+    expected: refused(['monthly.0.label', 'bad_character']),
+  })),
+  ...LABEL_BREAKERS.slice(2).map(([name, char]) => ({
+    why: `${name} (${codeOf(char)}) at the start of a label`,
+    input: rentLabelled(`${char}Rent`),
+    expected: refused(['monthly.0.label', 'bad_character']),
+  })),
   {
     why: 'a NUL inside a label, which Postgres cannot store',
     input: rentLabelled('Rent\u0000'),
