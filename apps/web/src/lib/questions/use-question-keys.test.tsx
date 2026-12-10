@@ -4,10 +4,10 @@
  * while something is open over it: on /questions with "Void this transaction?" open, 1 answered
  * the card behind the confirmation, because the shortcuts checked sheets, menus and lists only.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VoidConfirm } from '@/components/questions/void-confirm';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import type { QuestionKeyCommand } from './keys';
 import { useQuestionKeys } from './use-question-keys';
 
@@ -28,10 +28,8 @@ async function press(key: string): Promise<void> {
 
 describe('useQuestionKeys', () => {
   afterEach(async () => {
-    cleanup();
-    await focusReturned();
+    await afterSheetTest();
     document.body.innerHTML = '';
-    vi.unstubAllGlobals();
   });
 
   it('answers with 1 when nothing is open over the card', async () => {

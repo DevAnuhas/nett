@@ -6,14 +6,14 @@
  * keeps the control that asked. The stack is drawn as QuestionStack draws it: the front card, keyed
  * by question, and the sheets; the answer is optimistic, so the card leaves before the sheet closes.
  */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SectionHeader } from '@/components/nett/section-header';
 import { pickerData, questions as fixtureQuestions } from '@/dev/fixtures';
 import type { PickerTarget } from '@/lib/questions/options';
 import { stackFocusTarget } from '@/lib/questions/stack';
-import { finishClosing, sheetsClosed, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, finishClosing, sheetsClosed, stubViewport } from '@/lib/testing/sheet';
 import { SomethingElseSheet } from './something-else-sheet';
 import { StackCard } from './stack-card';
 
@@ -159,8 +159,7 @@ const VIEWPORTS = [true, false];
 describe('focus after a void', () => {
   afterEach(async () => {
     await allSheetsClosed();
-    cleanup();
-    vi.unstubAllGlobals();
+    await afterSheetTest();
   });
 
   it.each(VIEWPORTS)('from the card: goes to the next question (desktop %s)', async (wide) => {
