@@ -6,7 +6,7 @@
  * never make.
  */
 import type { ContactFields } from '@nett/core/news.ts';
-import { ResendError } from '../../src/news/resend.ts';
+import { ResendError, isResendContactId } from '../../src/news/resend.ts';
 import type { OutgoingEmail, ResendPort } from '../../src/news/resend.ts';
 
 export interface FakeContact {
@@ -31,10 +31,8 @@ export interface FakeResend extends ResendPort {
   contactFor: (email: string) => FakeContact | undefined;
 }
 
-const CONTACT_ID = /^[A-Za-z0-9-]{1,64}$/u;
-
 function checkedId(id: string): string {
-  if (!CONTACT_ID.test(id)) throw new RangeError('Resend: not a contact id');
+  if (!isResendContactId(id)) throw new RangeError('Resend: not a contact id');
   return id;
 }
 

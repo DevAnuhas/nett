@@ -13,15 +13,15 @@
  * - email.complained: marked as spam: a withdrawal, counted.
  */
 import { normalizeEmail } from '@nett/core/news.ts';
-import { field, isJsonObject } from '../billing/json.ts';
-import type { JsonObject } from '../billing/json.ts';
+import { field, isJsonObject } from '../platform/json.ts';
+import type { JsonObject } from '../platform/json.ts';
+import { isResendContactId } from './resend.ts';
 import type { ResendEvent, ResendEventKind, ResendWebhookOutcome } from '../contracts-news.ts';
 import type { Sql } from '../db.ts';
 import { applyNewsEvent } from './system.ts';
 
 /** Recipients read from one event: Resend sends to at most 50. */
 const MAX_RECIPIENTS = 50;
-const CONTACT_ID = /^[A-Za-z0-9-]{1,64}$/u;
 
 function objectAt(value: JsonObject, key: string): JsonObject | null {
   const inner = field(value, key);
@@ -69,7 +69,7 @@ export function parseResendEvent(body: unknown, deliveryId: string): ResendEvent
   if (Number.isNaN(at.getTime())) return null;
   const kind = kindOf(type, data);
   const id = field(data, 'id');
-  const contactId = kind === 'unsubscribed' && typeof id === 'string' && CONTACT_ID.test(id) ? id : null;
+  const contactId = kind === 'unsubscribed' && isResendContactId(id) ? id : null;
   if (kind === 'unsubscribed' && contactId === null) return null;
   const emails = emailsOf(kind, data);
   return { deliveryId, kind, contactId, emails, at };

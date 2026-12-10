@@ -11,9 +11,9 @@
  *   needs no stored row and works for as long as the subscriber exists.
  */
 import { sha256Hex } from '../platform/tokens.ts';
+import { isUuid } from '../platform/validate.ts';
 
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const MAC = /^[A-Za-z0-9_-]{43}$/u;
 
 function hex(bytes: Uint8Array): string {
@@ -76,7 +76,7 @@ export async function ipKey(secret: string, ip: string | null): Promise<string> 
 /** The token in a subscriber's unsubscribe links: `<subscriber id>.<HMAC of it>`. */
 export async function unsubscribeToken(secret: string, subscriberId: string): Promise<string> {
   const id = subscriberId.toLowerCase();
-  if (!UUID.test(id)) throw new RangeError('news: not a subscriber id');
+  if (!isUuid(id)) throw new RangeError('news: not a subscriber id');
   return `${id}.${base64Url(await hmac(secret, `news-unsubscribe:${id}`))}`;
 }
 
@@ -84,7 +84,7 @@ export async function unsubscribeToken(secret: string, subscriberId: string): Pr
 export async function readUnsubscribeToken(secret: string, token: unknown): Promise<string | null> {
   if (typeof token !== 'string' || token.length > 100) return null;
   const [id, mac, ...rest] = token.split('.');
-  if (id === undefined || mac === undefined || rest.length > 0 || !UUID.test(id) || !MAC.test(mac)) {
+  if (id === undefined || mac === undefined || rest.length > 0 || !isUuid(id) || !MAC.test(mac)) {
     return null;
   }
   const key = await hmacKey(secret);

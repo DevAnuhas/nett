@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { nextUtcDay, readContactSubject } from '../../../src/news/jobs.ts';
 
 describe('readContactSubject', () => {
-  it('reads `<owner id>:<contact id>` and nothing else', () => {
+  it('reads `<owner id>:<contact id>`, the owner in lowercase, and nothing else', () => {
     const owner = '0d6c8e1a-2b3c-4d5e-8f90-1a2b3c4d5e6f';
     expect(
       [
@@ -26,7 +26,8 @@ describe('readContactSubject', () => {
       null,
       null,
       null,
-      null,
+      // An owner id in capitals is read in lowercase, as the database writes it.
+      { ownerId: owner, contactId: 'contact-1' },
       null,
       null,
       null,

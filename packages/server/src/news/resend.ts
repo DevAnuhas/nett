@@ -27,6 +27,7 @@
  */
 import type { ContactFields } from '@nett/core/news.ts';
 import { withinTime } from '../deadline.ts';
+import { field, isJsonObject } from '../platform/json.ts';
 
 export const RESEND_API = 'https://api.resend.com';
 
@@ -152,14 +153,15 @@ export interface ResendConfig {
 }
 
 const CONTACT_ID = /^[A-Za-z0-9-]{1,64}$/u;
+
+/** A Resend contact id as Nett stores and sends it: letters, digits and `-` (Resend's are UUIDs). */
+export function isResendContactId(value: unknown): value is string {
+  return typeof value === 'string' && CONTACT_ID.test(value);
+}
 const TAG = /^[A-Za-z0-9_-]{1,256}$/u;
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function requireContactId(id: string): string {
-  if (!CONTACT_ID.test(id)) throw new RangeError('Resend: not a contact id');
+  if (!isResendContactId(id)) throw new RangeError('Resend: not a contact id');
   return id;
 }
 
@@ -183,7 +185,7 @@ async function failureOf(response: Response): Promise<ResendError> {
   let resendName: string | null = null;
   try {
     const body: unknown = await response.json();
-    const name = isObject(body) ? body.name : null;
+    const name = isJsonObject(body) ? field(body, 'name') : null;
     resendName = typeof name === 'string' && ERROR_NAME.test(name) ? name : null;
   } catch {
     resendName = null;
@@ -207,8 +209,8 @@ async function jsonBody(response: Response): Promise<unknown> {
 /** The `id` of an answer, when it is a contact or email id. */
 async function idOf(response: Response): Promise<{ id: string }> {
   const body = await jsonBody(response);
-  const id = isObject(body) ? body.id : null;
-  if (typeof id !== 'string' || !CONTACT_ID.test(id)) throw new ResendError('invalid_response');
+  const id = isJsonObject(body) ? field(body, 'id') : null;
+  if (!isResendContactId(id)) throw new ResendError('invalid_response');
   return { id };
 }
 
@@ -292,7 +294,7 @@ export function resendPort(config: ResendConfig): ResendPort {
       const response = await request('GET', `/contacts/${requireContactId(id)}`, opts);
       if (response === null) return 'absent';
       const body = await jsonBody(response);
-      const unsubscribed = isObject(body) ? body.unsubscribed : null;
+      const unsubscribed = isJsonObject(body) ? field(body, 'unsubscribed') : null;
       if (typeof unsubscribed !== 'boolean') throw new ResendError('invalid_response');
       return { unsubscribed };
     },

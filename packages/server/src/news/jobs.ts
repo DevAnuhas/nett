@@ -28,7 +28,8 @@ import {
 import type { NewsWelcomeRow } from './system.ts';
 import type { NewsDeps } from './deps.ts';
 import { welcomeEmail } from './emails.ts';
-import { ResendError, isResendRateLimited, isResendStop, resendWaitMs } from './resend.ts';
+import { isUuid } from '../platform/validate.ts';
+import { ResendError, isResendContactId, isResendRateLimited, isResendStop, resendWaitMs } from './resend.ts';
 import { syncSubscriber } from './sync.ts';
 import { unsubscribeToken } from './tokens.ts';
 
@@ -42,8 +43,6 @@ export const WELCOMES_PER_RUN = 40;
 export const CONTACT_DELETIONS_PER_RUN = 50;
 
 const NOT_CONFIGURED: JobResult = { outcome: 'skipped', counts: {}, error: 'not_configured' };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
-const CONTACT_ID = /^[A-Za-z0-9-]{1,64}$/u;
 
 /** What the jobs need: the request-side deps without the pool (the runner gives its own). */
 export type NewsJobDeps = Omit<NewsDeps, 'sql' | 'now'>;
@@ -53,8 +52,8 @@ export function readContactSubject(subject: string): { ownerId: string; contactI
   const at = subject.indexOf(':');
   const ownerId = subject.slice(0, at);
   const contactId = subject.slice(at + 1);
-  if (at === -1 || !UUID.test(ownerId) || !CONTACT_ID.test(contactId)) return null;
-  return { ownerId, contactId };
+  if (at === -1 || !isUuid(ownerId) || !isResendContactId(contactId)) return null;
+  return { ownerId: ownerId.toLowerCase(), contactId };
 }
 
 /** The start of the next UTC day: when the day's cap opens again. */
