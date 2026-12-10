@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { ROUTES } from '../../src/endpoints.ts';
 import { AppApiError } from '../../src/errors.ts';
 import { QUERY_LIMITS } from '../../src/limits.ts';
-import { apiPath, matchRoute } from '../../src/routes.ts';
+import { apiPath, matchRoute, requestedCapability } from '../../src/routes.ts';
 
 const ID = '5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
 
@@ -84,6 +84,12 @@ describe('app SMS sender route input', () => {
   });
 });
 
+/** A route as the contract names it: its pattern, and the capability that selects it. */
+function key(route: { method: string; pattern: string; capability: string | null }): string {
+  const capability = route.capability === null ? '' : `?capability=${route.capability}`;
+  return `${route.method} ${route.pattern}${capability}`;
+}
+
 /** §4.2 plus the web-parity endpoints (docs/ios/API.md), with the audit action of each write. */
 const CONTRACT: readonly [string, string, string | null][] = [
   ['GET', '/v1/home', null],
@@ -120,6 +126,8 @@ const CONTRACT: readonly [string, string, string | null][] = [
   ['POST', '/v1/rules/:id/undo', 'app.undo_rule'],
   ['GET', '/v1/imports', null],
   ['POST', '/v1/imports', 'app.import_statement'],
+  // The same route with PDFs, learning and locked PDFs, for a call that asks for it.
+  ['POST', '/v1/imports?capability=statement-files-v1', 'app.import_statement'],
   ['GET', '/v1/imports/:id', null],
   ['POST', '/v1/receipts', 'app.attach_receipt'],
   ['POST', '/v1/cash-counts', 'app.record_cash_count'],
@@ -156,7 +164,7 @@ const CONTRACT: readonly [string, string, string | null][] = [
 
 describe('the route table', () => {
   it('is exactly the contract, with an app.* audit action on every write and none on reads', () => {
-    const table = ROUTES.map((r) => `${r.method} ${r.pattern} ${String(r.action)}`);
+    const table = ROUTES.map((r) => `${key(r)} ${String(r.action)}`);
     const contract = CONTRACT.map(([method, pattern, action]) => `${method} ${pattern} ${String(action)}`);
     expect(table.toSorted()).toStrictEqual(contract.toSorted());
   });
@@ -165,10 +173,11 @@ describe('the route table', () => {
     const own = ROUTES.filter((r) => r.kind === 'own');
     expect(
       own
-        .map((r) => [`${r.method} ${r.pattern}`, r.action, r.own === null] as const)
+        .map((r) => [key(r), r.action, r.own === null] as const)
         .toSorted(([left], [right]) => left.localeCompare(right)),
     ).toStrictEqual([
       ['POST /v1/account/delete', 'account.delete', false],
+      ['POST /v1/imports?capability=statement-files-v1', 'app.import_statement', false],
       ['POST /v1/proposals/:id/answer', 'app.answer_proposal', false],
       ['POST /v1/questions/:id/explain', 'app.explain_question', false],
     ]);
@@ -183,9 +192,12 @@ describe('the route table', () => {
     expect(ROUTES.filter((r) => r.kind !== 'public').every((r) => r.publicRun === null)).toBe(true);
   });
 
-  it('has no duplicate method + pattern', () => {
-    const keys = ROUTES.map((r) => `${r.method} ${r.pattern}`);
+  it('has no duplicate method + pattern + capability, and a plain route beside every capability', () => {
+    const keys = ROUTES.map((r) => key(r));
     expect(new Set(keys).size).toBe(keys.length);
+    const extended = ROUTES.filter((r) => r.capability !== null);
+    const plain = new Set(ROUTES.filter((r) => r.capability === null).map((r) => key(r)));
+    expect(extended.filter((r) => !plain.has(`${r.method} ${r.pattern}`))).toStrictEqual([]);
   });
 
   it('reads only with GET and never reads a body there', () => {
@@ -196,8 +208,10 @@ describe('the route table', () => {
   });
 
   it('takes base64 files only on imports and receipts', () => {
-    const files = ROUTES.filter((r) => r.body === 'file').map((r) => `${r.method} ${r.pattern}`);
-    expect(files.toSorted()).toStrictEqual(['POST /v1/imports', 'POST /v1/receipts']);
+    const files = ROUTES.filter((r) => r.body === 'file').map((r) => key(r));
+    expect(files.toSorted()).toStrictEqual(
+      ['POST /v1/imports', 'POST /v1/imports?capability=statement-files-v1', 'POST /v1/receipts'].toSorted(),
+    );
   });
 
   it('removes stored files after the commit only for Start over, as the web does', () => {
@@ -246,6 +260,11 @@ describe('apiPath', () => {
     },
   );
 });
+
+/** What `POST /v1/imports` matches for a call asking for `capability`. */
+function importRoute(capability: string | null): unknown {
+  return matchRoute(ROUTES, 'POST', '/v1/imports', capability);
+}
 
 describe('matchRoute', () => {
   it('finds a static route', () => {
@@ -333,6 +352,36 @@ describe('matchRoute', () => {
       kind: 'method_not_allowed',
       allow: ['GET', 'PATCH'],
     });
+  });
+
+  it('serves the capability route only to a call that asks for exactly it', () => {
+    expect(importRoute('statement-files-v1')).toMatchObject({
+      kind: 'route',
+      route: { kind: 'own', capability: 'statement-files-v1' },
+    });
+    expect([
+      importRoute(null),
+      importRoute('ai-settings-v1'),
+      importRoute('statement-files-v2'),
+    ]).toMatchObject([
+      { kind: 'route', route: { kind: 'write', capability: null } },
+      { kind: 'route', route: { kind: 'write', capability: null } },
+      { kind: 'route', route: { kind: 'write', capability: null } },
+    ]);
+    expect(matchRoute(ROUTES, 'GET', '/v1/imports', 'statement-files-v1')).toMatchObject({
+      kind: 'route',
+      route: { kind: 'read' },
+    });
+  });
+
+  it('reads one capability from the query, and none when it names two', () => {
+    expect(requestedCapability(new URLSearchParams('capability=statement-files-v1'))).toBe(
+      'statement-files-v1',
+    );
+    expect(requestedCapability(new URLSearchParams(''))).toBeNull();
+    expect(
+      requestedCapability(new URLSearchParams('capability=statement-files-v1&capability=ai-settings-v1')),
+    ).toBeNull();
   });
 
   it('answers not_found for unknown paths and broken escapes', () => {

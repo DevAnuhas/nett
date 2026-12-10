@@ -7,6 +7,7 @@ import { createDb, createSupabaseBlobStore, openAiPorts, registerBlobStore } fro
 import { createAuthAdmin } from '@nett/server/platform/auth-admin.ts';
 import { removeOwnerObjects } from '@nett/server/platform/demo-storage.ts';
 import { edgeModelCheck } from '@nett/server/ai/provider-check.ts';
+import { statementFilesReader } from '@nett/server/platform/statement-files-client.ts';
 import { supabaseOAuth } from '@nett/mcp/auth.ts';
 import { createAppApiHandler } from '../../../packages/app-api/src/index.ts';
 import { functionEnv } from '../_shared/env.ts';
@@ -24,6 +25,8 @@ const app = createAppApiHandler({
   sql: createDb(env.NETT_DB_URL, { max: 2 }),
   auth: supabaseOAuth(`${publicUrl}/auth/v1`, jwksUrl),
   ai: openAiPorts(env.OPENAI_API_KEY),
+  // PDFs are read by the PDF function (statement-files), never here (D-135).
+  readPdf: statementFilesReader(env.SUPABASE_URL, env.storageKey),
   onError: (error) => {
     // Never the request: only what failed. The function's one log line (the platform collects stderr).
     // oxlint-disable-next-line no-console -- the one log sink of this function

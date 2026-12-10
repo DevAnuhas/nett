@@ -146,7 +146,9 @@ describe('the learned-formats draft (docs/learned-formats.md §2.5)', () => {
   it('says which rows, columns and characters of a statement go, with the numbers sample.ts uses', () => {
     const s = LEARNING_SENT.statements;
     expect(s).not.toContain('from the top of the file');
-    expect(s).toContain('Nett sends the kind of file it is and part of one sheet of it.');
+    expect(s).toContain(
+      'Nett sends the kind of file it is and part of one sheet of it (Nett reads a PDF’s pages, including any text in the file that isn’t visible, as one sheet).',
+    );
     expect(s).toContain(
       `If Nett finds a table, it sends the row it takes for the table’s column headings, up to ${SAMPLE_ROWS_ABOVE} non-empty rows just above that row and up to ${SAMPLE_DATA_ROWS} non-empty rows after it, wherever they are in the file.`,
     );

@@ -475,6 +475,8 @@
     // News (docs/email.md): the website's visitors, mail providers' one-click and Resend's webhook
     // have no JWT; the function checks what each sends (D-189, D-190).
     "news": { "verify_jwt": false, "entrypoint": "./functions/news/bundle.js" },
+    // Reads PDF statements for the web, the app API and MCP, behind its own key (D-135).
+    "statement-files": { "verify_jwt": false, "entrypoint": "./functions/statement-files/bundle.js" },
   },
 
   "edge_runtime": {
