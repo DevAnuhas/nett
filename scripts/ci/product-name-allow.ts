@@ -38,6 +38,13 @@ const SIGNED_SHORTCUT = 'text inside the signed Shortcut v4; it changes with the
 const SCHEMA = 'the Postgres schema `nett`, in SQL';
 
 export const ALLOWED_LINES: readonly AllowedLine[] = [
+  // The subscription's entitlement: its lookup key in RevenueCat and the `entitlement` value of
+  // nett.entitlements (docs/billing.md §3). Code uses the constant everywhere else.
+  {
+    path: 'packages/core/src/billing.ts',
+    text: "export const ENTITLEMENT = 'nett';",
+    reason: 'the entitlement identifier in RevenueCat and nett.entitlements (docs/billing.md)',
+  },
   // The Shortcut's installed name.
   { path: 'apps/web/src/lib/shortcut/file.ts', text: "SHORTCUT_NAME = 'nett'", reason: SHORTCUT_NAME },
   {
