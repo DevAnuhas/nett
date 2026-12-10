@@ -130,11 +130,12 @@ describe('combank SMS: account credit dates', () => {
     expect(parsed).toMatchObject({ occurredAt: '2026-11-21T10:05:00+05:30' });
   });
 
-  it('interprets the time in the owner time zone', () => {
+  it('reads the time as Sri Lanka time, whatever the owner time zone (D-140)', () => {
+    // Received at 22:00 in London, 02:30 the next day in Colombo: 20:57 there was the day before.
     const parsed = parseComBankSms(
       sms(COMBANK_SAMPLES.credit, { receivedAt: '2026-07-01T22:00:00+01:00', timeZone: 'Europe/London' }),
     );
-    expect(parsed).toMatchObject({ occurredAt: '2026-07-01T20:57:00+01:00' });
+    expect(parsed).toMatchObject({ occurredAt: '2026-07-01T20:57:00+05:30' });
   });
 
   it('falls back to Asia/Colombo for an invalid time zone', () => {

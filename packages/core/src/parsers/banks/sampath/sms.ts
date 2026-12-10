@@ -20,7 +20,7 @@ import type { AccountRef, Money, ParsedSms, SmsInput, SmsOpening } from '../../.
 import { isKnownCurrency } from '../../../money.ts';
 import { normalizeMerchant } from '../../merchant.ts';
 import { isOtp } from '../../otp.ts';
-import { resolveTimeZone } from '../../shared/dates.ts';
+import { SRI_LANKA_TIME_ZONE } from '../../shared/dates.ts';
 import { holdsCodeRun } from '../../shared/digits.ts';
 import {
   MAX_CLOCK_SKEW_MS,
@@ -58,8 +58,6 @@ const RUPEES = /^rs\.?$/iu;
  */
 const STAMP =
   /(?<![\d/])(?<date>\d{1,2}\/\d{1,2}\/(?:\d{4}|\d{2}))(?![\d/])\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)(?![\d:])/gu;
-/** Where Sampath stamps its alerts: a stamp's day is its day in Sri Lanka, whoever reads it. */
-const BANK_TIME_ZONE = 'Asia/Colombo';
 /** A merchant's name, then its 8-digit terminal id or reference, if printed. */
 const NAMED_ID = /^(?<name>.+?)(?:\s+(?<id>\d{8}))?$/u;
 const POS = /^via\s+pos\s+at\s+(?<merchant>.+)$/iu;
@@ -169,7 +167,7 @@ function alertEnd(afterOpening: string): number {
 function lastStamp(afterOpening: string): string | null {
   const own = afterOpening.slice(0, alertEnd(afterOpening));
   const read = [...own.matchAll(STAMP)].map(({ groups }) =>
-    smsTimestamp(groups?.date ?? '', groups?.time ?? '', undefined, BANK_TIME_ZONE),
+    smsTimestamp(groups?.date ?? '', groups?.time ?? '', undefined, SRI_LANKA_TIME_ZONE),
   );
   return read.findLast((moment) => moment !== null) ?? null;
 }
@@ -186,7 +184,7 @@ function parse(input: SmsInput): SampathSms {
   if (!g) return UNRECOGNISED;
   const amount = money(g.ccy ?? '', g.amount ?? '');
   const account = accountRefFromPrinted(g.acct ?? '');
-  const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', undefined, resolveTimeZone(input.timeZone));
+  const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', undefined, SRI_LANKA_TIME_ZONE);
   if (!amount || !account || occurredAt === null) return UNRECOGNISED;
   return fromDetail(collapseSpaces(g.detail ?? ''), { account, amount, occurredAt });
 }

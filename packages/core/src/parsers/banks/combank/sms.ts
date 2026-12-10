@@ -11,7 +11,7 @@ import {
   isoDate,
   localToIso,
   parseIsoInstant,
-  resolveTimeZone,
+  SRI_LANKA_TIME_ZONE,
 } from '../../shared/dates.ts';
 import {
   MAX_CLOCK_SKEW_MS,
@@ -152,7 +152,8 @@ function accountCredit(g: Groups, receivedAt: string, timeZone: string): ComBank
 function parse(input: SmsInput): ComBankSms {
   if (isOtp(input.text)) return OTP;
   const text = cleanText(input.text);
-  const timeZone = resolveTimeZone(input.timeZone);
+  // ComBank stamps its alerts in Sri Lanka time, and dates a credit by when it arrived there.
+  const timeZone = SRI_LANKA_TIME_ZONE;
   const purchase = PURCHASE.exec(text)?.groups;
   if (purchase) return cardPurchase(purchase, timeZone) ?? UNRECOGNISED;
   const decline = DECLINE.exec(text)?.groups;
