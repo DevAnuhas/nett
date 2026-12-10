@@ -48,6 +48,7 @@ describe('<ChooseAccount> (a file that names no account: ask, never guess)', () 
     }));
     render(
       <ChooseAccount
+        password={null}
         file={statementFile()}
         accounts={ACCOUNTS}
         onCancel={vi.fn<() => void>()}
@@ -66,6 +67,7 @@ describe('<ChooseAccount> (a file that names no account: ask, never guess)', () 
     const importAction = vi.fn<(data: FormData) => Promise<ActionResult<ImportStep>>>();
     render(
       <ChooseAccount
+        password={null}
         file={statementFile()}
         accounts={SEVERAL}
         onCancel={vi.fn<() => void>()}

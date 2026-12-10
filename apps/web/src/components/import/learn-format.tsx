@@ -31,6 +31,8 @@ const START: LearnState = { problem: null, ask: null };
 
 interface LearnFormatProps {
   file: File;
+  /** A locked PDF's password, kept in memory for this upload only. */
+  password: string | null;
   offer: LearnFormatOffer;
   /** Back to the picker. */
   onCancel: () => void;
@@ -43,7 +45,13 @@ interface LearnFormatProps {
  * disclosure's own words, and asks which account it is for. When the dates read two ways it asks
  * day first or month first, and code checks the answer. Shown only while learning is on.
  */
-export function LearnFormat({ file, offer, onCancel, learnAction = learnStatementAction }: LearnFormatProps) {
+export function LearnFormat({
+  file,
+  password,
+  offer,
+  onCancel,
+  learnAction = learnStatementAction,
+}: LearnFormatProps) {
   const [accountId, setAccountId] = useState<string | null>(onlyAccount(offer.accounts));
   const learn = useCallback(
     async (_previous: LearnState, formData: FormData): Promise<LearnState> => {
@@ -73,11 +81,12 @@ export function LearnFormat({ file, offer, onCancel, learnAction = learnStatemen
       if (offer.relearn) data.set('relearn', '1');
       if (answers.dateOrder !== undefined) data.set('dateOrder', answers.dateOrder);
       if (answers.cardOwed !== undefined) data.set('cardOwed', answers.cardOwed);
+      if (password !== null) data.set('pdfPassword', password);
       startTransition(() => {
         send(data);
       });
     },
-    [accountId, answered, file, offer.relearn, send],
+    [accountId, answered, file, offer.relearn, password, send],
   );
   const learnNow = useCallback(() => {
     start({});

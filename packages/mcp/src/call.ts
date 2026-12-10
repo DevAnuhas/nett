@@ -16,6 +16,12 @@ import {
   withUser,
 } from '@nett/server';
 import type { Actor, AiPorts, Sql } from '@nett/server';
+import type { PdfReader } from '@nett/server/formats/upload.ts';
+import {
+  httpPdfReader,
+  PDF_READER_UNAVAILABLE_WORDS,
+  PdfReaderUnavailableError,
+} from '@nett/server/platform/statement-files-client.ts';
 import type { TokenScope } from '@nett/core/types.ts';
 import { withFormattedMoney } from './format.ts';
 import { TOOL_SCOPES } from './schemas.ts';
@@ -44,6 +50,11 @@ export interface CallDeps {
    * OPENAI_API_KEY). Absent or null: the AI gate answers `off`.
    */
   aiPorts?: AiPorts | null;
+  /**
+   * Reads a PDF for import_statement: the PDF function (statement-files-client.ts httpPdfReader).
+   * Absent: a PDF that would be read is refused as the PDF function out of reach.
+   */
+  readPdf?: PdfReader;
   /**
    * NETT_BILLING_ENFORCE is on in this runtime (docs/billing.md §4, D-173): every tool call needs
    * access (`billing.requireAccess`), checked before the tool runs. Absent or false: no check.
@@ -132,6 +143,9 @@ async function subscriptionRefusal(
 
 /** A plain message for the agent. Never internal details: unknown failures get a generic text. */
 export function describeError(error: unknown): DescribedError {
+  if (error instanceof PdfReaderUnavailableError) {
+    return { code: 'unavailable', message: PDF_READER_UNAVAILABLE_WORDS };
+  }
   if (error instanceof NettError) {
     if (error.code === 'permission_denied') return { code: error.code, message: error.message };
     if (error.code === 'not_implemented') {
@@ -232,9 +246,19 @@ export async function callTool(
         }),
       );
     }
-    // A tool that audits itself (explain_question, answer_proposal) runs with no transaction around it.
+    // A tool that audits itself (explain_question, answer_proposal, import_statement) runs with no
+    // transaction around it.
     const output = ready.own
-      ? await ready.run({ sql, actor, ports: deps.aiPorts ?? null, now: deps.now?.() }, useCases)
+      ? await ready.run(
+          {
+            sql,
+            actor,
+            ports: deps.aiPorts ?? null,
+            readPdf: deps.readPdf ?? httpPdfReader(null),
+            now: deps.now?.(),
+          },
+          useCases,
+        )
       : await audited(
           sql,
           actor,

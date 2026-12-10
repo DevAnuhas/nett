@@ -266,6 +266,7 @@ export function createNettMcpHandler(opts: NettMcpOptions): (req: Request) => Pr
     now: opts.now,
     appUrl: opts.appUrl,
     aiPorts: opts.aiPorts,
+    readPdf: opts.readPdf,
     requireSubscription: opts.requireSubscription,
   };
   const mcp = createMcpHandler(

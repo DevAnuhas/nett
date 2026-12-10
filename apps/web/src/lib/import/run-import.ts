@@ -1,4 +1,8 @@
-/** One import path for the upload action and the share-sheet route. */
+/**
+ * The share-sheet route's import: a plain import, as it always was. The upload page goes through
+ * the one upload entry instead (submit.ts), which can ask for a PDF's password or offer to learn a
+ * layout; a share has no page to ask on, so it takes what it always took.
+ */
 import 'server-only';
 import { imports } from '@nett/server';
 import type { ImportResult } from '@nett/server/contracts.ts';
@@ -6,7 +10,8 @@ import { mutate } from '@/lib/data/mutate';
 import type { ActionResult } from '@/lib/data/result';
 import { checkStatementFile, mimeTypeFor } from './statement-file';
 
-async function fixtureImport(fileName: string): Promise<ImportResult> {
+/** Dev fixture mode: what the server would have returned for this file name. */
+export async function fixtureImport(fileName: string): Promise<ImportResult> {
   const f = await import('@/dev/fixtures');
   const name = fileName.toLowerCase();
   if (name.includes('held')) return f.importHeldRow;
@@ -18,7 +23,7 @@ async function fixtureImport(fileName: string): Promise<ImportResult> {
 
 /** Imports the file; with the account the person chose when the file does not say (account_not_named). */
 export async function runImport(file: File, accountId?: string): Promise<ActionResult<ImportResult>> {
-  const check = checkStatementFile(file.name, file.size);
+  const check = checkStatementFile(file.name, file.size, { pdf: false });
   if (!check.ok) {
     return {
       ok: false,

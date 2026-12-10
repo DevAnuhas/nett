@@ -53,7 +53,12 @@ export async function importStatement(
   const [places, profile] = await Promise.all([loadPlaces(ctx), loadProfile(ctx)]);
   const outcome = await readStatementFile(
     ctx,
-    { input, originalId, ...(opts.table === undefined ? {} : { table: opts.table }) },
+    {
+      input,
+      originalId,
+      ...(opts.table === undefined ? {} : { table: opts.table }),
+      ...(opts.refusal === undefined ? {} : { refusal: opts.refusal }),
+    },
     { places, profile },
   );
   if (outcome.kind === 'done') return outcome.result;

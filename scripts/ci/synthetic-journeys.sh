@@ -33,7 +33,7 @@ cleanup() {
     # Startup/status output can carry ephemeral credentials. Keep only stages and health in CI logs.
     cat "$scratch/loopback.log" 2>/dev/null
     if [[ -n $endpoint_statuses ]]; then
-      printf 'Last readiness statuses (web MCP ingest app): %s\n' "$endpoint_statuses"
+      printf 'Last readiness statuses (the web, then each edge route): %s\n' "$endpoint_statuses"
       for log in "$scratch/web.log" "$scratch/edge.log"; do
         if [[ -f $log ]]; then
           grep -iE 'error|not found|failed|unavailable|ready' "$log" | tail -n 12 | redact_sessions
@@ -68,7 +68,8 @@ unset E2E_FUNCTIONS_URL
 
 echo 'Preparing bundles and the local stack'
 bun run bundle:functions
-functions=$(scripts/function-names.sh)
+# Every function config.jsonc lists (scripts/functions.ts): each is served, so each needs its bundle.
+functions=$(bun scripts/functions.ts | tr '\n' ' ')
 git archive HEAD supabase | tar -x -C "$scratch"
 sed -i -E "s/^( *\"project_id\": )\"[^\"]*\"/\1\"$project\"/" "$scratch/supabase/config.jsonc"
 grep -Fq "\"project_id\": \"$project\"" "$scratch/supabase/config.jsonc"
@@ -91,7 +92,7 @@ for cache_network in bridge none; do
       edge-runtime bundle --entrypoint "$name/bundle.js" --output /dev/null --timeout 30
     done'
 done
-echo "Edge Runtime resolved every bundle ($(echo $functions)) with no network access"
+echo "Edge Runtime resolved every bundle ($functions) with no network access"
 
 printf '[]\n' > "$scratch/supabase/signing_keys.json"
 supabase gen signing-key --workdir "$scratch" > "$scratch/keygen.log" 2>&1
@@ -128,8 +129,18 @@ printf '::add-mask::%s\n' "$publishable"
 password=$(openssl rand -hex 24)
 printf '::add-mask::%s\n' "$password"
 printf "alter role nett_app with login password '%s';\n" "$password" | psql "$admin_db" -Xq -v ON_ERROR_STOP=1
+# The billing function and the hourly jobs refuse to start without their settings: random secrets
+# here, and the literal project id `synthetic`, used only so both are served and answer 401 to the
+# probes below. No vault secret points pg_cron at the jobs route in this stack, so no job runs, and
+# RevenueCat is never called.
+webhook_auth=$(openssl rand -hex 24)
+jobs_secret=$(openssl rand -hex 24)
+revenuecat_key="sk_$(openssl rand -hex 16)"
+printf '::add-mask::%s\n' "$webhook_auth" "$jobs_secret" "$revenuecat_key"
 printf '%s\n' "NETT_DB_URL=postgresql://nett_app:$password@db:5432/postgres" \
   "NETT_PUBLIC_SUPABASE_URL=$api" "NETT_MCP_URL=$api/functions/v1/mcp" "NETT_APP_URL=$NETT_APP_URL" \
+  "REVENUECAT_WEBHOOK_AUTH=$webhook_auth" "REVENUECAT_SECRET_KEY=$revenuecat_key" \
+  "REVENUECAT_PROJECT_ID=synthetic" "JOBS_SECRET=$jobs_secret" \
   "DENO_DIR=$edge_cache_dir" \
   > "$scratch/edge.env"
 curl -fsS --max-time 5 --header "apikey: $publishable" "$api/auth/v1/health" >/dev/null
@@ -150,9 +161,10 @@ bun run build
 web_pid=$!
 
 http_status() { curl --silent --max-time 5 --output /dev/null --write-out '%{http_code}' "$@" || true; }
+# The web, then each of the six functions without its credential: every one answers 401.
 ready() {
-  endpoint_statuses="$(http_status "$NETT_APP_URL/sign-in") $(http_status --header "apikey: $publishable" "$api/functions/v1/mcp") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/ingest") $(http_status --header "apikey: $publishable" "$api/functions/v1/app/v1/me")"
-  [[ $endpoint_statuses == '200 401 401 401' ]]
+  endpoint_statuses="$(http_status "$NETT_APP_URL/sign-in") $(http_status --header "apikey: $publishable" "$api/functions/v1/mcp") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/ingest") $(http_status --header "apikey: $publishable" "$api/functions/v1/app/v1/me") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/statement-files") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/billing/revenuecat") $(http_status --header "apikey: $publishable" -X POST "$api/functions/v1/jobs/hourly")"
+  [[ $endpoint_statuses == '200 401 401 401 401 401 401' ]]
 }
 for _ in {1..45}; do
   if ready; then break; fi
@@ -163,7 +175,7 @@ ready
 docker container inspect "$edge_cache" | jq -e \
   --arg image "$edge_image_id" --arg volume "$edge_cache" --arg destination "$edge_cache_dir" \
   '.[0] | .Image == $image and any(.Mounts[]; .Name == $volume and .Destination == $destination)' >/dev/null
-echo 'Production web build and all three edge routes are ready'
+echo 'Production web build and every edge route are ready'
 
 # Every container attached to the disposable stack must have only that network and any
 # Docker-published ports must be loopback. The two fallback listeners also bind loopback.
@@ -192,5 +204,5 @@ echo '::endgroup::'
 echo 'Zero paid AI reservations in the synthetic stack'
 if ((journey_status != 0)); then exit "$journey_status"; fi
 jq -e '.stats | {expected, skipped, unexpected, flaky} |
-  select(.expected == 81 and .skipped == 7 and .unexpected == 0 and .flaky == 0)' "$scratch/journeys.json"
+  select(.expected == 83 and .skipped == 7 and .unexpected == 0 and .flaky == 0)' "$scratch/journeys.json"
 exit "$app_api_status"

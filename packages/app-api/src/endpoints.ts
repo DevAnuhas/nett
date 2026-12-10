@@ -83,6 +83,7 @@ import { WORKSPACE_ROUTES } from './workspace.ts';
 import { ACCOUNT_ROUTES } from './account.ts';
 import { AI_ROUTES } from './ai.ts';
 import { DEMO_ROUTES } from './demo.ts';
+import { STATEMENT_FILE_ROUTES } from './statement-files.ts';
 
 /** The `:id` (or `:token`, `:sender`) path parameter; the router guarantees it exists. */
 function param(call: Call, name: 'id' | 'token' | 'sender'): string {
@@ -608,5 +609,6 @@ export const ROUTES: readonly Route[] = [
   ...WORKSPACE_ROUTES,
   ...ACCOUNT_ROUTES,
   ...DEMO_ROUTES,
+  ...STATEMENT_FILE_ROUTES,
   ...AI_ROUTES,
 ];

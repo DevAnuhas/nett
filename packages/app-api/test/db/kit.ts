@@ -134,6 +134,8 @@ export async function appApi(
     | 'demo'
     | 'ai'
     | 'explanationUseCases'
+    | 'readPdf'
+    | 'statementSeams'
   > & {
     auth?: AppAuthConfig;
   } = {},
@@ -157,6 +159,8 @@ export async function appApi(
     explanationUseCases: opts.explanationUseCases,
     countStartOverThings: opts.countStartOverThings,
     demo: opts.demo,
+    readPdf: opts.readPdf,
+    statementSeams: opts.statementSeams,
   });
   const signIn = async (user: TestUser, signInOpts: SignInOptions = {}): Promise<SignedIn> => {
     const sessionId = await startSession(user, { notAfter: signInOpts.notAfter });
