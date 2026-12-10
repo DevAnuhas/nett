@@ -194,7 +194,11 @@ describe('ingest: Sampath alerts are read exactly, else held masked', () => {
     // 26 minutes later: past the nearby-text window and with another fingerprint, so only the
     // delivery id's own window (31 days) can take it for the same message.
     await expect(
-      send(p, text, 'SAMPATHTXN', { deliveryId, receivedAt: '2026-11-26T14:41:00+05:30' }),
+      send(p, text, 'SAMPATHTXN', {
+        deliveryId,
+        receivedAt: '2026-11-26T14:41:00+05:30',
+        now: new Date('2026-11-26T09:15:00Z'),
+      }),
     ).resolves.toStrictEqual({ status: 'duplicate' });
     await expect(questions(p)).resolves.toHaveLength(1);
   });
@@ -204,11 +208,16 @@ describe('ingest: Sampath alerts are read exactly, else held masked', () => {
     await testSql()`update nett.profiles set timezone = 'America/New_York' where owner_id = ${p.user.userId}`;
     // 01:05 on 27/11 in Colombo is 14:35 on 26/11 in New York; it arrived five minutes later.
     const text = `LKR 620.00 debited from AC **0001 via POS at SAMPLE CAFE 40000001\n27/11/2026 01:05:00 000000\n${SAMPATH_FOOTER}`;
-    await send(p, text, 'SAMPATHTXN', { receivedAt: '2026-11-26T19:40:00Z' });
-    const { card, day } = await onlyQuestion(p);
+    // Sent, asked and answered at 14:45 in New York (19:45 UTC), before its midnight.
+    const at = new Date('2026-11-26T19:45:00Z');
+    await expect(
+      send(p, text, 'SAMPATHTXN', { receivedAt: '2026-11-26T19:40:00Z', now: at }),
+    ).resolves.toStrictEqual({
+      status: 'accepted',
+    });
+    const { card, day } = await onlyQuestion(p, at);
     expect(day).toBe('2026-11-26');
-    // Answered at 14:45 in New York, before its midnight.
-    await answer(p, card, optionOf(card, 'sms_out').id, new Date('2026-11-26T19:45:00Z'));
+    await answer(p, card, optionOf(card, 'sms_out').id, at);
     await expect(bookedDays(p)).resolves.toStrictEqual(['2026-11-26']);
   });
 });

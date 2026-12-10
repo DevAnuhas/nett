@@ -44,9 +44,11 @@ export async function send(
   p: Phone,
   text: string,
   sender: string,
-  again: { receivedAt?: string; deliveryId?: string } = {},
+  again: { receivedAt?: string; deliveryId?: string; now?: Date } = {},
 ): Promise<unknown> {
-  const handler = createIngestHandler({ sql: testSql(), now: () => NOW });
+  // The endpoint refuses a received_at more than 10 minutes after its clock: a later text sends
+  // its own clock with it.
+  const handler = createIngestHandler({ sql: testSql(), now: () => again.now ?? NOW });
   const body = {
     text,
     sender,
@@ -125,16 +127,17 @@ export async function onlyStored(p: Phone): Promise<Stored> {
   return row;
 }
 
-export async function questions(p: Phone): Promise<QuestionCard[]> {
-  const open = await asUser(p.user, async (ctx) => listOpenQuestions(ctx), { now: NOW });
+export async function questions(p: Phone, at: Date = NOW): Promise<QuestionCard[]> {
+  const open = await asUser(p.user, async (ctx) => listOpenQuestions(ctx), { now: at });
   return open.filter((q) => q.kind === 'sms_unsure');
 }
 
 /** The one unsure question this phone was asked, its first option, and the day it was asked with. */
 export async function onlyQuestion(
   p: Phone,
+  at: Date = NOW,
 ): Promise<{ card: QuestionCard; first: QuestionOption; day: string | null }> {
-  const [card, ...more] = await questions(p);
+  const [card, ...more] = await questions(p, at);
   const first = card?.options[0];
   if (card === undefined || first === undefined || more.length > 0) {
     throw new Error('expected one sms_unsure question');
