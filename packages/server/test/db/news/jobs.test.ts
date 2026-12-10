@@ -244,35 +244,78 @@ describe('news jobs', () => {
       });
     });
 
-    it('gives a refused send back to the day and tries again later; gives up after 7 days', async () => {
-      const [fresh, stale] = await Promise.all([person('news-welcome-retry'), person('news-welcome-stale')]);
+    it('gives a refused send back to the day and keeps a lost one counted; gives up after 7 days without sending', async () => {
+      const [refusedUser, lostUser, staleUser] = await Promise.all([
+        person('news-welcome-refused'),
+        person('news-welcome-lost'),
+        person('news-welcome-stale'),
+      ]);
       const resend = fakeResend();
       resend.failNext('send', resendRefusal());
       resend.failNext('send', resendOutage());
       const outcome = await rolledBack(async (tx) => {
-        const retry = await subscriber(tx, { ownerId: fresh.userId, welcomeDue: at(8 * DAY) });
-        const old = await subscriber(tx, { ownerId: stale.userId, welcomeDue: ERA });
+        const old = await subscriber(tx, { ownerId: staleUser.userId, welcomeDue: ERA });
+        const refused = await subscriber(tx, { ownerId: refusedUser.userId, welcomeDue: at(8 * DAY) });
+        const lost = await subscriber(tx, { ownerId: lostUser.userId, welcomeDue: at(8 * DAY + 1000) });
         const result = await runJob(tx, jobDeps(resend), 'news.welcome', at(8 * DAY + HOUR));
         const [sentToday] = await tx<{ n: number }[]>`select nett.news_sent_on(${at(8 * DAY)}) as n`;
         return {
           result,
-          retry: await stateOf(tx, retry),
           old: await stateOf(tx, old),
+          refused: await stateOf(tx, refused),
+          lost: await stateOf(tx, lost),
           sentToday: sentToday?.n,
         };
       });
       expect({
         counts: outcome.result.counts,
         old: [outcome.old?.welcome_sent_at, outcome.old?.welcome_due_at],
-        retry: [outcome.retry?.welcome_attempts, outcome.retry?.welcome_due_at],
+        refused: [outcome.refused?.welcome_attempts, outcome.refused?.welcome_due_at],
+        lost: [outcome.lost?.welcome_attempts, outcome.lost?.welcome_due_at],
         sentToday: outcome.sentToday,
+        tries: resend.calls.length,
       }).toStrictEqual({
-        counts: { claimed: 2, sent: 0, cancelled: 0, failed: 1, given_up: 1, waiting: 0 },
+        counts: { claimed: 3, sent: 0, cancelled: 0, failed: 2, given_up: 1, waiting: 0 },
+        // First due 8 days ago: given up without a send. Resend refuses the next, so its send is
+        // given back; the last's answer is lost, so its send stays counted. Both wait an hour.
         old: [null, null],
-        // The oldest is claimed first: Resend refuses it and it is past 7 days, so it is given up and
-        // its send given back; the other's answer is lost, so its send stays counted and it waits an hour.
-        retry: [1, at(8 * DAY + 2 * HOUR)],
+        refused: [1, at(8 * DAY + 2 * HOUR)],
+        lost: [1, at(8 * DAY + 2 * HOUR)],
         sentToday: 1,
+        tries: 2,
+      });
+    });
+
+    it('gives up a welcome the day’s cap kept waiting once 7 days have passed since it was first due', async () => {
+      const [sentUser, waitingUser, lateUser] = await Promise.all([
+        person('news-welcome-cap-sent'),
+        person('news-welcome-cap-wait'),
+        person('news-welcome-cap-late'),
+      ]);
+      const resend = fakeResend();
+      const outcome = await rolledBack(async (tx) => {
+        const sent = await subscriber(tx, { ownerId: sentUser.userId, welcomeDue: at(7 * DAY) });
+        const waiting = await subscriber(tx, { ownerId: waitingUser.userId, welcomeDue: at(7 * DAY + 1000) });
+        const late = await subscriber(tx, { ownerId: lateUser.userId, welcomeDue: at(7 * DAY + 2000) });
+        // Both had waited before: one since yesterday, the other since 7 days ago.
+        await tx`update nett.news_subscribers set welcome_first_due_at = ${at(6 * DAY)} where id = ${waiting}`;
+        await tx`update nett.news_subscribers set welcome_first_due_at = ${ERA} where id = ${late}`;
+        const result = await runJob(tx, jobDeps(resend, 1), 'news.welcome', at(7 * DAY + HOUR));
+        return {
+          counts: result.counts,
+          rows: await Promise.all([sent, waiting, late].map(async (id) => stateOf(tx, id))),
+        };
+      });
+      expect({
+        counts: outcome.counts,
+        rows: outcome.rows.map((r) => [r?.welcome_sent_at, r?.welcome_due_at]),
+      }).toStrictEqual({
+        counts: { claimed: 3, sent: 1, cancelled: 0, failed: 0, given_up: 1, waiting: 1 },
+        rows: [
+          [at(7 * DAY + HOUR), null],
+          [null, new Date('1990-03-09T00:00:00.000Z')],
+          [null, null],
+        ],
       });
     });
 

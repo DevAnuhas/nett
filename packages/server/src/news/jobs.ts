@@ -4,9 +4,9 @@
  * - news.sync_contacts: every subscriber whose state Resend has not heard yet gets its contact
  *   created, updated, replaced (an account's address changed) or unsubscribed (sync.ts).
  * - news.welcome: the welcome email after the first subscribe (onboarding, Settings or the footer),
- *   inside the day's cap; over it, the
- *   rest wait for the next UTC day. A refused send is given back to the day; after 7 days without
- *   success a welcome is given up (it is no longer a welcome).
+ *   inside the day's cap; over it, the rest wait for the next UTC day. A refused send is given back
+ *   to the day. A welcome not sent within 7 days of first being due is given up, whatever kept it
+ *   (failures or the cap): it is no longer a welcome.
  * - news.resend_deletions: the Resend contacts deleted accounts left (`resend_contact` follow-ups,
  *   `<owner id>:<contact id>`), deleted only once the account is confirmed gone (jobs/followups.ts),
  *   and never while a subscriber holds the contact again (Resend keeps one per address, so the
@@ -32,7 +32,7 @@ import {
   releaseNewsSend,
   reserveNewsSend,
 } from './system.ts';
-import type { NewsWelcomeRow } from './system.ts';
+import type { NewsContactRow, NewsWelcomeRow } from './system.ts';
 import type { NewsDeps } from './deps.ts';
 import { welcomeEmail } from './emails.ts';
 import { isUuid } from '../platform/validate.ts';
@@ -68,26 +68,57 @@ export function nextUtcDay(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
 }
 
-async function syncContacts(ctx: JobContext, deps: NewsJobDeps): Promise<JobResult> {
-  // Properties (bank codes, setup steps) change without a consent change: a bounded check per run
-  // makes the changed ones due, so Resend's copy never goes stale.
-  const properties = await markNewsPropertyChanges(ctx.sql, ctx.now, PROPERTY_CHECKS_PER_RUN);
-  const rows = await claimNewsContacts(ctx.sql, ctx.now, SYNCS_PER_RUN, null);
-  const counts = { properties, claimed: rows.length, synced: 0, stale: 0, gone: 0, failed: 0 };
+type SyncCounts = Record<'claimed' | 'synced' | 'stale' | 'gone' | 'failed', number>;
+
+/**
+ * Syncs the claimed rows one at a time inside the budget, counting each outcome; the ids found
+ * stale, and whether the budget stopped it.
+ */
+async function syncRows(
+  ctx: JobContext,
+  deps: NewsJobDeps,
+  rows: readonly NewsContactRow[],
+  counts: SyncCounts,
+): Promise<{ stale: string[]; stopped: boolean }> {
+  const stale: string[] = [];
   for (const row of rows) {
-    if (!ctx.hasTime()) break;
+    if (!ctx.hasTime()) return { stale, stopped: true };
     // oxlint-disable-next-line no-await-in-loop -- one contact at a time, inside the budget
     const outcome = await syncSubscriber({ ...deps, sql: ctx.sql }, row, {
       now: ctx.now,
       signal: ctx.signal,
     });
-    if (outcome === 'stopped') break;
+    if (outcome === 'stopped') return { stale, stopped: true };
     counts[outcome] += 1;
+    if (outcome === 'stale') stale.push(row.id);
   }
-  return { counts };
+  return { stale, stopped: false };
+}
+
+async function syncContacts(ctx: JobContext, deps: NewsJobDeps): Promise<JobResult> {
+  // Properties (bank codes, setup steps) change without a consent change: a bounded check per run
+  // makes the changed ones due, so Resend's copy never goes stale.
+  const properties = await markNewsPropertyChanges(ctx.sql, ctx.now, PROPERTY_CHECKS_PER_RUN);
+  const rows = await claimNewsContacts(ctx.sql, ctx.now, SYNCS_PER_RUN, null);
+  const counts = { claimed: rows.length, synced: 0, stale: 0, gone: 0, failed: 0 };
+  const first = await syncRows(ctx, deps, rows, counts);
+  // A row found stale is due at once, what Resend holds unknown: it is claimed and pushed once more
+  // in this run rather than an hour later (once: a second overlap waits for the next run).
+  const reclaimed = first.stopped
+    ? []
+    : await Promise.all(first.stale.map(async (id) => claimNewsContacts(ctx.sql, ctx.now, 1, id)));
+  const again = reclaimed.flat();
+  counts.claimed += again.length;
+  await syncRows(ctx, deps, again, counts);
+  return { counts: { properties, ...counts } };
 }
 
 type WelcomeOutcome = 'sent' | 'cancelled' | 'failed' | 'given_up' | 'over_cap' | 'rate_limited' | 'stopped';
+
+/** Not sent within 7 days of first being due, whatever kept it: no longer a welcome. */
+function tooLateToWelcome(row: NewsWelcomeRow, now: Date): boolean {
+  return now.getTime() - row.dueSince.getTime() >= FOLLOWUP_GIVE_UP_AFTER_MS;
+}
 
 /**
  * Sends one claimed welcome inside the day's cap. Read again just before the send: a withdrawal (or
@@ -99,7 +130,7 @@ export async function sendClaimedWelcome(
   deps: NewsJobDeps,
   row: NewsWelcomeRow,
 ): Promise<WelcomeOutcome> {
-  if (row.email === null) {
+  if (row.email === null || tooLateToWelcome(row, ctx.now)) {
     await finishNewsWelcome(ctx.sql, row.id, false, ctx.now);
     return 'given_up';
   }
@@ -122,10 +153,7 @@ export async function sendClaimedWelcome(
     if (isResendStop(error)) return 'stopped';
     deps.onError?.('news welcome', error);
     if (error instanceof ResendError && error.definite) await releaseNewsSend(ctx.sql, 'welcomes', ctx.now);
-    if (ctx.now.getTime() - row.dueSince.getTime() >= FOLLOWUP_GIVE_UP_AFTER_MS) {
-      await finishNewsWelcome(ctx.sql, row.id, false, ctx.now);
-      return 'given_up';
-    }
+    // Due again after the backoff; a retry that lands past 7 days is given up when it is claimed.
     const wait = followupRetryWaitMs(row.attempts + 1, resendWaitMs(error) ?? 0);
     await deferNewsWelcome(ctx.sql, row.id, new Date(ctx.now.getTime() + wait), true);
     return isResendRateLimited(error) ? 'rate_limited' : 'failed';
@@ -143,12 +171,17 @@ async function welcomes(ctx: JobContext, deps: NewsJobDeps): Promise<JobResult> 
     const outcome = await sendClaimedWelcome(ctx, deps, row);
     if (outcome === 'stopped') break;
     if (outcome === 'over_cap') {
-      // The day's cap is reached: this one and the rest wait for tomorrow (not a failure).
-      const waiting = rows.slice(index);
+      // The day's cap is reached: this one and the rest wait for tomorrow (not a failure), unless
+      // 7 days have passed since they were first due.
+      const rest = rows.slice(index);
+      const late = rest.filter((w) => tooLateToWelcome(w, ctx.now));
+      const waiting = rest.filter((w) => !tooLateToWelcome(w, ctx.now));
       // oxlint-disable-next-line no-await-in-loop -- once, then the loop ends
-      await Promise.all(
-        waiting.map(async (w) => deferNewsWelcome(ctx.sql, w.id, nextUtcDay(ctx.now), false)),
-      );
+      await Promise.all([
+        ...late.map(async (w) => finishNewsWelcome(ctx.sql, w.id, false, ctx.now)),
+        ...waiting.map(async (w) => deferNewsWelcome(ctx.sql, w.id, nextUtcDay(ctx.now), false)),
+      ]);
+      counts.given_up += late.length;
       counts.waiting += waiting.length;
       break;
     }

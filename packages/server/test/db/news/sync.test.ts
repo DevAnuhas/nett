@@ -51,6 +51,21 @@ function heldAfterDelete(resend: FakeResend): {
   };
 }
 
+/** A Resend whose first contact update waits for `first` to run: another push overtaking it. */
+function overtakenOnce(resend: FakeResend, first: () => Promise<unknown>): ResendPort {
+  let overtaken = false;
+  return {
+    ...resend,
+    updateContact: async (contactId, change, options) => {
+      if (!overtaken) {
+        overtaken = true;
+        await first();
+      }
+      return resend.updateContact(contactId, change, options);
+    },
+  };
+}
+
 /** Two claims of one subscriber, the job's (older) and the unsubscribe's (newer), and when each pushes. */
 interface Race {
   sql: Sql;
@@ -365,7 +380,7 @@ describe('news sync ordering', () => {
     });
   });
 
-  it('records an unsubscribe made at Resend that Nett missed, instead of re-subscribing a changed address', async () => {
+  it('records an unsubscribe made at Resend that Nett missed, and moves to the new address unsubscribed', async () => {
     const user = await person('news-sync-missed');
     const resend = fakeResend();
     const old = await resend.upsertContact({
@@ -393,15 +408,19 @@ describe('news sync ordering', () => {
       state: [outcome.row?.state, outcome.row?.synced, outcome.row?.resend_contact_id],
       last: outcome.last,
       calls: resend.calls.slice(1),
-      newContact: resend.contactFor(user.email),
+      newContact: {
+        unsubscribed: resend.contactFor(user.email)?.unsubscribed,
+        old: resend.contacts.has(old.id),
+      },
     }).toStrictEqual({
       first: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
       // The withdrawal it recorded is already what Resend holds: nothing is pushed for it.
       again: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
-      state: ['withdrawn', true, old.id],
+      state: ['withdrawn', true, resend.contactFor(user.email)?.id],
       last: { source: 'resend', reason: 'unsubscribed' },
-      calls: [`get ${old.id}`],
-      newContact: undefined,
+      calls: [`get ${old.id}`, `upsert ${user.email}`, `delete ${old.id}`],
+      // One contact, for the address now, unsubscribed: nobody is re-subscribed by a routine sync.
+      newContact: { unsubscribed: true, old: false },
     });
   });
 
@@ -476,6 +495,91 @@ describe('news sync ordering', () => {
       counts: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
       row: [footers.id, true],
       atResend: [[footers.id, user.email, false]],
+    });
+  });
+
+  it('leaves no contact subscribed after a merge when the account’s old contact was unsubscribed at Resend', async () => {
+    const user = await person('news-sync-merge-unsub');
+    const resend = fakeResend();
+    const old = await resend.upsertContact({
+      email: 'old-address@nett.test',
+      unsubscribed: true,
+      properties: { banks: '', setup: '' },
+    });
+    const footers = await resend.upsertContact({
+      email: user.email,
+      unsubscribed: false,
+      properties: { banks: '', setup: '' },
+    });
+    const outcome = await rolledBack(async (tx) => {
+      const id = await subscriber(tx, {
+        ownerId: user.userId,
+        contactId: old.id,
+        contactEmail: 'old-address@nett.test',
+        syncedState: 'subscribed',
+        syncedProperties: { banks: [], setup: [] },
+        synced: true,
+      });
+      await subscriber(tx, {
+        email: user.email,
+        contactId: footers.id,
+        contactEmail: user.email,
+        syncedState: 'subscribed',
+        synced: true,
+      });
+      await tx`select nett.news_adopt_footer(${user.userId})`;
+      const result = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(HOUR));
+      return { counts: result.counts, row: await stateOf(tx, id) };
+    });
+    expect({
+      counts: outcome.counts,
+      row: [outcome.row?.state, outcome.row?.resend_contact_id],
+      atResend: [...resend.contacts.values()].map((c) => [c.id, c.unsubscribed]),
+    }).toStrictEqual({
+      counts: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
+      row: ['withdrawn', footers.id],
+      atResend: [[footers.id, true]],
+    });
+  });
+
+  it('pushes a row it found stale once more in the same run', async () => {
+    const user = await person('news-sync-same-run');
+    const resend = fakeResend();
+    const contact = await resend.upsertContact({
+      email: user.email,
+      unsubscribed: false,
+      properties: { banks: '', setup: '' },
+    });
+    const outcome = await rolledBack(async (tx) => {
+      const sql = poolOf(tx);
+      const id = await subscriber(tx, {
+        ownerId: user.userId,
+        contactId: contact.id,
+        contactEmail: user.email,
+        syncedState: 'subscribed',
+        syncedProperties: { banks: [], setup: [] },
+        synced: true,
+      });
+      await tx`select nett.news_record(${id}, 'withdrawn', 'unsubscribe_link', null, null, ${at(HOUR)}, false)`;
+      // While the job's unsubscribe is on its way, the person subscribes again in Settings and that
+      // sync finishes first: the job's push lands last and finds the row stale.
+      const overtaking = overtakenOnce(resend, async () => {
+        await tx`select nett.news_record(${id}, 'subscribed', 'settings', 'settings-v1', null, ${at(HOUR + 1000)}, false)`;
+        const newer = await claimOne(tx, at(HOUR + 1000), id);
+        return syncSubscriber({ sql, resend }, newer, { now: at(HOUR + 1000), signal: openSignal });
+      });
+      const result = await runJob(tx, jobDeps(overtaking), 'news.sync_contacts', at(HOUR + 2000));
+      return { counts: result.counts, row: await stateOf(tx, id) };
+    });
+    expect({
+      counts: outcome.counts,
+      row: [outcome.row?.state, outcome.row?.synced],
+      contact: resend.contacts.get(contact.id)?.unsubscribed,
+    }).toStrictEqual({
+      // Claimed twice: once stale, then pushed again with the whole state, in the same run.
+      counts: { properties: 0, claimed: 2, synced: 1, stale: 1, gone: 0, failed: 0 },
+      row: ['subscribed', true],
+      contact: false,
     });
   });
 });

@@ -56,30 +56,34 @@ function present<T>(value: T | null, what: string): T {
   return value;
 }
 
-/** A subscribed contact for `email`, made or found at Resend (one per address), holding the properties. */
+/**
+ * The contact for `email`, made or found at Resend (one per address), holding the properties:
+ * subscribed, or unsubscribed when the person withdrew.
+ */
 async function create(
   deps: SyncDeps,
   row: NewsContactRow,
   email: string,
-  signal: AbortSignal,
+  opts: { subscribed: boolean; signal: AbortSignal },
 ): Promise<Held> {
   const { banks, setup } = row.properties;
-  const { id } = await deps.resend.upsertContact(contactFields({ email, subscribed: true, banks, setup }), {
-    signal,
-  });
+  const fields = contactFields({ email, subscribed: opts.subscribed, banks, setup });
+  const { id } = await deps.resend.upsertContact(fields, { signal: opts.signal });
   return {
     contactId: id,
     contactEmailHash: await emailHash(email),
-    syncedState: 'subscribed',
+    syncedState: opts.subscribed ? 'subscribed' : 'withdrawn',
     syncedProperties: row.properties,
   };
 }
 
 /**
- * The account's address changed: a contact for the new address replaces the old one. Unless Nett's
- * own state changed since the last push, the old contact is read first: unsubscribed there means the
- * person unsubscribed at Resend and Nett missed it, so the withdrawal is recorded and no contact is
- * made subscribed (a routine sync never re-subscribes anyone).
+ * The account's address changed: the contact for the new address replaces the old one, which is
+ * deleted. Unless Nett's own state changed since the last push, the old contact is read first:
+ * unsubscribed there means the person unsubscribed at Resend and Nett missed it, so the withdrawal
+ * is recorded and the contact for the new address is made, or kept, unsubscribed: a routine sync
+ * never re-subscribes anyone, and a footer subscription merged into the account (whose contact is
+ * the new address's) is not left subscribed alone.
  */
 async function replace(
   deps: SyncDeps,
@@ -87,20 +91,15 @@ async function replace(
   run: { now: Date; signal: AbortSignal; stateChanged: boolean },
 ): Promise<Held> {
   const contactId = present(row.resendContactId, 'contact');
-  if (!run.stateChanged) {
-    const old = await deps.resend.getContact(contactId, { signal: run.signal });
-    if (old !== 'absent' && old.unsubscribed) {
-      await recordResendUnsubscribed(deps.sql, row.id, run.now);
-      return {
-        contactId,
-        contactEmailHash: row.contactEmailHash,
-        syncedState: 'withdrawn',
-        syncedProperties: row.syncedProperties,
-      };
-    }
-  }
-  const made = await create(deps, row, present(row.email, 'address'), run.signal);
-  if (made.contactId !== contactId) await deps.resend.deleteContact(contactId, { signal: run.signal });
+  const { signal } = run;
+  const old = run.stateChanged ? 'absent' : await deps.resend.getContact(contactId, { signal });
+  const unsubscribedThere = old !== 'absent' && old.unsubscribed;
+  if (unsubscribedThere) await recordResendUnsubscribed(deps.sql, row.id, run.now);
+  const made = await create(deps, row, present(row.email, 'address'), {
+    subscribed: !unsubscribedThere,
+    signal,
+  });
+  if (made.contactId !== contactId) await deps.resend.deleteContact(contactId, { signal });
   return made;
 }
 
@@ -138,7 +137,9 @@ async function apply(
   };
   const { signal } = run;
   if (action === 'none') return kept;
-  if (action === 'create') return create(deps, row, present(row.email, 'address'), signal);
+  if (action === 'create') {
+    return create(deps, row, present(row.email, 'address'), { subscribed: true, signal });
+  }
   if (action === 'replace') return replace(deps, row, { ...run, stateChanged });
   const contactId = present(row.resendContactId, 'contact');
   if (action === 'unsubscribe') {
@@ -153,7 +154,7 @@ async function apply(
   }
   // Deleted in Resend's dashboard while Nett's record says subscribed: made again, when there is an
   // address to make it with (a footer address is dropped once Resend holds it).
-  return row.email === null ? gone : create(deps, row, row.email, signal);
+  return row.email === null ? gone : create(deps, row, row.email, { subscribed: true, signal });
 }
 
 /**
