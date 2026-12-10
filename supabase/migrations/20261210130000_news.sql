@@ -57,6 +57,10 @@ create table nett.news_subscribers (
   -- Every change Resend must hear about bumps revision; the sync records the revision it sent.
   revision bigint not null default 1 check (revision >= 1),
   synced_revision bigint not null default 0 check (synced_revision >= 0),
+  -- Moved by every report of a push to Resend (finished, failed or stopped, news_finish_sync and
+  -- news_fail_sync): a push that finds it moved since its claim reports after another one, so what
+  -- Resend holds is unknown (D-188).
+  sync_epoch bigint not null default 0,
   next_sync_at timestamptz not null,
   -- What Resend was last told: the state (so a routine sync never sends `unsubscribed` unless Nett's
   -- state changed since), and the properties' raw values (so a change to them is pushed).
@@ -725,12 +729,13 @@ $$;
 -- What a subscriber's contact needs, for the sync: claims up to p_limit subscribers whose state
 -- Resend has not heard yet (or just p_only), due first, each leased for 15 minutes. For an account:
 -- its address and its properties now; for a footer subscriber: its address while Resend has none,
--- and empty properties. With what Resend was last told, so the sync pushes only what changed.
+-- and empty properties. With what Resend was last told, so the sync pushes only what changed, and
+-- the sync epoch, which the push hands back when it reports.
 create function nett.news_claim_sync(p_now timestamptz, p_limit integer, p_only uuid)
 returns table (
   id uuid, owner_id uuid, state text, revision bigint, resend_contact_id text,
   contact_email_hash text, email text, attempts integer, properties jsonb, synced_state text,
-  synced_properties jsonb, synced_revision bigint
+  synced_properties jsonb, sync_epoch bigint
 )
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -755,7 +760,7 @@ begin
       l.sync_attempts,
       case when l.owner_id is null then '{"banks": [], "setup": []}'::jsonb
            else nett.news_account_properties(l.owner_id) end,
-      l.synced_state, l.synced_properties, l.synced_revision
+      l.synced_state, l.synced_properties, l.sync_epoch
     from leased l
     order by l.next_sync_at, l.id;
 end $$;
@@ -812,23 +817,23 @@ end $$;
 -- sync ran), the contact the sync made is queued for deletion like the trigger's (D-191):
 -- 'gone_queued'.
 --
--- Stale ('stale'): another push of this subscriber finished after this one was claimed (its
--- synced_revision then, p_claimed_synced, has moved). A change ends the hourly job's lease, so a
--- confirmation's or an unsubscribe's own sync can overlap the job's, and Resend holds whichever
--- landed last, in either order. Nothing is marked synced: the contact either push made or found is
--- kept (never orphaned), what Resend holds is recorded as unknown (synced_state null, so the next
--- push sends the whole state), and the row is due again at once. The first push to finish since the
--- claim takes the normal path; every later one is stale, so the last word is always a full push.
--- Returns 'synced', 'stale', 'gone_queued' or 'gone'.
+-- Stale ('stale'): another push of this subscriber reported after this one was claimed (its sync
+-- epoch then, p_claimed_epoch, has moved). A change ends the hourly job's lease, so a confirmation's
+-- or an unsubscribe's own sync can overlap the job's, and Resend holds whichever landed last, in any
+-- order. Every report moves the epoch, so only the first report since a claim is recorded as what
+-- Resend holds: every push that reported before that claim had landed before it, and every push
+-- still on its way reports later, finds the epoch moved and records what Resend holds as unknown
+-- (the contact it made or found is kept, never orphaned; synced_state null, so the next push sends
+-- the whole state), with the row due at once. Returns 'synced', 'stale', 'gone_queued' or 'gone'.
 create function nett.news_finish_sync(
   p_id uuid, p_revision bigint, p_contact_id text, p_contact_email_hash text, p_owner uuid, p_now timestamptz,
-  p_synced_state text, p_synced_properties jsonb, p_claimed_synced bigint
+  p_synced_state text, p_synced_properties jsonb, p_claimed_epoch bigint
 ) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_synced bigint;
+  v_epoch bigint;
 begin
-  select synced_revision into v_synced from nett.news_subscribers where id = p_id for update;
+  select sync_epoch into v_epoch from nett.news_subscribers where id = p_id for update;
   if not found then
     if p_owner is not null and p_contact_id is not null then
       perform nett.queue_deletion_followup('resend_contact', p_owner::text || ':' || p_contact_id, p_now);
@@ -836,11 +841,12 @@ begin
     end if;
     return 'gone';
   end if;
-  if v_synced is distinct from p_claimed_synced then
+  if v_epoch is distinct from p_claimed_epoch then
     perform nett.news_mark_unsettled(p_id, p_contact_id, p_contact_email_hash, p_now);
     return 'stale';
   end if;
   update nett.news_subscribers set
+    sync_epoch = sync_epoch + 1,
     synced_revision = least(p_revision, revision),
     synced_state = p_synced_state,
     synced_properties = p_synced_properties,
@@ -865,8 +871,8 @@ language sql set search_path = '' as $$
   where kind = 'resend_contact' and split_part(subject, ':', 2) = p_contact_id
 $$;
 
--- What Resend holds for a subscriber is unknown: another push finished after this one was claimed,
--- and Resend holds whichever landed last. The contact this push made or found is kept (p_contact_id
+-- What Resend holds for a subscriber is unknown: another push reported after this one was claimed,
+-- and Resend holds whichever landed last. It counts as a report: the epoch moves. The contact this push made or found is kept (p_contact_id
 -- null: whatever is recorded stays), the state is recorded as unknown (the next push sends all of
 -- it), and the row is due again at p_now.
 create function nett.news_mark_unsettled(
@@ -878,6 +884,7 @@ language sql set search_path = '' as $$
     contact_email_hash = case when p_contact_id is null then contact_email_hash else p_contact_email_hash end,
     synced_state = null,
     synced_properties = null,
+    sync_epoch = sync_epoch + 1,
     revision = revision + 1,
     next_sync_at = p_now
   where id = p_id;
@@ -885,29 +892,31 @@ language sql set search_path = '' as $$
 $$;
 
 -- The sync did not finish: Resend answered with a failure (p_error, counted) or the job's budget
--- stopped it mid-call (p_error null, not counted). Either may still have landed at Resend. When
--- another push finished since this one was claimed (p_claimed_synced moved), what Resend holds is
--- unknown: marked unsettled and due at once. Otherwise due again at p_next_at.
+-- stopped it mid-call (p_error null, not counted). Either may still have landed at Resend, so it is
+-- a report like a finish: the epoch moves. When another push reported since this one was claimed
+-- (p_claimed_epoch moved), what Resend holds is unknown: marked unsettled and due at once. Otherwise
+-- due again at p_next_at.
 create function nett.news_fail_sync(
-  p_id uuid, p_next_at timestamptz, p_error text, p_claimed_synced bigint, p_now timestamptz
+  p_id uuid, p_next_at timestamptz, p_error text, p_claimed_epoch bigint, p_now timestamptz
 ) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_synced bigint;
+  v_epoch bigint;
 begin
-  select synced_revision into v_synced from nett.news_subscribers where id = p_id for update;
+  select sync_epoch into v_epoch from nett.news_subscribers where id = p_id for update;
   if not found then
     return;
   end if;
-  if v_synced is distinct from p_claimed_synced then
+  if v_epoch is distinct from p_claimed_epoch then
     perform nett.news_mark_unsettled(p_id, null, null, p_now);
     return;
   end if;
   update nett.news_subscribers
-  set sync_attempts = sync_attempts + case when p_error is null then 0 else 1 end,
+  set sync_epoch = sync_epoch + 1,
+      sync_attempts = sync_attempts + case when p_error is null then 0 else 1 end,
       sync_error = coalesce(p_error, sync_error),
       next_sync_at = p_next_at
-  where id = p_id and synced_revision < revision;
+  where id = p_id;
 end $$;
 
 -- Whether any subscriber holds this Resend contact now: a resend_contact follow-up then leaves it

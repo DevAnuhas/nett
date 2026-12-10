@@ -158,11 +158,11 @@ async function apply(
 }
 
 /**
- * Syncs one claimed subscriber: 'synced'; 'stale' when another push finished after this one was
+ * Syncs one claimed subscriber: 'synced'; 'stale' when another push reported after this one was
  * claimed (what Resend holds is unknown: due again at once, for a full push); 'gone' when the
  * subscriber went meanwhile (an account's new contact is then queued for deletion by the database);
  * 'failed' (due again after a backoff); 'stopped' when `signal` ended the call. A failed or stopped
- * push may still have landed, so it reports too: after another push's finish it is stale as well.
+ * push may still have landed, so it reports too: after another push's report it is stale as well.
  */
 export async function syncSubscriber(
   deps: SyncDeps,
@@ -180,7 +180,7 @@ export async function syncSubscriber(
       id: row.id,
       nextAt: new Date(run.now.getTime() + waitMs),
       error: stopped ? null : errorCode(held.error),
-      claimedSynced: row.syncedRevision,
+      claimedEpoch: row.syncEpoch,
       now: run.now,
     });
     return stopped ? 'stopped' : 'failed';
@@ -194,7 +194,7 @@ export async function syncSubscriber(
     now: run.now,
     syncedState: held.syncedState,
     syncedProperties: held.syncedProperties,
-    claimedSynced: row.syncedRevision,
+    claimedEpoch: row.syncEpoch,
   });
   if (finished === 'synced' || finished === 'stale') return finished;
   return 'gone';

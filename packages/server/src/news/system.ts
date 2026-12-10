@@ -119,8 +119,8 @@ export interface NewsContactRow {
   /** What Resend was last told: the state, and the properties (null: none pushed yet, or unknown). */
   syncedState: 'subscribed' | 'withdrawn' | null;
   syncedProperties: NewsProperties | null;
-  /** The revision Resend had last heard when this was claimed (a bigint, as text): the finish checks it. */
-  syncedRevision: string;
+  /** The sync epoch when this was claimed (a bigint, as text): the push hands it back when it reports. */
+  syncEpoch: string;
 }
 
 /** Claims up to `limit` subscribers whose state Resend has not heard (or just `only`), leased 15 minutes. */
@@ -144,11 +144,11 @@ export async function claimNewsContacts(
       properties: unknown;
       synced_state: 'subscribed' | 'withdrawn' | null;
       synced_properties: unknown;
-      synced_revision: string;
+      sync_epoch: string;
     }[]
   >`
     select id, owner_id, state, revision::text as revision, resend_contact_id, contact_email_hash, email,
-           attempts, properties, synced_state, synced_properties, synced_revision::text as synced_revision
+           attempts, properties, synced_state, synced_properties, sync_epoch::text as sync_epoch
     from nett.news_claim_sync(${now}, ${limit}, ${only})`;
   return rows.map((r) => ({
     id: r.id,
@@ -162,14 +162,14 @@ export async function claimNewsContacts(
     properties: propertiesOf(r.properties) ?? { banks: [], setup: [] },
     syncedState: r.synced_state,
     syncedProperties: propertiesOf(r.synced_properties),
-    syncedRevision: r.synced_revision,
+    syncEpoch: r.sync_epoch,
   }));
 }
 
 /**
  * The sync told Resend about `revision`: the contact it holds now (null: none), the hash of the
  * address it was made with, and what Resend now holds (`syncedState`, `syncedProperties`; null
- * properties: none pushed). 'stale' when another push finished after this one was claimed (what
+ * properties: none pushed). 'stale' when another push reported after this one was claimed (what
  * Resend holds is unknown: the row is due again for a full push); 'gone_queued' when the account went
  * meanwhile and its contact was queued for deletion (D-191).
  */
@@ -184,15 +184,15 @@ export async function finishNewsContact(
     now: Date;
     syncedState: 'subscribed' | 'withdrawn';
     syncedProperties: NewsProperties | null;
-    /** The claim's syncedRevision: when another push finished since, this one is stale. */
-    claimedSynced: string;
+    /** The claim's syncEpoch: when another push reported since, this one is stale. */
+    claimedEpoch: string;
   },
 ): Promise<'synced' | 'stale' | 'gone_queued' | 'gone'> {
   const s = sync;
   const properties = s.syncedProperties === null ? null : sql.json({ ...s.syncedProperties });
   const [row] = await sql<{ outcome: 'synced' | 'stale' | 'gone_queued' | 'gone' }[]>`
     select nett.news_finish_sync(${s.id}, ${s.revision}::bigint, ${s.contactId}, ${s.contactEmailHash},
-      ${s.ownerId}, ${s.now}, ${s.syncedState}, ${properties}::jsonb, ${s.claimedSynced}::bigint) as outcome`;
+      ${s.ownerId}, ${s.now}, ${s.syncedState}, ${properties}::jsonb, ${s.claimedEpoch}::bigint) as outcome`;
   if (row === undefined) throw new TypeError('finishNewsContact: no answer');
   return row.outcome;
 }
@@ -217,14 +217,14 @@ export async function recordResendUnsubscribed(sql: Sql, id: string, at: Date): 
 
 /**
  * The sync did not finish: Resend failed (`error`, counted) or the job's budget stopped it (`error`
- * null). Due again at `nextAt`; when another push finished since the claim, at once, for a full push.
+ * null). Due again at `nextAt`; when another push reported since the claim, at once, for a full push.
  */
 export async function failNewsContact(
   sql: Sql,
-  failure: { id: string; nextAt: Date; error: string | null; claimedSynced: string; now: Date },
+  failure: { id: string; nextAt: Date; error: string | null; claimedEpoch: string; now: Date },
 ): Promise<void> {
   const f = failure;
-  await sql`select nett.news_fail_sync(${f.id}, ${f.nextAt}, ${f.error}, ${f.claimedSynced}::bigint, ${f.now})`;
+  await sql`select nett.news_fail_sync(${f.id}, ${f.nextAt}, ${f.error}, ${f.claimedEpoch}::bigint, ${f.now})`;
 }
 
 /** Reserves one send against the day's cap (UTC): whether it fits. */
