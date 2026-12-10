@@ -54,6 +54,7 @@ packages/server/              Use-cases over Postgres (postgres.js). Node + Deno
   src/accounts.ts planning.ts goals.ts                            [planning]
   src/access.ts notify.ts system.ts account-deletion.ts          [platform]
   src/billing.ts billing/** contracts-billing.ts jobs/**          billing (docs/billing.md), the hourly jobs' runner (D-180)
+  src/auth/**                                                     Sign in with Apple's server side: the token seal, Apple's API, revocations (docs/sign-in-providers.md)
 packages/mcp/                 MCP tool definitions + handlers (runtime-agnostic)   [platform]
 supabase/migrations/          SQL. 0001 is [orchestrator]; later migrations: whoever needs them, numbered by timestamp, one concern each.
 supabase/functions/ingest     SMS ingest endpoint (Deno)   [platform]
@@ -64,6 +65,7 @@ supabase/functions/jobs       The hourly jobs that need vendor keys (Deno)   D-1
 apps/web/src/app/api/**       cron + push route handlers   [platform]
 apps/web/** (rest)            UI                           [ui]
 scripts/seed-demo.ts          demo workspace               [platform]
+scripts/auth/**               sign-in settings and keys: email config, the Apple seal key pair, the web's Apple client secret (docs/sign-in-providers.md, docs/email.md)
 e2e/                          Playwright journeys          [orchestrator]
 ```
 
@@ -461,6 +463,10 @@ Private bucket `originals`, no storage policies: only server code (service key) 
 | `REVENUECAT_SECRET_KEY`, `REVENUECAT_PROJECT_ID`                   | functions                    | RevenueCat v2; `billing`, `jobs` only          |
 | `NETT_BILLING_ENFORCE`                                             | functions (`mcp` today)      | `on`: subscription check and AI pause; off     |
 | `JOBS_SECRET`                                                      | functions (`jobs`), DB vault | pg_cron's bearer for `/jobs/hourly` (D-180)    |
+| `APPLE_SIGN_IN_KEY`                                                | functions (`jobs`)           | optional; unset: Apple revocations skipped     |
+| `APPLE_TOKEN_SEAL_PRIVATE`                                         | functions (`jobs`)           | optional; unset: Apple revocations skipped     |
+
+`APPLE_SIGN_IN_KEY` (the Sign in with Apple `.p8`, its key id and the team id, as JSON) and `APPLE_TOKEN_SEAL_PRIVATE` (the kid → JWK map that opens sealed Apple tokens) are optional and live only in the Supabase functions. Without either, `sign_in.apple_revocations` records itself as skipped and the follow-ups wait; set both before anything keeps a token ([sign-in-providers.md](sign-in-providers.md) §5).
 
 Env is read in exactly one module per runtime (`apps/web/src/env.ts`, `supabase/functions/_shared/env.ts`) and validated at startup.
 
