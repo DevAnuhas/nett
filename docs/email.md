@@ -250,7 +250,8 @@ Before `NEWS_SIGNUP_OPEN` or the onboarding box is switched on:
 1. **Auth confirms addresses.** `GET https://<project ref>.supabase.co/auth/v1/settings` shows `mailer_autoconfirm: false` (read so on 10 Dec 2026). Consent, the footer merge and confirm-to-account trust `email_confirmed_at` (D-188).
 2. **Resend for real:** one contact created, one email sent and one webhook delivery received, to a test address, with the `banks` and `setup` contact properties created first.
 3. **The welcome and the confirmation** read well in Gmail and Outlook, light and dark.
-4. **The footer form** is behind Turnstile (the site's slice; it needs a Turnstile key).
+4. **The per-IP limit sees the real address.** A subscribe request sent with a forged `X-Forwarded-For` lands in the sender's real address's bucket: send 11 from one machine, each with a different forged header, and the 11th says try tomorrow. Supabase's docs do not say which header a client cannot forge, so this proves it (D-189). If it fails, the IP limit is only as strong as the per-address limit and the day's cap.
+5. **The footer form** is behind Turnstile (the site's slice; it needs a Turnstile key).
 
 ### DNS
 

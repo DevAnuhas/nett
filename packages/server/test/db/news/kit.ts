@@ -145,8 +145,11 @@ export function tokenSentTo(resend: FakeResend, to: string): string {
   return token;
 }
 
-/** A random IPv6 documentation address (2001:db8::/32), so each test has its own per-IP count. */
+/**
+ * A random IPv6 documentation address (2001:db8::/32) in a /64 of its own (the per-IP limit keys
+ * IPv6 by its /64), so each test has its own per-IP count.
+ */
 export function testIp(): string {
-  const words = [...crypto.getRandomValues(new Uint16Array(4))].map((w) => w.toString(16));
-  return `2001:db8::${words.join(':')}`;
+  const [a = 0, b = 0, c = 0] = crypto.getRandomValues(new Uint16Array(3));
+  return `2001:db8:${a.toString(16)}:${b.toString(16)}::${c.toString(16)}`;
 }

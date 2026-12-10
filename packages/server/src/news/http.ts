@@ -27,6 +27,7 @@ import { BodyTooLargeError, NO_STORE, json, parseJsonBytes, readBodyLimited } fr
 import type { NewsDeps } from './deps.ts';
 import { clockOf } from './deps.ts';
 import { confirm, subscribeFromFooter, unsubscribeOneClick } from './footer.ts';
+import { clientIp } from './ip.ts';
 import { verifyWebhookSignature } from './resend.ts';
 import { applyResendEvent, parseResendEvent } from './webhook.ts';
 
@@ -118,12 +119,6 @@ async function fieldsOf(req: Request, bytes: Uint8Array): Promise<Map<string, st
     return new Map(Object.entries(body).filter((e): e is [string, string] => typeof e[1] === 'string'));
   }
   return null;
-}
-
-/** The sender's IP as the platform reports it (the first X-Forwarded-For entry), or null. */
-export function clientIp(req: Request): string | null {
-  const first = (req.headers.get('x-forwarded-for') ?? '').split(',')[0]?.trim() ?? '';
-  return /^[0-9A-Fa-f:.]{2,45}$/u.test(first) ? first : null;
 }
 
 /** The body, at most `max` bytes, or `too_large`. */
