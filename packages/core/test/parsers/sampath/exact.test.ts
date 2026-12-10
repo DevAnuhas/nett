@@ -303,4 +303,12 @@ describe('sampath sms: where a held alert’s own text ends', () => {
   ])('takes no stamp from %s', (_name, text) => {
     expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:14:01+05:30');
   });
+
+  it.each([
+    ['a word that starts with the inquiry line’s', 'SAMPLE TO INQ CALLS LTD'],
+    ['a word that starts with the footer’s', 'SAMPLE GET PROTECTEDLY'],
+  ])('is not ended by %s', (_name, merchant) => {
+    const text = `LKR 500.00 debited from AC **0001 via POS at ${merchant} 40000001\n${STAMP} 000000`;
+    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:14:01+05:30');
+  });
 });

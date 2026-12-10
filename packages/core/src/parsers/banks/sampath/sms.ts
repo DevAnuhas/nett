@@ -164,10 +164,10 @@ function money(currency: string, amount: string): Money | null {
  * Where a held alert's own text ends: this alert's inquiry line or footer, which Sampath prints after
  * its stamp, or the opening of another Sampath alert pasted after it. Glued to what comes before
  * ('…14:14:01To Inq Call', '…000000LKR 7,250.00 debited') still ends it: no letter may come right
- * before, but a digit may.
+ * before or after the words, but a digit may.
  */
 const ALERT_END =
-  /(?<![a-z])(?:to\s+inq\s+call|get\s+protected)|(?<![a-z])(?:[a-z]{3}|rs\.?)\s*\d[\d,]*\.\d{2}\s+(?:debited\s+from|credited\s+to)(?![a-z])/iu;
+  /(?<![a-z])(?:to\s+inq\s+call|get\s+protected)(?![a-z])|(?<![a-z])(?:[a-z]{3}|rs\.?)\s*\d[\d,]*\.\d{2}\s+(?:debited\s+from|credited\s+to)(?![a-z])/iu;
 /** Where another bank's alert, pasted after this one, begins: its own alert signatures (ComBank's). */
 const OTHER_ALERTS = Object.values(COMBANK_ALERT_SIGNATURES)
   .flat()
