@@ -5,10 +5,8 @@
  * earlier run wrote so a rotation keeps them. It never prints a private key. Every key and folder
  * here is made for the test.
  */
-// oxlint-disable-next-line import/no-nodejs-modules -- a throwaway git repository for one refusal
-import { spawnSync } from 'node:child_process';
 // oxlint-disable-next-line import/no-nodejs-modules -- the script writes files; the tests read them back
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 // oxlint-disable-next-line import/no-nodejs-modules -- see above
 import { tmpdir } from 'node:os';
 // oxlint-disable-next-line import/no-nodejs-modules -- see above
@@ -17,7 +15,6 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { isSealKid, open, seal } from '../../../server/src/auth/apple-seal.ts';
 import type { SealPublicKey } from '../../../server/src/auth/apple-seal.ts';
 import {
-  assertOutsideRepository,
   generateSealKey,
   mergedPrivateKeys,
   publicModuleSource,
@@ -171,57 +168,6 @@ describe('mergedPrivateKeys', () => {
     expect(messages.map((m) => m.startsWith('seal key: the existing'))).toStrictEqual(bad.map(() => true));
     const quoted = messages.filter((m) => [' text', String(key.publicJwk.x)].some((s) => m.includes(s)));
     expect(quoted).toStrictEqual([]);
-  });
-});
-
-describe('assertOutsideRepository', () => {
-  it('allows a path in a folder outside every repository', async () => {
-    const dir = await scratch();
-    await expect(failure(assertOutsideRepository(path.join(dir, 'keys.json'), REPO))).resolves.toBe('done');
-  });
-
-  it('refuses the repository and any path inside it, however it is spelled', async () => {
-    const inside = [
-      path.join(REPO, 'keys.json'),
-      path.join(REPO, 'packages', 'server', 'keys.json'),
-      path.join(REPO, 'packages', '..', 'keys.json'),
-      path.relative(process.cwd(), path.join(REPO, 'keys.json')),
-    ];
-    const results = await Promise.all(inside.map(async (p) => failure(assertOutsideRepository(p, REPO))));
-    expect(results.map((r) => r.includes('inside a repository'))).toStrictEqual([true, true, true, true]);
-  });
-
-  it('refuses a folder that links into the repository', async () => {
-    const dir = await scratch();
-    await symlink(path.join(REPO, 'packages'), path.join(dir, 'link'));
-    await expect(
-      failure(assertOutsideRepository(path.join(dir, 'link', 'keys.json'), REPO)),
-    ).resolves.toMatch(/inside a repository/u);
-  });
-
-  it('refuses a file that links into the repository', async () => {
-    const dir = await scratch();
-    await symlink(path.join(REPO, 'package.json'), path.join(dir, 'keys.json'));
-    await expect(failure(assertOutsideRepository(path.join(dir, 'keys.json'), REPO))).resolves.toMatch(
-      /inside a repository/u,
-    );
-  });
-
-  it('refuses a folder inside any other git work tree', async () => {
-    const dir = await scratch();
-    // oxlint-disable-next-line node/no-sync -- one short git call to build the fixture
-    expect(spawnSync('git', ['init', '-q', dir]).status).toBe(0);
-    await mkdir(path.join(dir, 'nested'));
-    await expect(
-      failure(assertOutsideRepository(path.join(dir, 'nested', 'keys.json'), REPO)),
-    ).resolves.toMatch(/inside a repository/u);
-  });
-
-  it('refuses a folder that does not exist', async () => {
-    const dir = await scratch();
-    await expect(
-      failure(assertOutsideRepository(path.join(dir, 'missing', 'keys.json'), REPO)),
-    ).resolves.toMatch(/folder/u);
   });
 });
 

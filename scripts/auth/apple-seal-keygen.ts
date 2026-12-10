@@ -13,10 +13,10 @@
  *
  * It never prints a private key, and its errors never quote one.
  */
-import { execFileSync } from 'node:child_process';
-import { chmod, lstat, open, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, lstat, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isSealKid } from '../../packages/server/src/auth/apple-seal.ts';
+import { assertOutsideRepository } from './outside-repository.ts';
 
 const REPO_ROOT = decodeURIComponent(new URL('../../', import.meta.url).pathname);
 const PUBLIC_MODULE = 'packages/server/src/auth/apple-seal-public.ts';
@@ -120,45 +120,6 @@ export function mergedPrivateKeys(existing: string | null, kid: string, privateJ
   if (Object.hasOwn(keys, kid)) throw new Error('seal key: that key id is already in the file');
   if (!isPrivateJwk(privateJwk)) throw new Error('seal key: the new key is not a P-256 private key');
   return `${JSON.stringify({ ...keys, [kid]: privateJwk })}\n`;
-}
-
-function isInside(target: string, root: string): boolean {
-  const relative = path.relative(root, target);
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-}
-
-function insideGitWorkTree(dir: string): boolean {
-  try {
-    // No shell: the folder is one argument.
-    // oxlint-disable-next-line node/no-sync -- one git call in a CLI entry point
-    const answer = execFileSync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    return answer.trim() === 'true';
-  } catch {
-    // Not a work tree: git exits non-zero there.
-    return false;
-  }
-}
-
-/**
- * Refuses a private key path inside `repoRoot` or any git work tree, following links: the folder
- * must exist, and a file already there must not lead back into a repository either.
- */
-export async function assertOutsideRepository(target: string, repoRoot: string): Promise<void> {
-  const absolute = path.resolve(target);
-  const dir = await realpath(path.dirname(absolute)).catch(() => null);
-  if (dir === null) throw new Error('seal key: the private key file’s folder does not exist');
-  const root = await realpath(repoRoot);
-  const linked = await realpath(absolute).catch(() => null);
-  const places = [path.join(dir, path.basename(absolute)), ...(linked === null ? [] : [linked])];
-  const inside = places.some((place) => isInside(place, root));
-  if (inside || insideGitWorkTree(dir)) {
-    throw new Error(
-      'seal key: refusing a private key path inside a repository; pick one such as ~/.config/…',
-    );
-  }
 }
 
 /** The existing private file's text, or null; refused when it is not a plain file only its owner reads. */
