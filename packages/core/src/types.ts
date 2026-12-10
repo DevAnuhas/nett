@@ -134,6 +134,23 @@ export interface SmsInput {
   timeZone: string;
 }
 
+/**
+ * What a bank's alert says in its opening when the rest of it does not read exactly (D-139): the
+ * amount, the account, which way the money went, and the day it stamps, if one reads. Never booked
+ * as is: the message is held and asked.
+ */
+export interface SmsOpening {
+  amount: Money;
+  account: AccountRef;
+  direction: 'out' | 'in';
+  /** The day to ask with: the alert's stamp, unless it is too far ahead of the arrival to be one. */
+  occurredAt: string | null;
+  /** The stamp as printed, too far ahead or not: what tells two held texts apart on a retry. */
+  stamp: string | null;
+  /** How many characters at the start of the raw text are the opening's figure ('LKR 500.00'). */
+  kept: number;
+}
+
 export type ParsedSms =
   | {
       type: 'card_purchase';
@@ -257,6 +274,8 @@ export interface BankParser {
   readonly postingWindowDays: { before: number; after: number };
 
   parseSms: (input: SmsInput) => ParsedSms;
+  /** The opening of a text `parseSms` reads as unrecognised, when it opens like this bank's alert. */
+  readSmsOpening?: (input: SmsInput) => SmsOpening | null;
   /** True when this plug-in recognises the file (cheap check on name + first bytes). */
   sniffStatement: (fileName: string, bytes: Uint8Array) => boolean;
   parseStatement: (fileName: string, bytes: Uint8Array) => StatementParseResult;

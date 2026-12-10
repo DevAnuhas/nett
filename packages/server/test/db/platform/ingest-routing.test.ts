@@ -134,11 +134,13 @@ describe('ingest: which texts are stored', () => {
     expect(rows.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('records only a fixed format shape for an unrecognised alert from a configured bank', async () => {
+  it('records only a fixed format shape for an unrecognised alert from a configured bank, its digits masked', async () => {
     const text = 'Synthetic data: LKR 22.50 issued 2026-11-17 at SAMPLE CAFE.';
     await expect(send(text, 'COMBANK')).resolves.toStrictEqual({ status: 202, body: { status: 'accepted' } });
+    // A text the plug-in cannot read is stored with every digit masked (D-139); its shape is read first.
     const rows = await testSql()<{ status: string; parse: unknown }[]>`
-      select status, parse from nett.originals where owner_id = ${user.userId} and body = ${text}`;
+      select status, parse from nett.originals
+      where owner_id = ${user.userId} and body = 'Synthetic data: LKR ##.## issued ####-##-## at SAMPLE CAFE.'`;
     expect([...rows]).toStrictEqual([
       {
         status: 'ignored',
@@ -146,10 +148,12 @@ describe('ingest: which texts are stored', () => {
           parser: 'combank',
           version: combank.parserVersion,
           result: 'unrecognised',
+          masked: 'digits',
           captureShape: 'amount_date',
         },
       },
     ]);
+    await expect(stored(text)).resolves.toStrictEqual([]);
   });
 
   it('drops the alert of a bank the user has no account at, by sender or by content', async () => {

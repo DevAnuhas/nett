@@ -1,7 +1,7 @@
 /** Owner: engine builder. SMS -> inbox original -> estimated transaction / event / question. ARCHITECTURE.md §5.1 */
 import { isSmsAlertType } from '@nett/core/parsers/shortcut.ts';
 import { sha256Hex, smsFingerprintSource } from '@nett/core/reconcile/index.ts';
-import { normalizeSender } from '@nett/core/sender.ts';
+import { UNKNOWN_SENDER, normalizeSender } from '@nett/core/sender.ts';
 import type { BankParser, ParsedSms } from '@nett/core/types.ts';
 import type { Ctx } from './db.ts';
 import { maybeOne } from './db.ts';
@@ -17,7 +17,11 @@ import {
   processSms,
   readSms,
   senderDrop,
+  keepUnclaimed,
   senderReader,
+  storedSmsText,
+  unclaimedText,
+  unreadByPlugin,
 } from './engine/sms.ts';
 import type { LearnedReading, StoredSms } from './engine/sms.ts';
 
@@ -104,7 +108,7 @@ async function sameDelivery(
 async function sameTextNearby(
   ctx: Ctx,
   input: IngestSmsInput,
-  opts: { withoutDeliveryOnly: boolean },
+  opts: { withoutDeliveryOnly: boolean; stampedAt: string | null },
 ): Promise<boolean> {
   const minutes = `${SMS_DUPLICATE_WINDOW_MINUTES} minutes`;
   const rows = await ctx.tx<{ id: string }[]>`
@@ -113,6 +117,7 @@ async function sameTextNearby(
       and received_at between ${input.receivedAt}::timestamptz - ${minutes}::interval
                           and ${input.receivedAt}::timestamptz + ${minutes}::interval
       and (not ${opts.withoutDeliveryOnly}::boolean or delivery_id is null)
+      and (${opts.stampedAt}::text is null or parse->>'stampedAt' = ${opts.stampedAt}::text)
     limit 1`;
   return rows.length > 0;
 }
@@ -131,16 +136,16 @@ type Seen = { duplicate: true } | { duplicate: false; deliveryIdReused: boolean 
  * Takes the (sender, text) lock first, so a retry racing the original, which has its text, waits
  * for it and then sees it.
  */
-async function seenBefore(ctx: Ctx, input: IngestSmsInput): Promise<Seen> {
+async function seenBefore(ctx: Ctx, input: IngestSmsInput, stampedAt: string | null): Promise<Seen> {
   await advisoryLock(ctx, smsTextLockKey(ctx.userId, input.sender, input.text));
   const { deliveryId } = input;
   if (deliveryId === undefined) {
-    return (await sameTextNearby(ctx, input, { withoutDeliveryOnly: false }))
+    return (await sameTextNearby(ctx, input, { withoutDeliveryOnly: false, stampedAt }))
       ? { duplicate: true }
       : { duplicate: false, deliveryIdReused: false };
   }
   const delivery = await sameDelivery(ctx, { ...input, deliveryId });
-  if (delivery.retry || (await sameTextNearby(ctx, input, { withoutDeliveryOnly: true }))) {
+  if (delivery.retry || (await sameTextNearby(ctx, input, { withoutDeliveryOnly: true, stampedAt }))) {
     return { duplicate: true };
   }
   return { duplicate: false, deliveryIdReused: delivery.reused };
@@ -167,6 +172,12 @@ export function isNumberShapedSender(sender: string): boolean {
   return NUMBER_SHAPED.test(sender.trim());
 }
 
+/** A text two or more of the person's banks read the opening of: no bank is guessed (D-139). */
+interface Unclaimed {
+  unclaimed: true;
+}
+const UNCLAIMED: Unclaimed = { unclaimed: true };
+
 /**
  * Which of the user's banks a text belongs to (§5.1 step 3; D-030 as amended by D-048), or null
  * to drop it unstored:
@@ -174,28 +185,30 @@ export function isNumberShapedSender(sender: string): boolean {
  *   - its sender is another bank's id: dropped (a bank the user does not have);
  *   - its sender is a number (a stranger, a short code): dropped;
  *   - no sender, or a contact's name (as some Message automations pass): the one bank the user
- *     has whose parser reads the text as an alert, stored under that bank's sender id. None, or
- *     more than one, and it is dropped: a guess is never stored.
+ *     has whose parser reads the text as an alert, stored under that bank's sender id. More than
+ *     one, and it is dropped: a guess is never stored. None: the one bank whose alert the text
+ *     opens like (`readSmsOpening`), held masked under its id (D-139); two or more, and it is
+ *     unclaimed, stored masked and unread under no sender; none, and it is dropped.
  */
-function routeByContent(input: IngestSmsInput, places: Places, timeZone: string): Route | null {
+function routeByContent(input: IngestSmsInput, places: Places, timeZone: string): Route | Unclaimed | null {
   const { sender } = input;
-  const sms = (as: string): StoredSms => ({
-    id: '',
-    text: input.text,
-    sender: as,
-    receivedAt: input.receivedAt,
-  });
   if (parserBySender(sender) !== null || isNumberShapedSender(sender)) return null;
-  const readers = registeredParsers()
+  const read = registeredParsers()
     .filter((parser) => hasStatementPlace(places, parser.bankCode))
-    .flatMap((parser) => {
+    .flatMap((parser): Route[] => {
       const [bankSender] = parser.smsSenders;
       if (bankSender === undefined) return [];
-      const parsed = parseWith(parser, sms(bankSender), timeZone);
-      return isSmsAlertType(parsed.type) ? [{ parser, parsed, learned: null, sender: bankSender }] : [];
+      const sms: StoredSms = { id: '', text: input.text, sender: bankSender, receivedAt: input.receivedAt };
+      return [{ parser, parsed: parseWith(parser, sms, timeZone), learned: null, sender: bankSender }];
     });
-  const [only, ...others] = readers;
-  return only !== undefined && others.length === 0 ? only : null;
+  const readers = read.filter((r) => isSmsAlertType(r.parsed.type));
+  if (readers.length > 0) return readers.length === 1 ? (readers[0] ?? null) : null;
+  const opened = read.filter((r) => {
+    const sms = { text: input.text, sender: r.sender, receivedAt: input.receivedAt, timeZone };
+    return (r.parser.readSmsOpening?.(sms) ?? null) !== null;
+  });
+  if (opened.length === 0) return null;
+  return opened.length === 1 ? (opened[0] ?? null) : UNCLAIMED;
 }
 
 /**
@@ -206,7 +219,7 @@ async function routeSms(
   ctx: Ctx,
   input: IngestSmsInput,
   loaded: { places: Places; profile: Profile },
-): Promise<Route | null> {
+): Promise<Route | Unclaimed | null> {
   const { sender } = input;
   const bySender = await senderReader(ctx, sender, loaded.places);
   if (bySender === null) return routeByContent(input, loaded.places, loaded.profile.timeZone);
@@ -218,8 +231,11 @@ async function routeSms(
 /**
  * Idempotent by fingerprint, and by the delivery id or the same text nearby (`seenBefore`, a
  * retry). OTPs are dropped before anything is stored, and so are security messages from a sender
- * the person bound (D-132). The sender is normalised first (`normalizeSender`), so every
- * comparison, route and stored row uses its one form. Must finish well under 1 s.
+ * the person bound (D-132). A text a plug-in could not read is stored with every digit masked but
+ * its opening's figure (D-139): a number out of place could be a one-time code, so the stored text,
+ * its fingerprint, the retry check and the text lock all use the masked text. The sender is
+ * normalised first (`normalizeSender`), so every comparison, route and stored row uses its one
+ * form. Must finish well under 1 s.
  */
 export async function ingestSms(ctx: Ctx, given: IngestSmsInput): Promise<IngestSmsResult> {
   validate(given);
@@ -237,6 +253,7 @@ export async function ingestSms(ctx: Ctx, given: IngestSmsInput): Promise<Ingest
   // D-030/D-048: a text no bank of the user's reads is never stored, not even as 'ignored'.
   const route = await routeSms(ctx, input, { places, profile });
   if (route === null) return { status: 'dropped', detail: { outcome: 'sender_not_allowed' } };
+  if ('unclaimed' in route) return storeUnclaimed(ctx, input, profile);
   const { parser, parsed, sender } = route;
   if (parsed.type === 'otp') return { status: 'dropped', detail: { outcome: 'otp' } };
   // Before the first day Nett counts: never stored, audited as the outcome only.
@@ -246,34 +263,79 @@ export async function ingestSms(ctx: Ctx, given: IngestSmsInput): Promise<Ingest
   }
 
   // Stored under the bank's sender id, so the same alert with and without a sender is one message.
-  const sms = { id: '', text: input.text, sender, receivedAt: input.receivedAt };
-  const fingerprint = await sha256Hex(
-    smsFingerprintSource(sender, input.text, input.receivedAt, input.deliveryId),
-  );
-  const seen = await seenBefore(ctx, { ...input, sender });
-  if (seen.duplicate) return { status: 'duplicate' };
-  const inserted = maybeOne(
-    await ctx.tx<{ id: string }[]>`
-      insert into nett.originals (kind, fingerprint, sender, body, received_at, via, device_id, delivery_id)
-      values ('sms', ${fingerprint}, ${sender}, ${input.text}, ${input.receivedAt}, ${input.via},
-              ${input.deviceId ?? null}, ${input.deliveryId ?? null})
-      on conflict (owner_id, fingerprint) do nothing
-      returning id`,
-  );
-  if (!inserted) return { status: 'duplicate' };
+  const unread = unreadByPlugin(route, { ...input, timeZone: profile.timeZone });
+  const body = storedSmsText(input.text, unread);
+  const stored = await insertSms(ctx, input, {
+    sender,
+    body,
+    stampedAt: unread?.opening?.stamp ?? null,
+  });
+  if (stored === null) return { status: 'duplicate' };
   const result = await processSms(
     ctx,
-    { ...sms, id: inserted.id },
-    { places, profile, parser, parsed, learned: route.learned },
+    { id: stored.id, text: body, sender, receivedAt: input.receivedAt },
+    { places, profile, parser, parsed, learned: route.learned, ...(unread === null ? {} : { unread }) },
   );
   return {
     status: 'accepted',
     detail: {
-      originalId: inserted.id,
+      originalId: stored.id,
       outcome: result.outcome,
       ...(result.transactionId === null ? {} : { transactionId: result.transactionId }),
       questionIds: result.questionIds,
-      ...(seen.deliveryIdReused ? { deliveryIdReused: true as const } : {}),
+      ...(stored.deliveryIdReused ? { deliveryIdReused: true as const } : {}),
+    },
+  };
+}
+
+/**
+ * Stores a message once: its fingerprint, then the retry check (`seenBefore`), both over the text
+ * as stored. Null when the owner already has it.
+ */
+async function insertSms(
+  ctx: Ctx,
+  input: IngestSmsInput,
+  stored: { sender: string; body: string; stampedAt: string | null },
+): Promise<{ id: string; deliveryIdReused: boolean } | null> {
+  const { sender, body } = stored;
+  const fingerprint = await sha256Hex(smsFingerprintSource(sender, body, input.receivedAt, input.deliveryId));
+  const seen = await seenBefore(ctx, { ...input, text: body, sender }, stored.stampedAt);
+  if (seen.duplicate) return null;
+  const inserted = maybeOne(
+    await ctx.tx<{ id: string }[]>`
+      insert into nett.originals (kind, fingerprint, sender, body, received_at, via, device_id, delivery_id)
+      values ('sms', ${fingerprint}, ${sender}, ${body}, ${input.receivedAt}, ${input.via},
+              ${input.deviceId ?? null}, ${input.deliveryId ?? null})
+      on conflict (owner_id, fingerprint) do nothing
+      returning id`,
+  );
+  return inserted ? { id: inserted.id, deliveryIdReused: seen.deliveryIdReused } : null;
+}
+
+/**
+ * A text two of the person's banks read the opening of (D-139): no bank is guessed and no question
+ * can name its sender, so it is stored with every digit masked, under no sender, unread and
+ * counted by Capture health.
+ */
+async function storeUnclaimed(ctx: Ctx, input: IngestSmsInput, profile: Profile): Promise<IngestSmsResult> {
+  if (beforeStart(input.receivedAt, profile)) {
+    return { status: 'dropped', detail: { outcome: 'before_start' } };
+  }
+  const unread = unclaimedText(input.text);
+  const stored = await insertSms(ctx, input, {
+    sender: UNKNOWN_SENDER,
+    body: storedSmsText(input.text, unread),
+    stampedAt: null,
+  });
+  if (stored === null) return { status: 'duplicate' };
+  await keepUnclaimed(ctx, stored.id, unread);
+  return {
+    status: 'accepted',
+    detail: {
+      originalId: stored.id,
+      outcome: 'ignored',
+      questionIds: [],
+      ...(stored.deliveryIdReused ? { deliveryIdReused: true as const } : {}),
     },
   };
 }

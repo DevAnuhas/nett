@@ -16,7 +16,7 @@ import type { StatementLayoutRequest } from '../../../src/contracts-formats.ts';
 import type { Actor } from '../../../src/db.ts';
 import { aiUnavailable } from '../../../src/errors.ts';
 import { FORMAT_SETTINGS } from '../../../src/formats/config.ts';
-import { learnStatementFormat } from '../../../src/formats/learn-statement.ts';
+import { LEARN_DEPS, learnStatementFormat } from '../../../src/formats/learn-statement.ts';
 import type { LearnDeps } from '../../../src/formats/learn-statement.ts';
 import { learnOffer } from '../../../src/formats/offer.ts';
 import type { LearnOffer } from '../../../src/formats/offer.ts';
@@ -84,6 +84,7 @@ export function deps(steps: string[], over: Partial<LearnDeps> = {}): LearnDeps 
     },
     settings: FORMAT_SETTINGS,
     clock: () => 0,
+    buildRequest: LEARN_DEPS.buildRequest,
     ...over,
   };
 }

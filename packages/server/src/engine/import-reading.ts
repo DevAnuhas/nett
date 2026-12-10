@@ -103,6 +103,8 @@ export function learnedFormat(template: { container: string; schema: number }): 
 /** What the import was handed besides the input: the file already read as a table, once. */
 export interface ReadOptions {
   table?: StatementTable;
+  /** A PDF that was read and can't be (formats/upload.ts): stored as a failed import with these words. */
+  refusal?: string;
 }
 
 export type ReadOutcome = { kind: 'read'; reading: Reading } | { kind: 'done'; result: ImportResult };
@@ -151,10 +153,16 @@ async function readLearned(
 /** The file read by a plug-in or a learned template, or the import it already ended as. */
 export async function readStatementFile(
   ctx: Ctx,
-  file: { input: ImportStatementInput; originalId: string; table?: StatementTable },
+  file: { input: ImportStatementInput; originalId: string; table?: StatementTable; refusal?: string },
   loaded: { places: Places; profile: Profile },
 ): Promise<ReadOutcome> {
   const { input, originalId } = file;
+  if (file.refusal !== undefined) {
+    return {
+      kind: 'done',
+      result: await failedImport(ctx, originalId, { bankCode: 'unknown', message: file.refusal }),
+    };
+  }
   const plugin = detectStatement(input.fileName, input.bytes);
   if (plugin === null) return readLearned(ctx, file, loaded);
   const parsed = plugin.parseStatement(input.fileName, input.bytes);

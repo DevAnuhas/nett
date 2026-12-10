@@ -4,7 +4,7 @@
  * that reads every date cell in the template's row order. Two that both fit (03/04 read either way)
  * is ambiguous, never a guess. Pure, never throws.
  */
-import { excelSerialToIsoDate, isoDate, isValidDate } from '../parsers/shared/dates.ts';
+import { excelSerialToIsoDate, isoDate, isValidDate, parseStatementDate } from '../parsers/shared/dates.ts';
 import { cellText } from '../parsers/shared/sheet.ts';
 import type { Cell } from '../parsers/shared/sheet.ts';
 
@@ -142,4 +142,21 @@ export function inferDateFormat(
   return same
     ? { ok: true, format: first.format }
     : { ok: false, reason: 'ambiguous', candidates: ordered.map((r) => r.format) };
+}
+
+/** What splits a printed period ('01/11/2026 to 30/11/2026'). */
+export const PERIOD_SPLIT = /\s+(?:to|until|-|–|—)\s+/iu;
+
+/** A printed period's two dates, in the statement's date format or any the shared parser reads. */
+export function readPeriod(
+  cell: Cell | undefined,
+  format: DateFormat,
+  date1904: boolean,
+): { start: string; end: string } | null {
+  const parts = cellText(cell).split(PERIOD_SPLIT);
+  if (parts.length !== 2) return null;
+  const read = (t: string): string | null => readDate(t, format, date1904) ?? parseStatementDate(t);
+  const start = read(parts[0] ?? '');
+  const end = read(parts[1] ?? '');
+  return start === null || end === null || end < start ? null : { start, end };
 }

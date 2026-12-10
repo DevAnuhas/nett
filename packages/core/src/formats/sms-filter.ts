@@ -9,8 +9,9 @@
  */
 import { isKnownCurrency } from '../money.ts';
 import { isOtp, withoutCodeFooters } from '../parsers/otp.ts';
+import { asciiDigits, digitsIn, isCodeLength } from '../parsers/shared/digits.ts';
 import { cleanText } from '../parsers/shared/text.ts';
-import { isDateName } from './sample.ts';
+import { isDateName } from './date-names.ts';
 
 /** Words that say money went out: the direction a wording is proven by. */
 export const OUT_WORDS =
@@ -94,10 +95,6 @@ const BREAK = '¶';
 const LINE_BREAK = /\r\n|\r|\n/gu;
 /** Brackets, quotes and sentence punctuation around a word, read past to see the word itself. */
 const AROUND = /^[(["'“‘]+|[)\]"'”’.,;:!?]+$/gu;
-/** A digit in any script ('0', '௦', '٠'), read as its ASCII digit before anything else. */
-const ANY_DIGIT = /\p{Nd}/gu;
-const ONE_DIGIT = /^\p{Nd}$/u;
-const DIGIT = /\d/gu;
 const DIGITS_ONLY = /^\d+$/u;
 const LETTER = /\p{L}/u;
 /** One mask group: 'XXXX', '****', '#', '••', or two dots or more ('...0001'). */
@@ -141,11 +138,7 @@ const MAX_DAY = 31;
 const MAX_HOUR = 23;
 const MAX_MINUTE = 59;
 const YEAR_DIGITS = 4;
-const MIN_CODE = 4;
-const MAX_CODE = 8;
 const DATE_GROUPS = 3;
-/** How far back a digit's block may start: the longest run of touching digit blocks is short. */
-const DIGIT_RUN_LIMIT = 60;
 
 /** A word as printed, and as read past its brackets and punctuation. */
 interface Word {
@@ -181,19 +174,6 @@ export interface LooseNumbers {
   sentences: readonly ScannedSentence[];
 }
 
-/** A digit's value in any script: how far it sits from its block's zero (touching blocks too). */
-function digitValue(digit: string): number {
-  const at = digit.codePointAt(0) ?? 0;
-  let before = 0;
-  while (before < DIGIT_RUN_LIMIT && ONE_DIGIT.test(String.fromCodePoint(at - before - 1))) before += 1;
-  return before % 10;
-}
-
-/** The text with every digit in ASCII: '١٤-١١-٢٠٢٦' reads '14-11-2026'. After NFKC. */
-function asciiDigits(text: string): string {
-  return text.replaceAll(ANY_DIGIT, (digit) => (DIGITS_ONLY.test(digit) ? digit : String(digitValue(digit))));
-}
-
 /** The text with its money figures blanked, so their digits are never taken for a code. */
 function withoutFigures(text: string): string {
   let out = text;
@@ -201,14 +181,6 @@ function withoutFigures(text: string): string {
     out = `${out.slice(0, f.start)}${' '.repeat(f.end - f.start)}${out.slice(f.end)}`;
   }
   return out;
-}
-
-function digitsIn(word: string): number {
-  return word.match(DIGIT)?.length ?? 0;
-}
-
-function isCodeLength(digits: number): boolean {
-  return digits >= MIN_CODE && digits <= MAX_CODE;
 }
 
 function inRange(part: string, max: number, min = 1): boolean {

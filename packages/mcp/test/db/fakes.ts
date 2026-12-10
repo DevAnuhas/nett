@@ -59,9 +59,9 @@ export function fakeUseCases(over: Overrides = {}): UseCases {
     imports: {
       getImportStatus: notImplemented,
       getImport: notImplemented,
-      importStatement: notImplemented,
       ...over.imports,
     },
+    formats: { submitStatement: notImplemented, ...over.formats },
     entries: {
       addTransaction: notImplemented,
       recordCashCount: notImplemented,
@@ -414,8 +414,8 @@ export function sampleUseCases(): UseCases {
     imports: {
       getImportStatus: async () => ({ trackFrom: '2026-11-01', imports: [SAMPLE_IMPORT], accounts: [] }),
       getImport: async () => SAMPLE_IMPORT,
-      importStatement: async () => SAMPLE_IMPORT,
     },
+    formats: { submitStatement: async () => ({ kind: 'imported', result: SAMPLE_IMPORT }) },
     entries: {
       addTransaction: async () => SAMPLE_DETAIL,
       recordCashCount: async () => ({

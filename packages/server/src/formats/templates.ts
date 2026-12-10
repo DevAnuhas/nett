@@ -4,6 +4,7 @@
  */
 import { sha256Hex } from '@nett/core/reconcile/index.ts';
 import { DATE_FORMATS } from '@nett/core/formats/dates.ts';
+import { PDF_READER } from '@nett/core/formats/pdf-table.ts';
 import { STATEMENT_TEMPLATE_SCHEMA } from '@nett/core/formats/statement-template.ts';
 import type { StatementTemplate, TemplateDraft } from '@nett/core/formats/statement-template.ts';
 import { locateHeader } from '@nett/core/formats/apply.ts';
@@ -40,7 +41,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function isStatementTemplate(value: unknown, schema: number): value is StatementTemplate {
   if (schema !== STATEMENT_TEMPLATE_SCHEMA || !isRecord(value)) return false;
   const { header, columns, amount, labels, dateFormat } = value;
+  // A PDF template's columns count the cells of one reader: no other reads it (§3.2).
+  const readable = value.container !== 'pdf_text' || value.reader === PDF_READER;
   return (
+    readable &&
     value.schema === STATEMENT_TEMPLATE_SCHEMA &&
     Array.isArray(header) &&
     header.every((h) => typeof h === 'string') &&
@@ -52,6 +56,20 @@ export function isStatementTemplate(value: unknown, schema: number): value is St
     typeof dateFormat === 'string' &&
     DATE_FORMATS.some((f) => f === dateFormat)
   );
+}
+
+/**
+ * Whether the person has a saved PDF layout this reader can use: then a PDF is opened even with
+ * learning off (§2.5). A layout another reader version made reads nothing, so it opens nothing.
+ */
+export async function hasPdfLayout(ctx: Ctx): Promise<boolean> {
+  const rows = await ctx.tx<{ found: boolean }[]>`
+    select exists (
+      select 1 from nett.learned_formats
+      where kind = 'statement' and status = 'active' and template ->> 'container' = 'pdf_text'
+        and template ->> 'reader' = ${PDF_READER}
+    ) as found`;
+  return rows[0]?.found === true;
 }
 
 /** The person's active statement templates, oldest first (the first that matches a file wins). */
@@ -67,11 +85,17 @@ export async function activeStatementTemplates(ctx: Ctx): Promise<TemplateRow[]>
   );
 }
 
-/** One layout, one key: the container, the CSV delimiter and the header labels. */
+/** One layout, one key: the container, the CSV delimiter, a PDF's reader, and the header labels. */
 export async function layoutKey(
-  template: Pick<TemplateDraft, 'container' | 'delimiter' | 'header'>,
+  template: Pick<TemplateDraft, 'container' | 'delimiter' | 'header' | 'reader'>,
 ): Promise<string> {
-  return sha256Hex(JSON.stringify([template.container, template.delimiter, template.header]));
+  const { container, delimiter, header } = template;
+  // A spreadsheet's key is as it always was; a PDF's names the reader that made its cells.
+  const parts =
+    container === 'pdf_text'
+      ? [container, delimiter, template.reader ?? null, header]
+      : [container, delimiter, header];
+  return sha256Hex(JSON.stringify(parts));
 }
 
 export interface SaveActive {

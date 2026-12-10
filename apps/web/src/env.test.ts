@@ -94,3 +94,15 @@ describe('databaseUrlProblem', () => {
     ).toBe('postgresql://nett_app:synthetic@db.example.test:5432/postgres');
   });
 });
+
+describe('the server environment’s secret key', () => {
+  it('is trimmed, as the functions trim theirs, so a pasted newline can’t change the PDF function’s key', () => {
+    const env = parseServerEnv({
+      NEXT_PUBLIC_SUPABASE_URL: 'https://project.example.test',
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_synthetic',
+      SUPABASE_SECRET_KEY: ' sb_secret_synthetic\n',
+      DATABASE_URL: 'postgresql://nett_app:synthetic@db.example.test:5432/postgres',
+    });
+    expect(env.SUPABASE_SECRET_KEY).toBe('sb_secret_synthetic');
+  });
+});

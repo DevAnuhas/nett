@@ -14,6 +14,36 @@ export type { Cell } from '../parsers/shared/sheet.ts';
 
 export type TableContainer = 'csv' | 'xlsx' | 'pdf_text';
 
+/** Why a PDF can't be read (§7.1–§7.3), each with its own words for the person (server formats/upload.ts). */
+export const PDF_FAILURES = [
+  'locked',
+  'wrong_password',
+  'too_many_pages',
+  'picture',
+  'unreadable',
+  'scan',
+  'mixed',
+  'hidden_text',
+  'no_text',
+  'blank_page',
+] as const;
+
+export type PdfFailure = (typeof PDF_FAILURES)[number];
+
+/** What the PDF reader found besides the cells (pdf-table.ts), by row of the one sheet. */
+export interface PdfFacts {
+  /** Where each page's rows start. */
+  pageStarts: number[];
+  /** The table heading's first appearance, or null. */
+  headingRow: number | null;
+  /** Rows with an item across a column's edge: held inside the table. */
+  unclearRows: number[];
+  /** Rows printed at the bottom of two or more pages with amounts and no date: page totals to check. */
+  pageTotalRows: number[];
+  /** Lines and blank pages left out, each after a row; `couldHidePayment` when it held a number other than a page number. */
+  dropped: { page: number; afterRow: number; couldHidePayment: boolean }[];
+}
+
 export interface StatementTable {
   container: TableContainer;
   /** The CSV field separator; null for other containers. */
@@ -22,11 +52,16 @@ export interface StatementTable {
   date1904: boolean;
   /** Every sheet (a CSV or PDF is one) as rows of cells. */
   sheets: Cell[][][];
+  /** The version of what made a PDF's cells (`pdf-1`); null for CSV and spreadsheets. */
+  reader: string | null;
+  /** A PDF's facts; null for CSV and spreadsheets. */
+  pdf: PdfFacts | null;
 }
 
 export type TableResult =
   | { ok: true; table: StatementTable }
-  | { ok: false; error: 'empty' | 'too_large' | 'unsupported' | 'unreadable'; detail: string };
+  | { ok: false; error: 'empty' | 'too_large' | 'unsupported' | 'unreadable'; detail: string }
+  | { ok: false; error: 'pdf'; failure: PdfFailure; detail: string };
 
 const DELIMITERS: readonly CsvDelimiter[] = [',', ';', '\t'];
 const DELIMITER_SAMPLE_LINES = 40;
@@ -108,9 +143,37 @@ export function readSpreadsheetTable(bytes: Uint8Array): TableResult {
         date1904: book.date1904,
         // A hidden sheet is not what the person sees: never sampled, never matched.
         sheets: book.sheets.filter((_, i) => book.hidden[i] !== true),
+        reader: null,
+        pdf: null,
       },
     };
   } catch (error) {
     return { ok: false, error: 'unreadable', detail: error instanceof Error ? error.message : String(error) };
   }
+}
+
+/** A heading is looked for, and learned, only in the first this many rows: of a sheet, or of a PDF's page. */
+export const HEADER_SEARCH_ROWS = 60;
+
+/** True when a row of a sheet is inside its heading window: 60 rows of the sheet, or of the row's page in a PDF. */
+export function inHeaderWindow(table: StatementTable, row: number): boolean {
+  if (table.pdf === null) return row < HEADER_SEARCH_ROWS;
+  const start = table.pdf.pageStarts.findLast((s) => s <= row) ?? 0;
+  return row - start < HEADER_SEARCH_ROWS;
+}
+
+function sameLabels(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** The first row equal to the header within the heading window of any sheet. */
+export function locateHeader(
+  header: readonly string[],
+  table: StatementTable,
+): { sheet: number; row: number } | null {
+  for (const [sheet, rows] of table.sheets.entries()) {
+    const at = rows.findIndex((r, row) => inHeaderWindow(table, row) && sameLabels(rowLabels(r), header));
+    if (at !== -1) return { sheet, row: at };
+  }
+  return null;
 }
