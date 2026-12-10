@@ -172,6 +172,43 @@ describe('estimateSafeToSpend', () => {
     );
   });
 
+  it.each([
+    'america/new_york',
+    'AMERICA/NEW_YORK',
+    'utc',
+    'asia/calcutta',
+    '-04:00',
+    '+14:00',
+    '+05:30',
+    'Z',
+    '',
+  ])('reads %j, which is not a zone name as the database writes it, as Colombo (D-196)', (timeZone) => {
+    const today = new Date('2027-04-25T03:00:00.000Z');
+    expect(estimate(picture(), { today, timeZone })).toStrictEqual(
+      estimate(picture(), { today, timeZone: 'Asia/Colombo' }),
+    );
+  });
+
+  it.each([
+    ['Europe/Kyiv', 'Europe/Kiev'],
+    ['Asia/Kolkata', 'Asia/Calcutta'],
+    ['Etc/UTC', 'UTC'],
+    ['US/Eastern', 'America/New_York'],
+  ])('reads %s as itself, though some engines write it as %s', (name, rewritten) => {
+    // Midnight in Kyiv and London's evening: names some JavaScript engines rewrite must not fall back.
+    for (const today of [new Date('2027-04-24T21:30:00.000Z'), new Date('2027-04-25T03:00:00.000Z')]) {
+      expect(estimate(picture(), { today, timeZone: name })).toStrictEqual(
+        estimate(picture(), { today, timeZone: rewritten }),
+      );
+    }
+  });
+
+  it('reads New York as New York, so the fallback above is a real difference', () => {
+    const today = new Date('2027-04-25T03:00:00.000Z');
+    expect(estimate(picture(), { today, timeZone: 'America/New_York' }).lastPayday).toBe('2027-03-25');
+    expect(estimate(picture(), { today, timeZone: 'Asia/Colombo' }).lastPayday).toBe('2027-04-25');
+  });
+
   it('does not depend on the banks picked or the labels typed', () => {
     const plain = picture({
       institutions: [],

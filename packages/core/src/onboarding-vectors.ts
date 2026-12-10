@@ -505,6 +505,43 @@ export const ESTIMATE_VECTORS: readonly EstimateVector[] = [
     timeZone: 'Mars/Olympus',
     expected: ON_PAYDAY_25_APRIL,
   },
+  // Only an IANA name written exactly as the zone database writes it is known (D-196). JavaScript also
+  // reads offsets and any letter case; Swift's TimeZone(identifier:) does not, so both read Colombo.
+  {
+    why: 'a zone name in the wrong letter case reads as Colombo, not New York',
+    picture: usual(25),
+    today: '2027-04-25T03:00:00.000Z', // payday in Colombo, still the 24th in New York
+    timeZone: 'america/new_york',
+    expected: ON_PAYDAY_25_APRIL,
+  },
+  {
+    why: 'utc in lower case reads as Colombo, not UTC',
+    picture: usual(25),
+    today: '2027-04-24T18:30:00.000Z',
+    timeZone: 'utc',
+    expected: ON_PAYDAY_25_APRIL,
+  },
+  {
+    why: 'an offset behind UTC is not a zone name: it reads as Colombo',
+    picture: usual(25),
+    today: '2027-04-25T03:00:00.000Z',
+    timeZone: '-04:00',
+    expected: ON_PAYDAY_25_APRIL,
+  },
+  {
+    why: 'an offset ahead of UTC is not a zone name: it reads as Colombo',
+    picture: usual(25),
+    today: '2027-04-24T10:00:00.000Z', // already the 25th at +14:00, still the 24th in Colombo
+    timeZone: '+14:00',
+    expected: DAY_BEFORE_PAYDAY_25_APRIL,
+  },
+  {
+    why: 'no zone at all reads as Colombo',
+    picture: usual(25),
+    today: '2027-04-24T18:30:00.000Z',
+    timeZone: '',
+    expected: ON_PAYDAY_25_APRIL,
+  },
   // Days are calendar days in the zone, never 86,400-second intervals: a cycle across a daylight-saving
   // change is an hour short or long, and dividing its seconds would lose or gain a day.
   {

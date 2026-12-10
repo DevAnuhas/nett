@@ -385,10 +385,41 @@ export function parsePicture(input: unknown, catalog: readonly CatalogRow[]): Pi
   return { ok: true, picture: { version, institutions, payday, salary, monthly } };
 }
 
+/** The zone every platform reads when it is given no zone it knows. */
+const FALLBACK_ZONE = 'Asia/Colombo';
+/** An IANA zone name's shape: letter-led segments joined by '/'. Never an offset such as '+05:30'. */
+const ZONE_NAME = /^[A-Za-z][\w+-]*(?:\/[A-Za-z][\w+-]*)*$/u;
+
+/** The name Intl writes for a zone, or null when it does not know it. */
+function intlZoneName(timeZone: string): string | null {
+  try {
+    return new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The zone as Swift's `TimeZone(identifier:)` reads it (D-196): an IANA name exactly as the zone
+ * database writes it, else Asia/Colombo. Intl also reads offsets ('+05:30') and any letter case
+ * ('america/new_york'), so those fall back here. A name some engine rewrites to another name
+ * ('Europe/Kyiv' as 'Europe/Kiev') is no case slip and stays as it is.
+ */
+function knownZone(timeZone: string): string {
+  if (!ZONE_NAME.test(timeZone)) return FALLBACK_ZONE;
+  const written = intlZoneName(timeZone);
+  if (written === null) return FALLBACK_ZONE;
+  const caseSlip = written !== timeZone && written.toLowerCase() === timeZone.toLowerCase();
+  return caseSlip ? FALLBACK_ZONE : timeZone;
+}
+
 export interface EstimateMoment {
   /** Now. Its calendar date in `timeZone` is today. */
   today: Date;
-  /** IANA zone: the device's before sign-up, the profile's on the server. One it does not know reads as Asia/Colombo. */
+  /**
+   * IANA zone: the device's before sign-up, the profile's on the server. Anything but a name the zone
+   * database knows, written as it writes it, reads as Asia/Colombo (D-196).
+   */
   timeZone: string;
 }
 
@@ -441,7 +472,7 @@ export function estimateSafeToSpend(
 ): SafeToSpendEstimate {
   const { payday, salary } = picture;
   if (Number.isNaN(today.getTime())) throw new PlanningError('today is not a moment');
-  const date = localDate(today, timeZone);
+  const date = localDate(today, knownZone(timeZone));
   // Read before the salary, so a payday no month has is a bug even with no salary.
   const { lastPayday, nextPayday } = paydaysAround(date, payday);
   if (salary === null) return { state: 'no_salary' };

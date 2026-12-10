@@ -1935,3 +1935,12 @@ A label is checked in three places (the browser, the server, the iPhone app) and
 - **No control characters or lone surrogates** (`\p{Cc}`, `\p{Cs}`): a label is one line, and Postgres refuses NUL in text, so the save would fail at its last step.
 
 Cost: a label of emoji built from several code points each (a family, a flag) is refused before 40 symbols show on screen.
+
+## D-196 The estimate knows a time zone only by its exact IANA name
+
+`estimateSafeToSpend` must give the same date on the web, the server and the iPhone, but JavaScript's `Intl` reads more than Swift's `TimeZone(identifier:)` does: offsets (`+05:30`) and names in any letter case (`america/new_york`). So the estimate reads a zone as given only when it is shaped like an IANA name (no offsets) and `Intl` knows it, and does not write it back differing only in letter case. Anything else reads as Asia/Colombo, the fallback planning already uses for an unknown zone, and vectors pin each case. `localDate` is unchanged; the check lives in `onboarding.ts`.
+
+- **Names an engine rewrites stay as given.** V8 (Node, Deno) writes `Europe/Kyiv` as `Europe/Kiev` and `Asia/Kolkata` as `Asia/Calcutta`, and iPhones report the first of each. Requiring the written-back name to equal the input would put those people on Colombo's dates on the server, so only a difference in letter case counts as a slip.
+- **Known limit:** a name that is both mistyped in case and rewritten by the engine (`europe/kyiv`) is read as Kyiv by V8 and as Colombo by Swift. Devices report names as their zone database writes them, so such a value only comes from a bug.
+
+Cost: one `Intl` lookup per estimate.
