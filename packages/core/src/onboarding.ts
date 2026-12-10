@@ -6,8 +6,8 @@
  */
 import type { InstitutionKind } from './institutions.ts';
 import { add, money, parseAmount, sumMoney, truncateToWholeMajor } from './money.ts';
-import { paydayIn, proposeSavings } from './planning/cycle.ts';
-import { addMonths, daysBetween, localDate, monthStart, PlanningError } from './planning/dates.ts';
+import { paydaysAround, proposeSavings } from './planning/cycle.ts';
+import { daysBetween, localDate, PlanningError } from './planning/dates.ts';
 import { truncDiv } from './planning/safe-to-spend.ts';
 import type { Minor, Money } from './types.ts';
 
@@ -411,19 +411,6 @@ export type SafeToSpendEstimate =
       assumedSpent: Money;
     };
 
-/** The payday in the month that `firstOfMonth` starts. */
-function paydayInMonthOf(firstOfMonth: string, payday: number): string {
-  return paydayIn(Number(firstOfMonth.slice(0, 4)), Number(firstOfMonth.slice(5, 7)), payday);
-}
-
-function paydaysAround(today: string, payday: number): { lastPayday: string; nextPayday: string } {
-  const thisMonth = monthStart(today);
-  const thisMonths = paydayInMonthOf(thisMonth, payday);
-  return thisMonths <= today
-    ? { lastPayday: thisMonths, nextPayday: paydayInMonthOf(addMonths(thisMonth, 1), payday) }
-    : { lastPayday: paydayInMonthOf(addMonths(thisMonth, -1), payday), nextPayday: thisMonths };
-}
-
 /** salary − every payment − savings (a percent rounds down to the rupee, as the plan's proposal does). */
 function leftoverOf(salary: Money, monthly: readonly MonthlyItem[]): Money {
   const payments = sumMoney(
@@ -453,13 +440,11 @@ export function estimateSafeToSpend(
   { today, timeZone }: EstimateMoment,
 ): SafeToSpendEstimate {
   const { payday, salary } = picture;
-  if (!Number.isInteger(payday) || payday < PAYDAY.min || payday > PAYDAY.max) {
-    throw new PlanningError(`payday must be ${PAYDAY.min}-${PAYDAY.max}: ${payday}`);
-  }
   if (Number.isNaN(today.getTime())) throw new PlanningError('today is not a moment');
-  if (salary === null) return { state: 'no_salary' };
   const date = localDate(today, timeZone);
+  // Read before the salary, so a payday no month has is a bug even with no salary.
   const { lastPayday, nextPayday } = paydaysAround(date, payday);
+  if (salary === null) return { state: 'no_salary' };
   const cycleDays = daysBetween(lastPayday, nextPayday);
   const daysLeft = daysBetween(date, nextPayday);
   const leftover = leftoverOf(salary, picture.monthly);

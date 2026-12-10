@@ -15,8 +15,7 @@ export const MAX_CYCLE_DAYS = 45;
 
 const DATE_PARTS = /^(?<year>\d{4})-(?<month>\d{2})-\d{2}$/u;
 
-/** The payday in a month: `expectedDay`, or the month's last day when the month is shorter (31 → 28 Feb). */
-export function paydayIn(year: number, month: number, expectedDay: number): string {
+function paydayIn(year: number, month: number, expectedDay: number): string {
   const day = Math.min(expectedDay, daysInMonth(year, month));
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
@@ -25,6 +24,12 @@ function monthIndex(date: string): number {
   const g = DATE_PARTS.exec(date)?.groups;
   if (!g) throw new PlanningError(`not a date: ${JSON.stringify(date)}`);
   return Number(g.year) * 12 + Number(g.month) - 1;
+}
+
+function assertExpectedDay(expectedDay: number): void {
+  if (!Number.isInteger(expectedDay) || expectedDay < 1 || expectedDay > 31) {
+    throw new PlanningError(`expected day must be 1-31: ${expectedDay}`);
+  }
 }
 
 function paydayAt(index: number, expectedDay: number): string {
@@ -39,9 +44,7 @@ function paydayAt(index: number, expectedDay: number): string {
  * still makes a month-long cycle.
  */
 export function nextPayday(startsOn: string, expectedDay: number): string {
-  if (!Number.isInteger(expectedDay) || expectedDay < 1 || expectedDay > 31) {
-    throw new PlanningError(`expected day must be 1-31: ${expectedDay}`);
-  }
+  assertExpectedDay(expectedDay);
   const here = monthIndex(startsOn);
   let anchor = here - 1;
   let best = Number.POSITIVE_INFINITY;
@@ -53,6 +56,24 @@ export function nextPayday(startsOn: string, expectedDay: number): string {
     }
   }
   return paydayAt(anchor + 1, expectedDay);
+}
+
+/**
+ * The paydays around `today` for a payday on `expectedDay` of every month (clamped to short months):
+ * the most recent on or before today, and the first after it. Unlike nextPayday, which places an
+ * income that may land early or late, this reads the calendar only: onboarding's estimate and its
+ * typed pay cycle (docs/onboarding.md §3-4).
+ */
+export function paydaysAround(
+  today: string,
+  expectedDay: number,
+): { lastPayday: string; nextPayday: string } {
+  assertExpectedDay(expectedDay);
+  const here = monthIndex(today);
+  const thisMonths = paydayAt(here, expectedDay);
+  return thisMonths <= today
+    ? { lastPayday: thisMonths, nextPayday: paydayAt(here + 1, expectedDay) }
+    : { lastPayday: paydayAt(here - 1, expectedDay), nextPayday: thisMonths };
 }
 
 export interface CycleEndInput {

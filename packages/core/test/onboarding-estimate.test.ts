@@ -12,7 +12,7 @@ import {
   daysBetween,
   daysInMonth,
   fromEpochDay,
-  paydayIn,
+  paydaysAround,
   PlanningError,
 } from '../src/planning/index.ts';
 
@@ -46,18 +46,39 @@ function estimate(p: OnboardingPicture, at: { today: Date; timeZone: string }) {
   return result;
 }
 
-describe('paydayIn (the clamp the estimate shares with pay cycles)', () => {
-  it('is the payday itself in a month that has it', () => {
-    expect(paydayIn(2027, 3, 31)).toBe('2027-03-31');
-    expect(paydayIn(2027, 1, 1)).toBe('2027-01-01');
+const around = (lastPayday: string, nextPayday: string) => ({ lastPayday, nextPayday });
+
+describe('paydaysAround (cycle.ts: the paydays the estimate and the typed cycle share)', () => {
+  it('finds the payday on or before today and the one after it', () => {
+    expect(paydaysAround('2027-03-10', 25)).toStrictEqual(around('2027-02-25', '2027-03-25'));
+    expect(paydaysAround('2027-03-26', 25)).toStrictEqual(around('2027-03-25', '2027-04-25'));
   });
 
-  it('is the last day of a month that lacks it', () => {
-    expect(paydayIn(2027, 2, 29)).toBe('2027-02-28');
-    expect(paydayIn(2027, 2, 31)).toBe('2027-02-28');
-    expect(paydayIn(2028, 2, 29)).toBe('2028-02-29');
-    expect(paydayIn(2028, 2, 31)).toBe('2028-02-29');
-    expect(paydayIn(2027, 4, 31)).toBe('2027-04-30');
+  it('counts today as the last payday on payday itself', () => {
+    expect(paydaysAround('2027-03-25', 25)).toStrictEqual(around('2027-03-25', '2027-04-25'));
+    expect(paydaysAround('2027-01-01', 1)).toStrictEqual(around('2027-01-01', '2027-02-01'));
+  });
+
+  it('takes the last day of a month that lacks the payday', () => {
+    expect(paydaysAround('2027-02-28', 31)).toStrictEqual(around('2027-02-28', '2027-03-31'));
+    expect(paydaysAround('2027-02-27', 30)).toStrictEqual(around('2027-01-30', '2027-02-28'));
+    expect(paydaysAround('2028-02-28', 29)).toStrictEqual(around('2028-01-29', '2028-02-29'));
+    expect(paydaysAround('2027-04-20', 31)).toStrictEqual(around('2027-03-31', '2027-04-30'));
+  });
+
+  it('crosses the end of a year either way', () => {
+    expect(paydaysAround('2027-01-05', 25)).toStrictEqual(around('2026-12-25', '2027-01-25'));
+    expect(paydaysAround('2026-12-31', 31)).toStrictEqual(around('2026-12-31', '2027-01-31'));
+  });
+
+  it('refuses a payday no month has, as a bug', () => {
+    for (const payday of [0, 32, 1.5, Number.NaN]) {
+      expect(() => paydaysAround('2027-03-10', payday)).toThrow(PlanningError);
+    }
+  });
+
+  it('refuses a day that is not one, as a bug', () => {
+    expect(() => paydaysAround('10/03/2027', 25)).toThrow(PlanningError);
   });
 });
 
@@ -165,12 +186,10 @@ describe('estimateSafeToSpend', () => {
     );
   });
 
-  it('refuses a payday no picture can have, as a bug', () => {
-    for (const payday of [0, 32, 1.5]) {
-      expect(() => estimateSafeToSpend(picture({ payday }), colomboNoon('2027-04-10'))).toThrow(
-        PlanningError,
-      );
-    }
+  it.each([0, 32, 1.5])('refuses payday %j, which no picture can have, as a bug, salary or not', (payday) => {
+    const at = colomboNoon('2027-04-10');
+    expect(() => estimateSafeToSpend(picture({ payday }), at)).toThrow(PlanningError);
+    expect(() => estimateSafeToSpend(picture({ payday, salary: null }), at)).toThrow(PlanningError);
   });
 
   it('refuses a moment that is not one, as a bug', () => {
@@ -315,7 +334,8 @@ describe('estimateSafeToSpend: the money, for every picture', () => {
         integer({ min: 2000, max: 2099 }),
         integer({ min: 1, max: 12 }),
         (p, year, month) => {
-          const day = paydayIn(year, month, p.payday);
+          // The payday in that month, worked out apart from the code under test.
+          const day = `${year}-${String(month).padStart(2, '0')}-${String(Math.min(p.payday, daysInMonth(year, month))).padStart(2, '0')}`;
           const r = estimate(p, colomboNoon(day));
           expect(r.lastPayday).toBe(day);
           expect(r.daysLeft).toBe(r.cycleDays);
