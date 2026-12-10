@@ -4,12 +4,16 @@
  * move lands in the next test. This finds each describe block (at any depth), and the file's own
  * top-level tests, that may open one but whose afterEach hooks never settle focus.
  *
- * It reads each file's syntax tree from TypeScript's own parser (7.x runs it in its native compiler:
- * one process for the whole batch), so strings, regular expressions, comments and JSX text are
- * never mistaken for code. A file that does not parse is a finding of its own, "(unreadable)". It
- * imports `typescript/unstable/*`, so `typescript` stays pinned to an exact version (DECISIONS).
+ * It reads each file's syntax tree from TypeScript's own parser (`./syntax`: 7.x runs it in its
+ * native compiler, one process for the whole batch), so strings, regular expressions, comments and
+ * JSX text are never mistaken for code. A file that does not parse is a finding of its own,
+ * "(unreadable)". It imports `typescript/unstable/*`, so `typescript` stays pinned to an exact
+ * version (DECISIONS).
  *
- * Blocks and tests: bare `describe`, `it` and `test` calls, with their chains (`.each`, `.for`,
+ * Vitest's names: `describe`, `it`, `test` and the hooks, bare (vitest's globals), imported under
+ * another name (`beforeEach as setup`) or through a namespace import (`vitest.describe`).
+ *
+ * Blocks and tests: `describe`, `it` and `test` calls, with their chains (`.each`, `.for`,
  * `.skipIf`, `.runIf`, a tagged-template `.each`), and the file's own names for them (`const
  * sheetTest = test.extend(…)`); a method that shares the name is not one. A body may be passed by
  * reference: `describe('t', suite)` reads the file's function `suite` as the describe's body, and
@@ -34,8 +38,9 @@
  * included; in the file, only its tests and before hooks do.
  *
  * Settles focus: an afterEach of the block, of a block around it, or of the file, is
- * `afterSheetTest`, or awaits it, or awaits `focusReturned` or `sheetsClosed` after a `cleanup()` of
- * its own. Each of those is a direct statement of the hook (`await f();`, `return f();`, `() => f()`)
+ * `afterSheetTest`, or awaits it, or awaits `focusReturned` or `sheetsClosed` after its last
+ * `cleanup()` (the last anywhere in the hook, a condition or a callback included). That cleanup and
+ * each of those calls is a direct statement of the hook (`await f();`, `return f();`, `() => f()`)
  * with no early exit before it: a call the hook does not wait for, or one in a condition, a loop or a
  * callback, does not count. Settling before the unmount, or in a separate hook, does not count:
  * Vitest runs after hooks last registered first. Those names count only as imported from
@@ -45,8 +50,9 @@
  * Known limits. These flag a block that may in fact settle:
  * - Names are matched by name, not by scope. A function's afterEach hooks count, and it settles,
  *   only when its name is bound once in the file (its overloads and implementation are one); any
- *   other binding of the name (a function, a variable, a parameter, a destructured name, an import)
- *   means neither counts. A name opens if anything of the file's bound to it does.
+ *   other binding of the name (a function, a variable, a parameter, a destructured name, an import),
+ *   or any assignment to it after its declaration (`td = …`, `[td] = …`, `for (td of …)`), means
+ *   neither counts. A name opens if anything of the file's bound to it does.
  * - An afterEach that is not a direct statement of its block (in a loop, `forEach(suite)`, a
  *   condition, after an early `return`) counts for no block, and a before hook opens even where it
  *   may never run (`if (false) beforeEach(…)`).
@@ -55,7 +61,12 @@
  *
  * These miss a block that opens one:
  * - A helper imported from another file is not read (lib/testing/sheet's names aside), except as a
- *   describe's body (above).
+ *   describe's body (above). Wrapping one (`describe('t', () => { sharedSuite(); })`, or a function
+ *   of the file's that calls it) sidesteps that report; `describe('t', sharedSuite)` is caught.
+ * - A lib/testing/sheet name rebound in a nested scope is still trusted as the import:
+ *   `const afterSheetTest = () => {}`, a `({ afterSheetTest }) =>` parameter, a function with a
+ *   parameter named like one (`async function settleWith(focusReturned) { … }`), or a namespace
+ *   shadowed by a parameter. Lint's `no-shadow` rejects each of these.
  * - An overlay inside a component of another name (`RevokeButton`, `DateRangeFilter`, `CountCash`),
  *   opened by a click and never queried by role.
  * - A constant is followed one step, and not from inside a template or a join (`` `${DIALOG} li` ``).
@@ -72,23 +83,22 @@ import {
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
-  isImportDeclaration,
   isJsxOpeningElement,
   isJsxSelfClosingElement,
-  isNamedImports,
-  isNamespaceImport,
+  isPropertyAccessExpression,
+  isTaggedTemplateExpression,
   isVariableDeclaration,
 } from 'typescript/unstable/ast/is';
-import { createVirtualFileSystem } from 'typescript/unstable/fs';
-import { API } from 'typescript/unstable/sync';
 import { lineAt } from './native-controls';
 import {
   bindingCounts,
   calleeName,
-  chainRoot,
   childrenOf,
+  importedNames,
   isDeclarationName,
   isFunction,
+  lastCall,
+  readFiles,
   referenceName,
   statementsOf,
   stepsOf,
@@ -131,19 +141,12 @@ const TEST_API: ReadonlySet<string> = new Set(['describe', 'it', 'test']);
 const AFTER = 'afterEach';
 const BEFORE: ReadonlySet<string> = new Set(['beforeEach', 'beforeAll']);
 const HOOKS: ReadonlySet<string> = new Set([AFTER, 'afterAll', ...BEFORE]);
+/** vitest's names this reads: its tests and its hooks. */
+const VITEST_NAMES = [...TEST_API, ...HOOKS];
 /** lib/testing/sheet, as a path in the web app (`@/` is apps/web/src). */
 const SHEET_MODULE = '/apps/web/src/lib/testing/sheet';
 /** Its names this reads, for a namespace import of it (`sheet.afterSheetTest`). */
 const SHEET_EXPORTS = ['afterSheetTest', 'focusReturned', 'sheetsClosed', 'stubViewport'];
-
-/** Where the parser's virtual project lives, and its config. */
-const VIRTUAL_ROOT = '/guard';
-const TSCONFIG = `${VIRTUAL_ROOT}/tsconfig.json`;
-
-/** A test file's path (as the web test project sees it) in the virtual project. */
-function virtualPath(path: string): string {
-  return `${VIRTUAL_ROOT}/${path.replace(/^\/+/u, '')}`;
-}
 
 /** `/a/b/c.test.ts` + `../d` → `/a/d`: a module specifier resolved against the file it is in. */
 function resolveSpecifier(from: string, specifier: string): string {
@@ -164,24 +167,35 @@ function resolveSpecifier(from: string, specifier: string): string {
  * stubViewport (and so on for each name this reads).
  */
 function sheetImports(file: Parsed): Map<string, string> {
-  const names = new Map<string, string>();
-  for (const statement of childrenOf(file.tree)) {
-    if (!isImportDeclaration(statement)) continue;
-    const from = stringValue(statement.moduleSpecifier);
-    const bindings = statement.importClause?.namedBindings;
-    if (from === undefined || bindings === undefined || resolveSpecifier(file.path, from) !== SHEET_MODULE) {
-      continue;
-    }
-    if (isNamedImports(bindings)) {
-      for (const element of bindings.elements) {
-        names.set(element.name.text, (element.propertyName ?? element.name).text);
-      }
-    }
-    if (isNamespaceImport(bindings)) {
-      for (const exported of SHEET_EXPORTS) names.set(`${bindings.name.text}.${exported}`, exported);
-    }
+  return importedNames(
+    file,
+    (specifier) => resolveSpecifier(file.path, specifier) === SHEET_MODULE,
+    SHEET_EXPORTS,
+  );
+}
+
+/**
+ * The file's names for vitest's tests and hooks, each → the one it stands for: the bare names
+ * (vitest's globals), and each imported under another (`beforeEach as setup`, `vitest.describe`).
+ */
+function vitestNames(file: Parsed): Map<string, string> {
+  const names = new Map(VITEST_NAMES.map((name) => [name, name]));
+  for (const [local, name] of importedNames(file, (specifier) => specifier === 'vitest', VITEST_NAMES)) {
+    names.set(local, name);
   }
   return names;
+}
+
+/**
+ * Which of `apis` a call chain is made with: `describe.each(x)(…)` → describe, `vitest.it.each(…)` →
+ * it, `sheetTest(…)` → test; `pattern.test(…)` → none.
+ */
+function apiKind(apis: ReadonlyMap<string, string>, callee: Node): string | undefined {
+  const named = apis.get(referenceName(callee) ?? '');
+  if (named !== undefined) return named;
+  if (isPropertyAccessExpression(callee) || isCallExpression(callee)) return apiKind(apis, callee.expression);
+  if (isTaggedTemplateExpression(callee)) return apiKind(apis, callee.tag);
+  return undefined;
 }
 
 /**
@@ -216,15 +230,19 @@ function ownDeclarations(file: Parsed): Map<string, Node[]> {
 }
 
 /**
- * The names tests and describes are written with, each → the one it stands for: describe, it and
- * test, and the file's own names for them (`const sheetTest = test.extend(…)`), to a fixed point.
+ * The names tests and describes are written with, each → the one it stands for: vitest's names for
+ * describe, it and test, and the file's own names for them (`const sheetTest = test.extend(…)`), to
+ * a fixed point.
  */
-function apiNames(values: ReadonlyMap<string, readonly Node[]>): Map<string, string> {
-  const names = new Map([...TEST_API].map((name) => [name, name]));
+function apiNames(
+  values: ReadonlyMap<string, readonly Node[]>,
+  named: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const names = new Map([...named].filter(([, name]) => TEST_API.has(name)));
   for (let changed = true; changed;) {
     changed = false;
     for (const [name, nodes] of values) {
-      const kinds = new Set(nodes.map((node) => names.get(chainRoot(node) ?? '')));
+      const kinds = new Set(nodes.map((node) => apiKind(names, node)));
       const [kind] = kinds;
       if (!names.has(name) && kinds.size === 1 && kind !== undefined) {
         names.set(name, kind);
@@ -249,6 +267,8 @@ interface Scan extends Names {
   /** How many times each name is bound in the file (a function counts by name only when once). */
   bindings: ReadonlyMap<string, number>;
   functionNodes: ReadonlySet<Node>;
+  /** Its names for vitest's tests and hooks, and for tests and describes (its own included). */
+  vitest: ReadonlyMap<string, string>;
   apis: ReadonlyMap<string, string>;
   openers: ReadonlySet<string>;
 }
@@ -262,15 +282,19 @@ interface Settlers {
 
 /**
  * Whether `hook`, an afterEach's argument or a function, ends a sheet test in full: it is a teardown,
- * or awaits one, or awaits a settle call after a `cleanup()`. Each as a direct statement of its own.
+ * or awaits one, or awaits a settle call after its last `cleanup()`. That cleanup (the last anywhere in
+ * the hook) and each of those calls must be a direct statement of its own.
  */
 function endsInFull(hook: Node, known: Settlers): boolean {
   if (!isFunction(hook)) return known.teardown.has(referenceName(hook) ?? '');
   const steps = stepsOf(hook);
   if (steps.some((step) => step.awaited && known.teardown.has(step.name))) return true;
-  const cleanup = steps.findIndex((step) => step.name === 'cleanup');
+  const unmount = steps.findLastIndex((step) => step.name === 'cleanup');
+  const lastCleanup = lastCall(hook, 'cleanup');
   return (
-    cleanup !== -1 && steps.slice(cleanup + 1).some((step) => step.awaited && known.settle.has(step.name))
+    lastCleanup !== undefined &&
+    steps[unmount]?.call === lastCleanup &&
+    steps.slice(unmount + 1).some((step) => step.awaited && known.settle.has(step.name))
   );
 }
 
@@ -384,6 +408,7 @@ function boundOnce(scan: Scan, name: string): boolean {
 /** Everything about one parsed file that the walk reads. */
 function scanOf(file: Parsed): Scan {
   const values = ownDeclarations(file);
+  const vitest = vitestNames(file);
   const names: Names = { file, imports: sheetImports(file), values };
   const functions = new Map(
     [...values]
@@ -395,7 +420,8 @@ function scanOf(file: Parsed): Scan {
     functions,
     functionNodes: new Set([...functions.values()].flat()),
     bindings: bindingCounts(file),
-    apis: apiNames(values),
+    vitest,
+    apis: apiNames(values, vitest),
     openers: openingValues(names),
   };
 }
@@ -442,7 +468,7 @@ function testApiCall(
   node: Node,
 ): { kind: string; title: string; body: Node } | undefined {
   if (!isCallExpression(node)) return undefined;
-  const kind = apis.get(chainRoot(node.expression) ?? '');
+  const kind = apiKind(apis, node.expression);
   const { arguments: args } = node;
   const inline = args.findLast((argument) => isArrowFunction(argument) || isFunctionExpression(argument));
   const body = inline ?? (args.length >= 2 ? args.at(-1) : undefined);
@@ -451,13 +477,15 @@ function testApiCall(
   return { kind, title: stringValue(first) ?? (first === undefined ? '' : textOf(file, first)), body };
 }
 
-/** A hook call: which hook, and what it runs. */
-function hookOf(node: Node): { name: string; argument: Node } | undefined {
-  if (!isCallExpression(node) || !isIdentifier(node.expression) || !HOOKS.has(node.expression.text)) {
-    return undefined;
-  }
+/** A hook call, under any of the file's names for vitest's hooks: which hook, and what it runs. */
+function hookOf(
+  node: Node,
+  named: ReadonlyMap<string, string>,
+): { name: string; argument: Node } | undefined {
+  if (!isCallExpression(node)) return undefined;
+  const name = named.get(referenceName(node.expression) ?? '');
   const [argument] = node.arguments;
-  return argument === undefined ? undefined : { name: node.expression.text, argument };
+  return name === undefined || !HOOKS.has(name) || argument === undefined ? undefined : { name, argument };
 }
 
 /** Where the walk is: the block it fills, whether signs count there, and the functions it came through. */
@@ -515,7 +543,7 @@ function note(scan: Scan, node: Node, place: Place, what: { isTest: boolean; dir
   const { block } = place;
   const at = node.getStart(scan.file.tree);
   if (what.isTest && (block.firstTest === undefined || at < block.firstTest)) block.firstTest = at;
-  const hook = hookOf(node);
+  const hook = hookOf(node, scan.vitest);
   if (hook?.name === AFTER && what.direct) block.after.push(hook.argument);
   if (hook !== undefined && BEFORE.has(hook.name)) block.before.push(hook.argument);
   const counts = place.counts || what.isTest || (hook !== undefined && BEFORE.has(hook.name));
@@ -592,70 +620,25 @@ function judge(file: Parsed): UnsettledBlock[] {
 
 /**
  * The findings for each of `files` (path → source; a path as the web app's test project sees it,
- * e.g. `/apps/web/src/…/x.test.tsx`), read by one run of TypeScript's parser.
+ * e.g. `/apps/web/src/…/x.test.tsx`), read by one run of TypeScript's parser. A file that does not
+ * parse is a finding of its own, "(unreadable)", at the parser's first error.
  */
 export function findUnsettledSheetTestsInFiles(
   files: Readonly<Record<string, string>>,
 ): Record<string, UnsettledBlock[]> {
-  const tsconfig = {
-    compilerOptions: {
-      jsx: 'preserve',
-      noLib: true,
-      noResolve: true,
-      types: [],
-      target: 'esnext',
-      module: 'esnext',
-    },
-    files: Object.keys(files).map((path) => virtualPath(path)),
-  };
-  const fs = createVirtualFileSystem({
-    [TSCONFIG]: JSON.stringify(tsconfig),
-    ...Object.fromEntries(Object.entries(files).map(([path, text]) => [virtualPath(path), text])),
-  });
-  const api = new API({ cwd: VIRTUAL_ROOT, fs });
-  try {
-    const findings = readAll(api, files);
-    api.close();
-    return findings;
-  } catch (error) {
-    closeAfterFailure(api);
-    throw error;
-  }
-}
-
-/**
- * Closes the parser after a failure, keeping that failure the one reported. When the compiler process
- * has died, `close()` itself throws (releasing its snapshots needs the process) before it closes the
- * client: so its error is dropped, and the client underneath is closed all the same, so the process's
- * pipes do not outlive the test. (`client` is the API's private field; this reaches it on purpose.)
- */
-export function closeAfterFailure(api: { close: () => void }): void {
-  try {
-    api.close();
-  } catch {
-    const client: unknown = Reflect.get(api, 'client');
-    if (isClosable(client)) client.close();
-  }
-}
-
-function isClosable(value: unknown): value is { close: () => void } {
-  return typeof value === 'object' && value !== null && typeof Reflect.get(value, 'close') === 'function';
-}
-
-/** Each file's findings, from one snapshot of the virtual project. */
-function readAll(api: API, files: Readonly<Record<string, string>>): Record<string, UnsettledBlock[]> {
-  const [project] = api.updateSnapshot({ openProjects: [TSCONFIG] }).getProjects();
-  if (project === undefined) throw new Error('TypeScript opened no project for the files');
-  return Object.fromEntries(
-    Object.entries(files).map(([path, text]) => {
-      const tree = project.program.getSourceFile(virtualPath(path));
-      const [broken] = project.program.getSyntacticDiagnostics(virtualPath(path));
-      if (tree === undefined || broken !== undefined) {
-        const line = broken === undefined ? 1 : lineAt(text, broken.pos);
-        return [path, [{ line, title: '(unreadable)', opens: broken?.text ?? 'TypeScript did not read it' }]];
-      }
-      return [path, judge({ path, text, tree })];
-    }),
+  return readFiles(files, (read) =>
+    Object.fromEntries(
+      Object.entries(files).map(([path, text]) => {
+        const result = read(path);
+        if (result.error !== undefined) {
+          return [
+            path,
+            [{ line: lineAt(text, result.error.pos), title: '(unreadable)', opens: result.error.message }],
+          ];
+        }
+        return [path, judge(result.file)];
+      }),
+    ),
   );
 }
 

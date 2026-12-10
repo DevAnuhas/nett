@@ -1,15 +1,5 @@
-// oxlint-disable-next-line import/no-nodejs-modules -- the type of the real compiler process
-import type { EventEmitter } from 'node:events';
-// oxlint-disable-next-line import/no-nodejs-modules -- wait for the real compiler process to exit
-import { once } from 'node:events';
-import { createVirtualFileSystem } from 'typescript/unstable/fs';
-import { API } from 'typescript/unstable/sync';
 import { describe, expect, it } from 'vitest';
-import {
-  closeAfterFailure,
-  findUnsettledSheetTests,
-  findUnsettledSheetTestsInFiles,
-} from './sheet-test-focus';
+import { findUnsettledSheetTests, findUnsettledSheetTestsInFiles } from './sheet-test-focus';
 
 /** The shared helpers, imported as a test file does (names count only when imported from there). */
 const IMPORTS =
@@ -424,77 +414,6 @@ describe('findUnsettledSheetTests: what the parser rewrite must still see', () =
     expect(findUnsettledSheetTestsInFiles(files)).toStrictEqual({
       '/apps/web/src/components/plan/forms/x.test.tsx': [],
       '/apps/web/src/components/y.test.tsx': [],
-    });
-  });
-});
-
-/** A field of an object, read past its type (TypeScript's API keeps these private). */
-function field(value: unknown, key: string): unknown {
-  return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
-}
-
-/** A child process, as far as the test needs one: it can be killed, and says when it exits. */
-type Killable = EventEmitter & { kill: (signal: 'SIGKILL') => boolean };
-
-function isChildProcess(value: unknown): value is Killable {
-  return typeof field(value, 'kill') === 'function' && typeof field(value, 'once') === 'function';
-}
-
-/** The compiler process behind a TypeScript API (its client's channel's child, all private). */
-function compilerProcessOf(api: API): Killable {
-  const child = field(field(field(api, 'client'), 'channel'), 'child');
-  if (!isChildProcess(child)) {
-    throw new Error('TypeScript’s API no longer keeps its process where this test looks');
-  }
-  return child;
-}
-
-/**
- * Runs `check` with a real TypeScript API over a one-file project, and closes it however `check`
- * ends (closing twice is safe: the channel's own close swallows its errors).
- */
-async function withCompiler(check: (api: API) => Promise<void>): Promise<void> {
-  const api = new API({
-    cwd: '/probe',
-    fs: createVirtualFileSystem({
-      '/probe/tsconfig.json': JSON.stringify({ compilerOptions: { noLib: true }, files: ['a.ts'] }),
-      '/probe/a.ts': 'export const a = 1;',
-    }),
-  });
-  try {
-    api.updateSnapshot({ openProjects: ['/probe/tsconfig.json'] });
-    await check(api);
-  } finally {
-    closeAfterFailure(api);
-  }
-}
-
-describe('closeAfterFailure', () => {
-  it('keeps the first error: a close that throws is dropped, and the client underneath is still closed', () => {
-    const closed: string[] = [];
-    const api = {
-      client: {
-        close: (): void => {
-          closed.push('client');
-        },
-      },
-      close: (): void => {
-        throw new Error('the compiler process is gone');
-      },
-    };
-    closeAfterFailure(api);
-    expect(closed).toStrictEqual(['client']);
-  });
-
-  it('closes the real channel to a compiler process that died (TypeScript 7.0.2 itself)', async () => {
-    await withCompiler(async (api) => {
-      const channel = field(field(api, 'client'), 'channel');
-      const child = compilerProcessOf(api);
-      const exited = once(child, 'exit');
-      child.kill('SIGKILL');
-      await exited;
-      closeAfterFailure(api);
-      expect(field(channel, 'readFd')).toBe(-1);
     });
   });
 });
@@ -1004,6 +923,76 @@ describe('findUnsettledSheetTests: a settle call counts only as an awaited state
       [],
       [],
     ]);
+  });
+});
+
+describe('findUnsettledSheetTests: a settle call counts only after the hook’s last cleanup()', () => {
+  it('flags a sheet rendered and unmounted again after the settle, and a cleanup() after it in a condition', () => {
+    expect([
+      flagged(
+        afterBody('cleanup();', 'await focusReturned();', 'render(<ConfirmSheet open />);', 'cleanup();'),
+      ),
+      flagged(afterBody('cleanup();', 'await focusReturned();', 'if (shown) cleanup();')),
+      flagged(afterBody('if (shown) cleanup();', 'await focusReturned();')),
+    ]).toStrictEqual([['b'], ['b'], ['b']]);
+  });
+
+  it('passes a settle call after the last of several cleanup() calls', () => {
+    expect(flagged(afterBody('cleanup();', 'cleanup();', 'await focusReturned();'))).toStrictEqual([]);
+  });
+});
+
+/** A block written with vitest's names imported under others, whose afterEach runs `teardown`. */
+function aliasedVitest(teardown: string): string {
+  return [
+    IMPORTS,
+    "import { afterEach as teardown, beforeEach as setup, describe as suite, it as check } from 'vitest';",
+    "suite('aliased', () => {",
+    '  setup(() => { stubViewport(true); });',
+    `  teardown(${teardown});`,
+    "  check('a', () => { expect(1).toBe(1); });",
+    '});',
+  ].join('\n');
+}
+
+/** A block written with vitest's names through a namespace import, whose afterEach runs `teardown`. */
+function namespacedVitest(teardown: string): string {
+  return [
+    IMPORTS,
+    "import * as vitest from 'vitest';",
+    "vitest.describe('namespaced', () => {",
+    '  vitest.beforeEach(() => { stubViewport(true); });',
+    `  vitest.afterEach(${teardown});`,
+    "  vitest.it.each([1])('a %s', () => { expect(1).toBe(1); });",
+    '});',
+  ].join('\n');
+}
+
+describe('findUnsettledSheetTests: vitest’s names under the file’s own', () => {
+  it('reads describe, it and the hooks imported under another name, or through a namespace', () => {
+    const plain = '() => { cleanup(); }';
+    expect([
+      flagged(aliasedVitest(plain)),
+      flagged(aliasedVitest('afterSheetTest')),
+      flagged(namespacedVitest(plain)),
+      flagged(namespacedVitest('afterSheetTest')),
+    ]).toStrictEqual([['aliased'], [], ['namespaced'], []]);
+  });
+});
+
+describe('findUnsettledSheetTests: a function name assigned again', () => {
+  it('credits no hook to a name assigned after its declaration', () => {
+    const source = file(
+      'let td = (): void => {',
+      '  afterEach(afterSheetTest);',
+      '};',
+      'td = (): void => {};',
+      "describe('r', () => {",
+      '  td();',
+      "  it('a', () => { stubViewport(true); });",
+      '});',
+    );
+    expect(flagged(source)).toStrictEqual(['r']);
   });
 });
 
