@@ -1301,6 +1301,82 @@
       }
     },
     {
+      "why": "a Sinhala label keeps its zero-width joiner",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "\u0DC1\u0DCA\u200D\u0DBB\u0DD3 \u0DBD\u0D82\u0D9A\u0DCF",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "\u0DC1\u0DCA\u200D\u0DBB\u0DD3 \u0DBD\u0D82\u0D9A\u0DCF",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      }
+    },
+    {
       "why": "a list is not a picture",
       "input": [
         {
@@ -3422,6 +3498,147 @@
       }
     },
     {
+      "why": "an Arabic letter mark (U+61C) inside a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Flat\u061Crent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a left-to-right mark (U+200E) inside a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Flat\u200Erent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a right-to-left mark (U+200F) inside a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Flat\u200Frent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
       "why": "a left-to-right embedding (U+202A) inside a label",
       "input": {
         "version": 1,
@@ -3845,6 +4062,288 @@
       }
     },
     {
+      "why": "a zero-width space (U+200B) inside a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Flat\u200Brent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a word joiner (U+2060) inside a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Flat\u2060rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a byte order mark (zero-width no-break space) (U+FEFF) inside a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Flat\uFEFFrent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "an Arabic letter mark (U+61C) at the start of a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "\u061CRent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a left-to-right mark (U+200E) at the start of a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "\u200ERent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a right-to-left mark (U+200F) at the start of a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "\u200FRent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
       "why": "a left-to-right embedding (U+202A) at the start of a label",
       "input": {
         "version": 1,
@@ -4237,6 +4736,288 @@
           {
             "kind": "rent",
             "label": "\u2069Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a zero-width space (U+200B) at the start of a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "\u200BRent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a word joiner (U+2060) at the start of a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "\u2060Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a byte order mark (zero-width no-break space) (U+FEFF) at the start of a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "\uFEFFRent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a zero-width space at the end of a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent\u200B",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a byte order mark at the end of a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent\uFEFF",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a label of nothing but a zero-width space looks empty and is refused",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "\u200B",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"

@@ -101,10 +101,13 @@ const ITEM_KEYS = ['kind', 'label', 'amount', 'percentBp'] as const;
 const WHITE_SPACE = /^\p{White_Space}$/u;
 /**
  * What a one-line, readable label never holds (D-195): controls (tab, newline, NUL, DEL, C1), lone
- * surrogates, line and paragraph separators, and the bidirectional embeddings, overrides and isolates,
- * which can show a label as other than what it holds.
+ * surrogates, line and paragraph separators, every bidirectional control (Unicode's Bidi_Control:
+ * the marks U+061C, U+200E, U+200F, the embeddings, overrides and isolates), which can show a label
+ * as other than what it holds, and the invisible zero-width space, word joiner and byte order mark,
+ * which make a label look empty or like another. The zero-width joiner and non-joiner stay: Sinhala
+ * and emoji need them. Swift reads the same properties (`isBidiControl`, D-195).
  */
-const BAD_CHARACTER = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u;
+const BAD_CHARACTER = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200B\u2060\uFEFF]/u;
 
 /** Collects every problem in the order the shape lists its fields. */
 class Problems {

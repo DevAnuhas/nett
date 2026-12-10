@@ -116,11 +116,15 @@ function largest(): OnboardingPicture {
 
 /**
  * Characters that would make a label more than one line, or read differently from what it holds
- * (D-195): the line and paragraph separators, and the bidirectional embeddings, overrides and isolates.
+ * (D-195): the line and paragraph separators (the first two: White_Space, so dropped at either end),
+ * every bidirectional control, and the invisible zero-width space, word joiner and byte order mark.
  */
 export const LABEL_BREAKERS: readonly (readonly [string, string])[] = [
   ['a line separator', '\u2028'],
   ['a paragraph separator', '\u2029'],
+  ['an Arabic letter mark', '\u061C'],
+  ['a left-to-right mark', '\u200E'],
+  ['a right-to-left mark', '\u200F'],
   ['a left-to-right embedding', '\u202A'],
   ['a right-to-left embedding', '\u202B'],
   ['a pop directional formatting', '\u202C'],
@@ -130,7 +134,13 @@ export const LABEL_BREAKERS: readonly (readonly [string, string])[] = [
   ['a right-to-left isolate', '\u2067'],
   ['a first strong isolate', '\u2068'],
   ['a pop directional isolate', '\u2069'],
+  ['a zero-width space', '\u200B'],
+  ['a word joiner', '\u2060'],
+  ['a byte order mark (zero-width no-break space)', '\uFEFF'],
 ];
+
+/** Sri Lanka, in Sinhala: the zero-width joiner after the virama makes the rakaransaya, and stays. */
+const SRI_LANKA_SINHALA = '\u0DC1\u0DCA\u200D\u0DBB\u0DD3 \u0DBD\u0D82\u0D9A\u0DCF';
 
 const codeOf = (char: string): string => `U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}`;
 
@@ -223,6 +233,11 @@ export const PICTURE_VECTORS: readonly PictureVector[] = [
     why: 'a label of 8 family emoji, each 5 code points joined by zero-width joiners: 40 code points',
     input: rentLabelled(FAMILY.repeat(8)),
     expected: acceptedRent(FAMILY.repeat(8)),
+  },
+  {
+    why: 'a Sinhala label keeps its zero-width joiner',
+    input: rentLabelled(SRI_LANKA_SINHALA),
+    expected: acceptedRent(SRI_LANKA_SINHALA),
   },
   // Refused: the picture as a whole.
   { why: 'a list is not a picture', input: [usual()], expected: refused(['', 'wrong_type']) },
@@ -459,8 +474,8 @@ export const PICTURE_VECTORS: readonly PictureVector[] = [
     input: rentLabelled('Flat\trent'),
     expected: refused(['monthly.0.label', 'bad_character']),
   },
-  // A separator at either end is white space and is dropped; inside it breaks the line. A bidirectional
-  // control is no white space, so it is refused at the start too.
+  // A separator at either end is white space and is dropped; inside it breaks the line. Every other
+  // breaker is no white space, so it is refused at the start too.
   ...LABEL_BREAKERS.map(([name, char]) => ({
     why: `${name} (${codeOf(char)}) inside a label`,
     input: rentLabelled(`Flat${char}rent`),
@@ -471,6 +486,23 @@ export const PICTURE_VECTORS: readonly PictureVector[] = [
     input: rentLabelled(`${char}Rent`),
     expected: refused(['monthly.0.label', 'bad_character']),
   })),
+  // Neither is White_Space, so neither is trimmed, though Swift's CharacterSet.whitespacesAndNewlines
+  // would drop the first: the port trims by isWhitespace (D-195), and both are refused.
+  {
+    why: 'a zero-width space at the end of a label',
+    input: rentLabelled('Rent\u200B'),
+    expected: refused(['monthly.0.label', 'bad_character']),
+  },
+  {
+    why: 'a byte order mark at the end of a label',
+    input: rentLabelled('Rent\uFEFF'),
+    expected: refused(['monthly.0.label', 'bad_character']),
+  },
+  {
+    why: 'a label of nothing but a zero-width space looks empty and is refused',
+    input: rentLabelled('\u200B'),
+    expected: refused(['monthly.0.label', 'bad_character']),
+  },
   {
     why: 'a NUL inside a label, which Postgres cannot store',
     input: rentLabelled('Rent\u0000'),
