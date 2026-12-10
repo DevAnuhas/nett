@@ -1,11 +1,20 @@
 /**
- * Month and weekday names and their short forms, in English, Sinhala and Tamil: what the sample
- * masks (sample.ts) and what makes a number part of a date rather than a page number on its own
+ * Month and weekday names and their short forms, in English, Sinhala and Tamil, and the shape of a
+ * word that may be one: what the sample masks (sample.ts), what tells a date from a code in an SMS
+ * (sms-filter.ts), and what makes a number part of a date rather than a page number on its own
  * (pdf-table.ts). Pure.
  */
 
 /** Invisible format characters (a zero-width joiner), left out when a word is looked up. */
 const FORMAT_CHAR = /\p{Cf}/gu;
+
+/**
+ * A word, for names: letters and marks (Sinhala and Tamil vowel signs are marks), joined only by
+ * invisible format characters, so Sinhala April and Thursday, written with a zero-width joiner,
+ * are one word each. Its edges are any other character, '_' and '.' included, so '03_Nov_2026'
+ * has the word 'Nov' where \b found none. Global: use its `source` for a one-off pattern.
+ */
+export const LETTER_WORD = /[\p{L}\p{M}]+(?:\p{Cf}+[\p{L}\p{M}]+)*/gu;
 
 /** Each month and weekday with its common short forms. */
 const ENGLISH_MONTHS = [

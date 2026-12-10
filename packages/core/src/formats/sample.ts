@@ -8,7 +8,7 @@
  */
 import { cellText } from '../parsers/shared/sheet.ts';
 import { replaceInLetterRuns } from '../parsers/shared/text.ts';
-import { isDateName } from './date-names.ts';
+import { isDateName, LETTER_WORD } from './date-names.ts';
 import type { Cell, StatementTable, TableContainer } from './table.ts';
 import { inHeaderWindow, isBlankRow, locateHeader, rowLabels } from './table.ts';
 
@@ -43,12 +43,6 @@ const EMAIL = new RegExp(
  * Sinhala, a zero-width space), so 'FT1234ABCD' is one word and '1,250.00' is three.
  */
 const WORD = /[^\p{White_Space}\p{P}\p{S}]+/gu;
-/**
- * A word, for names: letters and marks (Sinhala and Tamil vowel signs are marks), joined only by
- * invisible format characters. Its edges are any other character, '_' and '.' included, so
- * '03_Nov_2026' has the word 'Nov' where \b found none.
- */
-const LETTER_WORD = /[\p{L}\p{M}]+(?:\p{Cf}+[\p{L}\p{M}]+)*/gu;
 
 /** Any one character (code point), line breaks included. */
 const CODE_POINT = /./gsu;

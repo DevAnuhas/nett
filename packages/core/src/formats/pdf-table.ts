@@ -6,7 +6,7 @@
  * read and checked by apply and validate. Pure, deterministic, never throws.
  */
 import { collapseSpaces } from '../parsers/shared/text.ts';
-import { isDateName } from './date-names.ts';
+import { isDateName, LETTER_WORD } from './date-names.ts';
 
 /** The version of what makes a PDF's cells; saved with every PDF layout, bumped by any change that moves a cell. */
 export const PDF_READER = 'pdf-1';
@@ -348,10 +348,17 @@ function pageNumberOf(pageNumber: number, pageCount: number): RegExp {
   return new RegExp(`(?<!${NOT_ALONE})${number}(?!${NOT_ALONE})`, 'giu');
 }
 
-/** The word just before `at`, and the word just after `end`: letters only, across spaces. */
+/** The word that ends a text (a full stop after it allowed), and the word that starts one. */
+const WORD_BEFORE = new RegExp(String.raw`(?<word>${LETTER_WORD.source})\.?\s+$`, 'u');
+const WORD_AFTER = new RegExp(String.raw`^\s+(?<word>${LETTER_WORD.source})`, 'u');
+
+/**
+ * The word just before `at`, and the word just after `end`, across spaces: letters and marks, a
+ * joiner inside them included, so Sinhala April or Thursday is read whole.
+ */
 function wordsAround(text: string, at: number, end: number): [string, string] {
-  const before = /(?<word>[\p{L}\p{M}]+)\.?\s+$/u.exec(text.slice(0, at))?.groups?.word ?? '';
-  const after = /^\s+(?<word>[\p{L}\p{M}]+)/u.exec(text.slice(end))?.groups?.word ?? '';
+  const before = WORD_BEFORE.exec(text.slice(0, at))?.groups?.word ?? '';
+  const after = WORD_AFTER.exec(text.slice(end))?.groups?.word ?? '';
   return [before, after];
 }
 

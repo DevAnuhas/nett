@@ -22,6 +22,10 @@ function amount(right: number, y: number, value: string): PlacedText {
 
 const COLS = { date: 40, description: 110, out: 330, in: 410, balance: 500 };
 
+/** Sinhala April and Thursday, each with the zero-width joiner (U+200D) banks print inside it. */
+const SINHALA_APRIL = 'අප්\u200Dරේල්';
+const SINHALA_THURSDAY = 'බ්\u200Dරහස්පතින්දා';
+
 function heading(y: number): PlacedText[] {
   return [
     text(COLS.date, y, 'Date'),
@@ -400,12 +404,23 @@ describe('several pages', () => {
   });
 
   it.each([
-    ['day first', (n: number) => `${n} Nov 2026`],
-    ['month first', (n: number) => `Nov ${n} 2026`],
-  ])('keeps payments whose dates, with the month written %s, hold their own page number', (_, date) => {
-    // "5 Nov 2026" on page 5 is a date, not a page number: the digit run stands inside a date.
+    ['the day before the month', (n: number) => `${n} Nov 2026`],
+    ['the month before the day', (n: number) => `Nov ${n} 2026`],
+    // Sinhala April and Thursday as banks print them, with a zero-width joiner inside the word.
+    ['the day before Sinhala April, joiner and all', (n: number) => `${n} ${SINHALA_APRIL} 2026`],
+    ['Sinhala April, joiner and all, before the day', (n: number) => `${SINHALA_APRIL} ${n} 2026`],
+    ['Sinhala Thursday, joiner and all, before the day', (n: number) => `${SINHALA_THURSDAY} ${n}`],
+  ])('keeps payments whose dates hold their own page number beside a date name: %s', (_, date) => {
+    // "5 Nov 2026" on page 5 is a date, not a page number: the digit run stands inside a date. The
+    // date is as narrow as a producer sets it (Sinhala vowel signs and the joiner take no width), so
+    // it stays in its column instead of touching the description.
     const pages = [1, 2, 3, 4, 5, 6].map((n) =>
-      page([...heading(100), ...payment(115, { date: date(n), text: 'Standing order', out: '150' })]),
+      page([
+        ...heading(100),
+        text(COLS.date, 115, date(n), { width: 60 }),
+        text(COLS.description, 115, 'Standing order'),
+        amount(COLS.out, 115, '150'),
+      ]),
     );
     const sheet = pdfSheet(pages);
     expect(sheet.rows.filter((r) => r[1] === 'Standing order').map((r) => r[0])).toStrictEqual(
