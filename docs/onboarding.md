@@ -1,6 +1,6 @@
 # Onboarding: build the picture first, save it at the end
 
-The seven steps people take before and just after they have an account, on the iPhone and on the web alike (owner decision, 10 Dec 2026, D-172). This page is the contract both apps and the server build against. Decisions: D-181..D-183.
+The seven steps people take before and just after they have an account, on the iPhone and on the web alike (owner decision, 10 Dec 2026, D-172). This page is the contract both apps and the server build against. Decisions: D-181..D-183, D-194..D-196.
 
 ## 1. The steps
 
@@ -41,6 +41,8 @@ type MonthlyItem =
 
 Amounts are integer minor units through `money.ts` (typed with the shared parser, D-058), each more than 0 and at most 100,000,000.00. A picture that fails validation is refused whole, never trimmed. "Last working day" paydays are not in version 1: Sri Lanka's bank and Poya holidays would need a calendar Nett does not keep.
 
+**Versions.** The app API deploys apart from installed iPhone builds, so a version 1 build must never meet a key it does not know: adding, renaming or removing a key, or changing what a value means, makes version 2, and the server keeps accepting version 1 for as long as builds that send it are installed. A new problem code is not a new version; each app shows a general message for a code it does not know.
+
 The check is `parsePicture(input, catalog)`. It answers `{ ok: true, picture }` or `{ ok: false, problems }`, listing every problem as a path (`monthly.2.label`, `''` for the picture itself) and one code from `PICTURE_PROBLEMS`, which each app words for itself and the server answers as `invalid_input`. The picture it returns is a fresh copy holding only the shape's keys.
 
 - **The catalog comes in as data** (`INSTITUTIONS` on the server, the same rows on a device), because the catalog module reads the parser registry, which never ships to the browser; only its banks and wallets can be picked (D-194).
@@ -52,7 +54,7 @@ The check is `parsePicture(input, catalog)`. It answers `{ ok: true, picture }` 
 
 ## 3. The reveal: one pure estimate
 
-`estimateSafeToSpend(picture, { today, timeZone })` in `@nett/core` planning, with no IO and built from the planning helpers that already exist (the payday clamping of `cycle.ts`, `proposeSavings`, `truncateToWholeMajor`):
+`estimateSafeToSpend(picture, { today, timeZone })` in `packages/core/src/onboarding.ts`, beside `parsePicture`, with no IO and built from the planning helpers that already exist (`paydaysAround` in `cycle.ts`, which clamps the payday to short months; `proposeSavings`; `truncateToWholeMajor`):
 
 ```
 lastPayday  = the most recent payday on or before today (a day the month lacks is its last day)
