@@ -214,10 +214,11 @@ function readInstitutions(
   });
 }
 
+/** An amount; one with any problem, an unknown key included, is no amount, so nothing is compared with it. */
 function readAmount(value: unknown, path: string, problems: Problems): Money | undefined {
-  const fields = objectAt(value, path, AMOUNT_KEYS, problems);
-  if (fields === undefined) return undefined;
-  return problems.clean(() => {
+  return problems.clean((): Money | undefined => {
+    const fields = objectAt(value, path, AMOUNT_KEYS, problems);
+    if (fields === undefined) return undefined;
     let minor: Minor = 0;
     if (has(fields, 'minor', path, problems)) {
       const read = fields.minor;
@@ -286,13 +287,14 @@ function isPayment(kind: unknown): kind is PaymentKind {
 
 /**
  * One monthly item. An item whose kind is missing or unknown still has its label, amount and percent
- * checked, so every problem is listed at once.
+ * checked, so every problem is listed at once. An item with any problem, an unknown key included, is
+ * no item, so nothing is compared with it.
  */
 function readItem(value: unknown, path: string, problems: Problems): MonthlyItem | undefined {
   const payment = isPlainObject(value) && isPayment(value.kind);
-  const fields = objectAt(value, path, payment ? PAYMENT_KEYS : ITEM_KEYS, problems);
-  if (fields === undefined) return undefined;
   return problems.clean((): MonthlyItem | undefined => {
+    const fields = objectAt(value, path, payment ? PAYMENT_KEYS : ITEM_KEYS, problems);
+    if (fields === undefined) return undefined;
     const kind = readKind(fields, path, problems);
     const label = has(fields, 'label', path, problems)
       ? readLabel(fields.label, at(path, 'label'), problems)

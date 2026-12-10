@@ -539,6 +539,33 @@ describe('parsePicture: monthly items', () => {
     expect(problemsOf(badSavings)).toStrictEqual([{ path: 'monthly.2.amount.minor', code: 'too_large' }]);
   });
 
+  it('reports a salary with an unknown key once, as that key, never as the savings’ problem too', () => {
+    const input = changed((p) => {
+      p.salary = { minor: 100, currency: 'LKR', note: 'take-home' };
+      monthlyOf(p)[2] = { kind: 'savings', label: 'Savings', amount: lkr(200) };
+    });
+    expect(problemsOf(input)).toStrictEqual([{ path: 'salary.note', code: 'unknown_key' }]);
+  });
+
+  it('reports a savings amount with an unknown key once, as that key', () => {
+    const input = changed(
+      (p) =>
+        (monthlyOf(p)[2] = {
+          kind: 'savings',
+          label: 'Savings',
+          amount: { minor: 20_000_000, currency: 'LKR', note: 'x' },
+        }),
+    );
+    expect(problemsOf(input)).toStrictEqual([{ path: 'monthly.2.amount.note', code: 'unknown_key' }]);
+  });
+
+  it('reports a savings item with an unknown key once, as that key', () => {
+    const input = changed(
+      (p) => (monthlyOf(p)[2] = { kind: 'savings', label: 'Savings', amount: lkr(20_000_000), note: 'x' }),
+    );
+    expect(problemsOf(input)).toStrictEqual([{ path: 'monthly.2.note', code: 'unknown_key' }]);
+  });
+
   it('allows payments that add up to more than the salary: the estimate shows 0', () => {
     const input = changed((p) => {
       monthlyOf(p)[0] = { kind: 'rent', label: 'Rent', amount: lkr(10_000_000_000) };
