@@ -58,6 +58,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+        # These checks run only bun scripts: no Node tooling, so no Node to pin.
+        with: { node: 'false' }
       - name: Money vectors match core formatMoney
         run: bun apps/ios/scripts/export-money-vectors.ts --check
       - name: SMS patterns and corpus match the shortcut manifest
