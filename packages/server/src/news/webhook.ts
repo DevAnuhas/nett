@@ -11,10 +11,13 @@
  * - email.bounced: a permanent bounce withdraws (the address is dead and Resend suppresses it) and
  *   is counted; a temporary one is only counted.
  * - email.complained: marked as spam: a withdrawal, counted.
+ * Bounces and complaints count only for news's own mail (`from` on news.nettsavings.com): the
+ * webhook also carries sign-in mail's, which never withdraw anyone from news.
  */
 import { normalizeEmail } from '@nett/core/news.ts';
 import { field, isJsonObject } from '../platform/json.ts';
 import type { JsonObject } from '../platform/json.ts';
+import { NEWS_DOMAIN } from './emails.ts';
 import { isResendContactId } from './resend.ts';
 import type { ResendEvent, ResendEventKind, ResendWebhookOutcome } from '../contracts-news.ts';
 import type { Sql } from '../db.ts';
@@ -45,8 +48,21 @@ function emailsOf(kind: ResendEventKind, data: JsonObject): string[] {
   return email === null ? [] : [email];
 }
 
+/**
+ * Whether an email event is about news's own mail: its `from` (`Name <address>` or a bare address) is
+ * on the news domain. Resend's webhook covers the whole account, so sign-in mail's bounces arrive
+ * here too; they never count against news or withdraw anyone from it.
+ */
+function fromNews(data: JsonObject): boolean {
+  const from = field(data, 'from');
+  if (typeof from !== 'string') return false;
+  const address = normalizeEmail(/<(?<address>[^<>]+)>\s*$/u.exec(from)?.groups?.address ?? from);
+  return address !== null && address.slice(address.indexOf('@') + 1) === NEWS_DOMAIN;
+}
+
 function kindOf(type: unknown, data: JsonObject): ResendEventKind {
   if (type === 'contact.updated') return field(data, 'unsubscribed') === true ? 'unsubscribed' : 'ignored';
+  if ((type === 'email.complained' || type === 'email.bounced') && !fromNews(data)) return 'ignored';
   if (type === 'email.complained') return 'complained';
   if (type === 'email.bounced') {
     const bounce = objectAt(data, 'bounce');

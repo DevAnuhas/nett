@@ -310,7 +310,7 @@ describe('news function', () => {
     const body = JSON.stringify({
       type: 'email.complained',
       created_at: later.toISOString(),
-      data: { to: [user.email], email_id: 'email-sample' },
+      data: { from: 'Nett <news@news.nettsavings.com>', to: [user.email], email_id: 'email-sample' },
     });
     const headers = await signed(body, later);
     const notAnEvent = '{"type":"email.bounced"}';

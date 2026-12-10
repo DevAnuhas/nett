@@ -209,8 +209,40 @@ describe('news webhook', () => {
   });
 });
 
+const NEWS = 'Nett <news@news.nettsavings.com>';
+
 describe('parseResendEvent', () => {
   const at = '2026-12-10T08:00:00.000Z';
+
+  it('ignores a bounce or complaint of mail news did not send: sign-in mail never withdraws news', () => {
+    const id = 'msg_sample';
+    const notNews: [string, Record<string, unknown>][] = [
+      [
+        'email.bounced',
+        {
+          from: 'Nett <sign-in@mail.nettsavings.com>',
+          to: ['reader@nett.test'],
+          bounce: { type: 'Permanent' },
+        },
+      ],
+      ['email.complained', { from: 'sign-in@mail.nettsavings.com', to: ['reader@nett.test'] }],
+      ['email.bounced', { to: ['reader@nett.test'], bounce: { type: 'Permanent' } }],
+      ['email.bounced', { from: 'Someone <news@news.nettsavings.com.example>', to: ['reader@nett.test'] }],
+    ];
+    expect(
+      notNews.map(([type, data]) => parseResendEvent({ type, created_at: at, data }, id)?.kind),
+    ).toStrictEqual(['ignored', 'ignored', 'ignored', 'ignored']);
+    expect(
+      parseResendEvent(
+        {
+          type: 'email.complained',
+          created_at: at,
+          data: { from: 'news@news.nettsavings.com', to: 'reader@nett.test' },
+        },
+        id,
+      )?.kind,
+    ).toBe('complained');
+  });
 
   it('reads an unsubscribe, a bounce and a complaint, and nothing else', () => {
     const id = 'msg_sample';
@@ -232,6 +264,7 @@ describe('parseResendEvent', () => {
           type: 'email.bounced',
           created_at: at,
           data: {
+            from: NEWS,
             to: ['Reader@Nett.Test', 'reader@nett.test', 'not an address'],
             bounce: { type: 'Permanent' },
           },
@@ -242,11 +275,14 @@ describe('parseResendEvent', () => {
         {
           type: 'email.bounced',
           created_at: at,
-          data: { to: ['reader@nett.test'], bounce: { type: 'Transient' } },
+          data: { from: NEWS, to: ['reader@nett.test'], bounce: { type: 'Transient' } },
         },
         id,
       ),
-      parseResendEvent({ type: 'email.complained', created_at: at, data: { to: 'reader@nett.test' } }, id),
+      parseResendEvent(
+        { type: 'email.complained', created_at: at, data: { from: NEWS, to: 'reader@nett.test' } },
+        id,
+      ),
       parseResendEvent({ type: 'email.delivered', created_at: at, data: { to: ['reader@nett.test'] } }, id),
     ]).toStrictEqual([
       {

@@ -15,8 +15,10 @@
 import { NEWS_TOKEN_TTL_MS } from '@nett/core/news.ts';
 import type { OutgoingEmail } from './resend.ts';
 
+/** The news sender's domain (D-158): only its mail is news's to count or withdraw on. */
+export const NEWS_DOMAIN = 'news.nettsavings.com';
 /** The news sender (D-158). */
-export const NEWS_FROM = 'Nett <news@news.nettsavings.com>';
+export const NEWS_FROM = `Nett <news@${NEWS_DOMAIN}>`;
 /** Replies reach a person: Cloudflare forwards hello@ (docs/email.md). */
 export const NEWS_REPLY_TO = 'hello@nettsavings.com';
 
