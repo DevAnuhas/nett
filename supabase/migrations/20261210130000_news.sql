@@ -685,14 +685,39 @@ end $$;
 -- the address it was made with; a footer address goes once Resend holds it. A change made meanwhile
 -- stays due. When the subscriber is gone (the account was deleted while the sync ran), the contact
 -- the sync made is queued for deletion like the trigger's (D-191): 'gone_queued'.
--- Returns 'synced', 'gone_queued' or 'gone'.
+--
+-- A push older than one already finished ('stale'): a change ends the hourly job's lease, so a
+-- confirmation's or an unsubscribe's own sync can push the newer state and finish first, and the
+-- job's older push then lands on top of it at Resend. Nothing is marked synced; the contact that
+-- push made or found is kept (never orphaned), and the row is due again at once, so the newest
+-- state is pushed again.
+-- Returns 'synced', 'stale', 'gone_queued' or 'gone'.
 create function nett.news_finish_sync(
   p_id uuid, p_revision bigint, p_contact_id text, p_contact_email_hash text, p_owner uuid, p_now timestamptz
 ) returns text
 language plpgsql security definer set search_path = '' as $$
+declare
+  v_synced bigint;
 begin
+  select synced_revision into v_synced from nett.news_subscribers where id = p_id for update;
+  if not found then
+    if p_owner is not null and p_contact_id is not null then
+      perform nett.queue_deletion_followup('resend_contact', p_owner::text || ':' || p_contact_id, p_now);
+      return 'gone_queued';
+    end if;
+    return 'gone';
+  end if;
+  if p_revision < v_synced then
+    update nett.news_subscribers set
+      resend_contact_id = coalesce(p_contact_id, resend_contact_id),
+      contact_email_hash = case when p_contact_id is null then contact_email_hash else p_contact_email_hash end,
+      revision = revision + 1,
+      next_sync_at = p_now
+    where id = p_id;
+    return 'stale';
+  end if;
   update nett.news_subscribers set
-    synced_revision = greatest(synced_revision, least(p_revision, revision)),
+    synced_revision = least(p_revision, revision),
     resend_contact_id = p_contact_id,
     contact_email_hash = case when p_contact_id is null then null else p_contact_email_hash end,
     email = case when p_contact_id is null then email else null end,
@@ -700,14 +725,7 @@ begin
     sync_error = null,
     next_sync_at = case when revision > p_revision then p_now else next_sync_at end
   where id = p_id;
-  if found then
-    return 'synced';
-  end if;
-  if p_owner is not null and p_contact_id is not null then
-    perform nett.queue_deletion_followup('resend_contact', p_owner::text || ':' || p_contact_id, p_now);
-    return 'gone_queued';
-  end if;
-  return 'gone';
+  return 'synced';
 end $$;
 
 -- The sync failed: due again at p_next_at, with the failure's code.

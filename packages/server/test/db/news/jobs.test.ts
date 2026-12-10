@@ -10,9 +10,6 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql, TxSql } from '../../../src/db.ts';
-import type { JobResult } from '../../../src/jobs/runner.ts';
-import { newsJobs } from '../../../src/news/jobs.ts';
-import type { NewsJobDeps } from '../../../src/news/jobs.ts';
 import { ResendError } from '../../../src/news/resend.ts';
 import type { ResendPort } from '../../../src/news/resend.ts';
 import { readUnsubscribeToken } from '../../../src/news/tokens.ts';
@@ -21,88 +18,8 @@ import type { FakeResend } from '../../support/resend-fake.ts';
 import { inRollback } from '../billing/kit.ts';
 import { deleteTestUsers, supabaseAdminSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
-import { DAY, HOUR, LINKS, TOKEN_SECRET, confirmedUser, emailHash, hex64 } from './kit.ts';
-
-const ERA = new Date('1990-03-01T00:00:00.000Z');
-
-function at(ms: number): Date {
-  return new Date(ERA.getTime() + ms);
-}
-
-function jobDeps(resend: ResendPort, cap = 40): NewsJobDeps {
-  return { resend, tokenSecret: TOKEN_SECRET, dailyCap: cap, links: LINKS };
-}
-
-/** Runs one news job on the transaction, as the runner would, with all its budget left. */
-async function runJob(tx: TxSql, deps: NewsJobDeps | null, name: string, now: Date): Promise<JobResult> {
-  const job = newsJobs(deps).find((j) => j.name === name);
-  if (job === undefined) throw new Error(`no job ${name}`);
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the jobs run their queries on the rolled-back transaction
-  const sql = tx as unknown as Sql;
-  return job.run({ sql, now, hasTime: () => true, signal: new AbortController().signal });
-}
-
-/** The unsubscribe token in an email's one-click header. */
-function oneClickToken(headers: Record<string, string> | undefined): string {
-  const match = /u=(?<token>[^>]+)>/u.exec(headers?.['List-Unsubscribe'] ?? '');
-  return match?.groups?.token ?? '';
-}
-
-interface Subscriber {
-  ownerId?: string;
-  email?: string;
-  state?: 'subscribed' | 'withdrawn';
-  contactId?: string;
-  contactEmail?: string;
-  welcomeDue?: Date;
-}
-
-/** A subscriber written straight into the table (as the system path leaves one), due at ERA. */
-async function subscriber(tx: TxSql, s: Subscriber): Promise<string> {
-  const emailKey = s.ownerId === undefined && s.email !== undefined ? await emailHash(s.email) : null;
-  const contactHash = s.contactEmail === undefined ? null : await emailHash(s.contactEmail);
-  const [row] = await tx<{ id: string }[]>`
-    insert into nett.news_subscribers (owner_id, email_hash, email, state, state_at, resend_contact_id,
-      contact_email_hash, revision, synced_revision, next_sync_at, welcome_due_at, created_at)
-    values (${s.ownerId ?? null}, ${emailKey}, ${s.ownerId === undefined ? (s.email ?? null) : null},
-      ${s.state ?? 'subscribed'}, ${ERA}, ${s.contactId ?? null}, ${contactHash}, 2, 1, ${ERA},
-      ${s.welcomeDue ?? null}, ${ERA})
-    returning id`;
-  if (row === undefined) throw new Error('no subscriber');
-  return row.id;
-}
-
-interface SubscriberState {
-  state: string;
-  email: string | null;
-  resend_contact_id: string | null;
-  synced: boolean;
-  sync_attempts: number;
-  sync_error: string | null;
-  next_sync_at: Date;
-  welcome_sent_at: Date | null;
-  welcome_due_at: Date | null;
-  welcome_attempts: number;
-}
-
-async function stateOf(tx: TxSql, id: string): Promise<SubscriberState | null> {
-  const [row] = await tx<SubscriberState[]>`
-    select state, email, resend_contact_id, synced_revision = revision as synced, sync_attempts,
-           sync_error, next_sync_at, welcome_sent_at, welcome_due_at, welcome_attempts
-    from nett.news_subscribers where id = ${id}`;
-  return row ?? null;
-}
-
-async function followupsOf(
-  tx: TxSql,
-  owner: string,
-): Promise<{ subject: string; attempts: number; given_up: boolean }[]> {
-  return [
-    ...(await tx<{ subject: string; attempts: number; given_up: boolean }[]>`
-      select subject, attempts, given_up_at is not null as given_up from nett.deletion_followups
-      where kind = 'resend_contact' and subject like ${`${owner}:%`} order by subject`),
-  ];
-}
+import { ERA, at, followupsOf, jobDeps, oneClickToken, runJob, stateOf, subscriber } from './jobs-kit.ts';
+import { DAY, HOUR, TOKEN_SECRET, confirmedUser, hex64 } from './kit.ts';
 
 describe('news jobs', () => {
   const users: TestUser[] = [];
@@ -157,7 +74,7 @@ describe('news jobs', () => {
           c?.properties,
         ]),
       }).toStrictEqual({
-        counts: { claimed: 2, synced: 2, gone: 0, failed: 0 },
+        counts: { claimed: 2, synced: 2, stale: 0, gone: 0, failed: 0 },
         account: [true, resend.contactFor(user.email)?.id],
         footer: [true, null, resend.contactFor(footerEmail)?.id],
         contacts: [
@@ -195,7 +112,7 @@ describe('news jobs', () => {
         contact: resend.contacts.get(id)?.unsubscribed,
         calls: resend.calls.slice(1),
       }).toStrictEqual({
-        counts: { claimed: 2, synced: 2, gone: 0, failed: 0 },
+        counts: { claimed: 2, synced: 2, stale: 0, gone: 0, failed: 0 },
         rows: [
           [true, id],
           [true, null],
@@ -248,7 +165,7 @@ describe('news jobs', () => {
           outcome.row?.next_sync_at,
         ],
       }).toStrictEqual({
-        counts: { claimed: 1, synced: 0, gone: 0, failed: 1 },
+        counts: { claimed: 1, synced: 0, stale: 0, gone: 0, failed: 1 },
         row: [false, 1, 'validation_error', at(2 * HOUR)],
       });
     });
@@ -270,7 +187,7 @@ describe('news jobs', () => {
         return { result, followups: await followupsOf(tx, user.userId) };
       });
       expect(outcome).toStrictEqual({
-        result: { counts: { claimed: 1, synced: 0, gone: 1, failed: 0 } },
+        result: { counts: { claimed: 1, synced: 0, stale: 0, gone: 1, failed: 0 } },
         followups: [
           {
             subject: `${user.userId}:${String(resend.contactFor(user.email)?.id)}`,
@@ -294,7 +211,7 @@ describe('news jobs', () => {
         counts: outcome.result.counts,
         row: [outcome.row?.synced, outcome.row?.sync_attempts, outcome.row?.next_sync_at],
       }).toStrictEqual({
-        counts: { claimed: 1, synced: 0, gone: 0, failed: 0 },
+        counts: { claimed: 1, synced: 0, stale: 0, gone: 0, failed: 0 },
         row: [false, 0, new Date(at(HOUR).getTime() + 15 * 60_000)],
       });
     });

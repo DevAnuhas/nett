@@ -61,7 +61,7 @@ export function nextUtcDay(now: Date): Date {
 
 async function syncContacts(ctx: JobContext, deps: NewsJobDeps): Promise<JobResult> {
   const rows = await claimNewsContacts(ctx.sql, ctx.now, SYNCS_PER_RUN, null);
-  const counts = { claimed: rows.length, synced: 0, gone: 0, failed: 0 };
+  const counts = { claimed: rows.length, synced: 0, stale: 0, gone: 0, failed: 0 };
   for (const row of rows) {
     if (!ctx.hasTime()) break;
     // oxlint-disable-next-line no-await-in-loop -- one contact at a time, inside the budget

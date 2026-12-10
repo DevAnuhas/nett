@@ -148,8 +148,9 @@ export async function claimNewsContacts(
 
 /**
  * The sync told Resend about `revision`: the contact it holds now (null: none) and the hash of the
- * address it was made with. 'gone_queued' when the account went meanwhile and its contact was queued
- * for deletion (D-191).
+ * address it was made with. 'stale' when a newer push had already finished (the row is due again,
+ * so the newest state goes out once more); 'gone_queued' when the account went meanwhile and its
+ * contact was queued for deletion (D-191).
  */
 export async function finishNewsContact(
   sql: Sql,
@@ -161,9 +162,9 @@ export async function finishNewsContact(
     ownerId: string | null;
     now: Date;
   },
-): Promise<'synced' | 'gone_queued' | 'gone'> {
+): Promise<'synced' | 'stale' | 'gone_queued' | 'gone'> {
   const s = sync;
-  const [row] = await sql<{ outcome: 'synced' | 'gone_queued' | 'gone' }[]>`
+  const [row] = await sql<{ outcome: 'synced' | 'stale' | 'gone_queued' | 'gone' }[]>`
     select nett.news_finish_sync(${s.id}, ${s.revision}::bigint, ${s.contactId}, ${s.contactEmailHash},
       ${s.ownerId}, ${s.now}) as outcome`;
   if (row === undefined) throw new TypeError('finishNewsContact: no answer');

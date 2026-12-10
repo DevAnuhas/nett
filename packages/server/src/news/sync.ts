@@ -22,7 +22,7 @@ import { emailHash } from './tokens.ts';
 /** How long a confirmation or an unsubscribe waits on Resend before leaving it to the hourly job. */
 export const SYNC_NOW_TIMEOUT_MS = 5000;
 
-export type SyncOutcome = 'synced' | 'gone' | 'failed' | 'stopped';
+export type SyncOutcome = 'synced' | 'stale' | 'gone' | 'failed' | 'stopped';
 
 type SyncDeps = Pick<NewsDeps, 'sql' | 'resend' | 'onError'>;
 
@@ -82,7 +82,8 @@ async function apply(deps: SyncDeps, row: NewsContactRow, signal: AbortSignal): 
 }
 
 /**
- * Syncs one claimed subscriber: 'synced'; 'gone' when the subscriber went meanwhile (an account's
+ * Syncs one claimed subscriber: 'synced'; 'stale' when a newer push finished first (due again at
+ * once); 'gone' when the subscriber went meanwhile (an account's
  * new contact is then queued for deletion by the database); 'failed' (due again after a backoff);
  * 'stopped' when `signal` ended the call (the lease runs out and it is due again).
  */
@@ -107,7 +108,8 @@ export async function syncSubscriber(
     ownerId: row.ownerId,
     now: run.now,
   });
-  return finished === 'synced' ? 'synced' : 'gone';
+  if (finished === 'synced' || finished === 'stale') return finished;
+  return 'gone';
 }
 
 /**
