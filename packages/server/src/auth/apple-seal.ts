@@ -22,8 +22,19 @@ import { base64UrlDecode, base64UrlEncode } from './base64url.ts';
 export const SEAL_VERSION = 'v1';
 /** HKDF's info: names the scheme and its version, so a key derived here is never reused elsewhere. */
 export const SEAL_INFO = 'nett-apple-token-v1';
-/** The longest token kept: Apple's are well under 200 characters; this keeps every envelope small. */
-export const MAX_TOKEN_LENGTH = 2048;
+/**
+ * The longest token kept. Apple's are well under 200 characters. The cap keeps every envelope, and
+ * so every `apple_token` follow-up subject, inside what a Postgres btree key can hold (about 2704
+ * bytes; random base64url does not compress): a longer one would fail to queue on every deletion
+ * and leave the account undeletable.
+ */
+export const MAX_TOKEN_LENGTH = 1024;
+/**
+ * The longest envelope opened or stored: a 1024-character token under a 64-character key id seals
+ * to 1560. The table holds the same limit, and with the owner id and a 255-character client id the
+ * follow-up subject stays at 2293 bytes at most.
+ */
+export const MAX_ENVELOPE_LENGTH = 2000;
 
 /** A seal key pair's public half and its id, as apple-seal-public.ts commits it. */
 export interface SealPublicKey {
@@ -75,7 +86,7 @@ export function isAppleClientId(value: unknown): value is string {
   return typeof value === 'string' && CLIENT_ID.test(value);
 }
 
-/** Whether `value` is a token this module can seal: 1 to 2048 printable ASCII characters, no spaces. */
+/** Whether `value` is a token this module can seal: 1 to 1024 printable ASCII characters, no spaces. */
 export function isSealableToken(value: unknown): value is string {
   return typeof value === 'string' && TOKEN.test(value);
 }
@@ -176,6 +187,7 @@ function decodedPart(part: string): Uint8Array<ArrayBuffer> {
 
 /** The envelope's parts, checked for shape only: nothing here proves it authentic. */
 function parse(envelope: string): Envelope {
+  if (envelope.length > MAX_ENVELOPE_LENGTH) throw new SealError('malformed');
   const parts = envelope.split('.');
   if (parts.length !== 5) throw new SealError('malformed');
   const [version, kid = '', point = '', iv = '', sealed = ''] = parts;

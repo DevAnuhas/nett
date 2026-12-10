@@ -22,6 +22,23 @@ export async function testSealKey(kid = `test-${crypto.randomUUID().slice(0, 8)}
   return { publicKey: { kid, jwk }, privateKeys: { [kid]: privateJwk } };
 }
 
+const BASE64URL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/**
+ * `length` random base64url characters: incompressible, like a real envelope's parts, so a test of
+ * how much fits in an index is not fooled by Postgres compressing a repeated letter.
+ */
+export function randomBase64Url(length: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  return [...bytes].map((b) => BASE64URL_LETTERS.charAt(b % 64)).join('');
+}
+
+/** A token of `length` random printable ASCII characters, the longest shape a seal accepts. */
+export function randomToken(length: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  return [...bytes].map((b) => String.fromCodePoint(0x21 + (b % 94))).join('');
+}
+
 /** A synthetic Apple refresh token, unique per call. */
 export function refreshToken(): string {
   return `r${crypto.randomUUID().replaceAll('-', '')}.0.synthetic`;

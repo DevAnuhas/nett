@@ -13,7 +13,7 @@ import { inRollback } from '../billing/kit.ts';
 import { asUser, createTestUser, deleteTestUsers, supabaseAdminSql, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { outcomes } from '../platform/outcomes.ts';
-import { APP, WEB, cleanUp, followupsOf, tokensOf } from './kit.ts';
+import { APP, WEB, cleanUp, followupsOf, randomBase64Url, tokensOf } from './kit.ts';
 
 const DAY = 86_400_000;
 /** Far from every job test's clock and from now: these follow-ups are never due for a claim. */
@@ -22,6 +22,18 @@ const QUEUED_AT = new Date('2098-05-01T00:00:00.000Z');
 /** A synthetic envelope in the v1 shape: a 65-byte point, a 12-byte IV, a sealed token. */
 function envelope(tag = crypto.randomUUID().replaceAll('-', '')): string {
   return `v1.20261210-0a1b2c3d.B${'A'.repeat(86)}.${'C'.repeat(16)}.${tag}`;
+}
+
+/** A synthetic envelope exactly `length` characters long, its parts random (incompressible). */
+function envelopeOfLength(length: number): string {
+  const head = `v1.${randomBase64Url(64)}.${randomBase64Url(87)}.${randomBase64Url(16)}.`;
+  return `${head}${randomBase64Url(length - head.length)}`;
+}
+
+/** The longest client id the table takes: 255 characters, random after a reverse-DNS start. */
+function longestClientId(): string {
+  const head = 'com.example.';
+  return `${head}${randomBase64Url(255 - head.length).replaceAll('_', 'x')}`;
 }
 
 async function keep(ownerId: string, clientId: string, sealed: string): Promise<void> {
@@ -129,7 +141,7 @@ describe('nett.apple_sign_in_tokens', () => {
         keep(user.userId, APP, 'sealed-token'),
         keep(user.userId, APP, `v1.kid.${'A'.repeat(87)}.${'C'.repeat(16)}.has space`),
         keep(user.userId, APP, `v0.kid.${'A'.repeat(87)}.${'C'.repeat(16)}.ct`),
-        keep(user.userId, APP, envelope('x'.repeat(3600))),
+        keep(user.userId, APP, envelopeOfLength(2001)),
       ]),
     ).resolves.toStrictEqual(['23503', '23514', '23514', '23514', '23514', '23514', '23514', '23514']);
     await expect(tokensOf(user)).resolves.toStrictEqual([]);
@@ -224,6 +236,18 @@ describe('nett.queue_apple_token_followups', () => {
       { subject: `${user.userId} ${WEB} ${web}`, attempts: 0, created_at: QUEUED_AT, given_up_at: null },
     ]);
     await expect(tokensOf(user)).resolves.toHaveLength(2);
+  });
+
+  it('keeps and queues the longest envelope with the longest client id: the queue’s key still fits', async () => {
+    const user = await person('apple-queue-longest');
+    const [clientId, sealed] = [longestClientId(), envelopeOfLength(2000)];
+    await keepAppleToken(testSql(), { ownerId: user.userId, clientId, envelope: sealed }, new Date(0));
+    await expect(queueAppleTokenFollowups(testSql(), user.userId, QUEUED_AT)).resolves.toBe(1);
+    const [row] = await followupsOf(user.userId);
+    expect({ length: row?.subject.length, subject: row?.subject }).toStrictEqual({
+      length: 36 + 1 + 255 + 1 + 2000,
+      subject: `${user.userId} ${clientId} ${sealed}`,
+    });
   });
 
   it('queues nothing for an owner who kept no token', async () => {

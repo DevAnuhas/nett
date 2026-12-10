@@ -13,8 +13,9 @@ import { createTestUser, supabaseAdminSql, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { forgetAuthAudit } from '../account/auth-audit-kit.ts';
 import { asked, auditActions, authDeletes, filesOf, flakyAuth, ports, web } from '../account/deletion-kit.ts';
+import { MAX_TOKEN_LENGTH } from '../../../src/auth/apple-seal.ts';
 import { keepAppleRefreshToken } from '../../../src/auth/apple-tokens.ts';
-import { APP, WEB, cleanUp, followupsOf, refreshToken, testSealKey, tokensOf } from './kit.ts';
+import { APP, WEB, cleanUp, followupsOf, randomToken, refreshToken, testSealKey, tokensOf } from './kit.ts';
 
 /**
  * The pool, except that a statement containing `marker` fails as an unreachable database would.
@@ -141,6 +142,25 @@ describe('account deletion and Sign in with Apple', () => {
     const second = await deleteAccount(testSql(), web(user), recorder.ports, asked());
     expect(second.status).toBe('deleted');
     await expect(queued(user)).resolves.toStrictEqual([`${user.userId} ${APP}`, `${user.userId} ${WEB}`]);
+  });
+
+  it('deletes a person whose kept tokens are the longest a seal takes: the queue’s key holds them', async () => {
+    const user = await createTestUser('del-apple-longest');
+    users.push(user);
+    const key = await testSealKey(`k${'x'.repeat(63)}`);
+    for (const clientId of [APP, WEB]) {
+      // oxlint-disable-next-line no-await-in-loop -- two tokens, in order
+      await keepAppleRefreshToken(
+        testSql(),
+        { ownerId: user.userId, clientId, refreshToken: randomToken(MAX_TOKEN_LENGTH) },
+        { sealKey: key.publicKey },
+      );
+    }
+    fakeStorage(filesOf(user.userId));
+    const result = await deleteAccount(testSql(), web(user), ports(admin).ports, asked());
+    const rows = await followupsOf(user.userId);
+    expect({ status: result.status, queued: rows.length }).toStrictEqual({ status: 'deleted', queued: 2 });
+    expect(Math.min(...rows.map((r) => r.subject.length))).toBeGreaterThan(1600);
   });
 
   it('still deletes a person who kept no Apple token, queuing none', async () => {

@@ -32,10 +32,13 @@ create table nett.apple_sign_in_tokens (
   owner_id uuid not null references auth.users (id) on delete cascade,
   -- A bundle id or Services ID (reverse DNS); never a space, so the follow-up subject splits cleanly.
   client_id text not null check (client_id ~ '^[A-Za-z0-9][A-Za-z0-9.-]{0,254}$'),
-  -- v<n>.<kid>.<ephemeral public key>.<iv>.<ciphertext>, base64url. Short enough that the
-  -- follow-up subject (owner id, client id, envelope) stays inside its 4096 characters.
+  -- v<n>.<kid>.<ephemeral public key>.<iv>.<ciphertext>, base64url (apple-seal.ts
+  -- MAX_ENVELOPE_LENGTH: a 1024-character token seals to at most 1560). Short enough that the
+  -- follow-up subject (owner id, a client id of up to 255, the envelope: 2293 bytes at most) fits
+  -- deletion_followups' primary-key btree, which holds about 2704 bytes; random base64url does
+  -- not compress. A longer envelope would fail to queue and leave the account undeletable.
   envelope text not null check (
-    length(envelope) <= 3700
+    length(envelope) <= 2000
     and envelope ~ '^v[1-9][0-9]*\.[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
   ),
   created_at timestamptz not null,

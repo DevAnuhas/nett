@@ -7,7 +7,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { base64UrlDecode, base64UrlEncode } from '../../../src/auth/base64url.ts';
-import { SealError, open, seal } from '../../../src/auth/apple-seal.ts';
+import {
+  MAX_ENVELOPE_LENGTH,
+  MAX_TOKEN_LENGTH,
+  SealError,
+  open,
+  seal,
+} from '../../../src/auth/apple-seal.ts';
 import type { SealContext } from '../../../src/auth/apple-seal.ts';
 
 const OWNER = '6f1c2a4e-8b3d-4f5a-9c7e-1d2b3a4c5e6f';
@@ -237,11 +243,28 @@ describe('seal and open', () => {
 
   it('refuses tokens it could not keep: empty, too long, or not printable ASCII', async () => {
     const key = await testKey('k1');
-    for (const token of ['', ' ', 'a b', 'tab\there', 'line\n', 'é', 'x'.repeat(2049)]) {
+    for (const token of ['', ' ', 'a b', 'tab\there', 'line\n', 'é', 'x'.repeat(1025)]) {
       // oxlint-disable-next-line no-await-in-loop -- one token at a time
       await expect(outcome(seal(token, CONTEXT, key.publicJwk, key.kid))).resolves.toBe('RangeError');
     }
-    await expect(seal('x'.repeat(2048), CONTEXT, key.publicJwk, key.kid)).resolves.toMatch(/^v1\./u);
+    await expect(seal('x'.repeat(1024), CONTEXT, key.publicJwk, key.kid)).resolves.toMatch(/^v1\./u);
+  });
+
+  it('keeps the longest token, under the longest key id, inside the longest envelope it opens', async () => {
+    const key = await testKey('k'.repeat(64));
+    const envelope = await seal('~'.repeat(MAX_TOKEN_LENGTH), CONTEXT, key.publicJwk, key.kid);
+    expect({ length: envelope.length, fits: envelope.length <= MAX_ENVELOPE_LENGTH }).toStrictEqual({
+      length: 1560,
+      fits: true,
+    });
+    await expect(open(envelope, CONTEXT, keysOf(key))).resolves.toHaveLength(MAX_TOKEN_LENGTH);
+  });
+
+  it('refuses an envelope longer than any it makes, before touching a key', async () => {
+    const key = await testKey('k1');
+    const envelope = await seal(TOKEN, CONTEXT, key.publicJwk, key.kid);
+    const padded = withPart(envelope, 4, `${part(envelope, 4)}${'A'.repeat(MAX_ENVELOPE_LENGTH)}`);
+    await expect(outcome(open(padded, CONTEXT, keysOf(key)))).resolves.toBe('malformed');
   });
 
   it('refuses an owner that is not a UUID and a client id that is not one', async () => {

@@ -473,7 +473,7 @@ describe('revokeRefreshToken', () => {
     const apple = scripted([]);
     const port = appleSignInPort({ key, fetch: apple.fetch, now: () => NOW });
     const results = await Promise.all(
-      ['', 'has space', 'x'.repeat(2049)].map(async (refreshToken) =>
+      ['', 'has space', 'x'.repeat(1025)].map(async (refreshToken) =>
         ended(port.revokeRefreshToken({ clientId: APPLE_APP_CLIENT_ID, refreshToken })),
       ),
     );
