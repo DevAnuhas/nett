@@ -128,6 +128,7 @@ export function billingJobs(port: RevenueCatPort | null): Job[] {
     {
       name: 'billing.revenuecat_deletions',
       run: async (ctx) => (port === null ? NOT_CONFIGURED : revenueCatDeletions(ctx, port)),
+      followups: true,
     },
     { name: 'billing.prune_events', run: pruneEvents },
   ];

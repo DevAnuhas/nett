@@ -190,6 +190,7 @@ export function newsJobs(deps: NewsJobDeps | null): Job[] {
     {
       name: 'news.resend_deletions',
       run: async (ctx) => (deps === null ? NOT_CONFIGURED : contactDeletions(ctx, deps)),
+      followups: true,
     },
     { name: 'news.prune', run: prune },
   ];
