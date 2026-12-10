@@ -31,6 +31,7 @@ import {
   confirmFooterSignup,
   withdrawNewsSubscriber,
 } from './system.ts';
+import { isTransientConflict } from '../db.ts';
 import { clockOf } from './deps.ts';
 import type { NewsDeps } from './deps.ts';
 import { confirmationEmail } from './emails.ts';
@@ -87,13 +88,20 @@ export async function subscribeFromFooter(deps: NewsDeps, signup: FooterSignup):
   return footerAnswer('send');
 }
 
+/**
+ * Confirms a footer signup by its token. Refused as retryable (40001: an account confirmed the address
+ * while this waited, so the owner it read was stale), it is tried once more at once, reading the
+ * owner afresh, before the person is sent to the form error.
+ */
 export async function confirm(deps: NewsDeps, token: unknown): Promise<ConfirmAnswer> {
   if (!isNewsToken(token)) return 'expired';
-  const { outcome, subscriberId } = await confirmFooterSignup(
-    deps.sql,
-    await tokenHash(token),
-    clockOf(deps),
-  );
+  const hash = await tokenHash(token);
+  const attempt = async (): Promise<Awaited<ReturnType<typeof confirmFooterSignup>>> =>
+    confirmFooterSignup(deps.sql, hash, clockOf(deps));
+  const { outcome, subscriberId } = await attempt().catch(async (error: unknown) => {
+    if (!isTransientConflict(error)) throw error;
+    return attempt();
+  });
   if (outcome === 'confirmed' && subscriberId !== null) await syncNow(deps, subscriberId);
   return outcome;
 }
