@@ -37,12 +37,33 @@ function whatIsWrong<T extends { why: string }>(
   });
 }
 
+/**
+ * `json` with every UTF-16 unit outside printable ASCII written as a `\uXXXX` escape (a character
+ * beyond U+FFFF as its two surrogate escapes, which every JSON reader, Swift's included, joins
+ * back). Such units only occur inside strings, so the JSON means the same; the file shows what each
+ * vector holds, and GitHub raises no hidden or bidirectional character warning on it.
+ */
+/** U+007F, the first unit past printable ASCII (a decimal literal: oxfmt and oxlint disagree on hex case). */
+const DELETE = 127;
+
+export function asciiJson(json: string): string {
+  let out = '';
+  for (let i = 0; i < json.length; i += 1) {
+    // UTF-16 units on purpose: a character beyond U+FFFF is written as its two surrogate escapes.
+    // oxlint-disable-next-line unicorn/prefer-code-point -- see above
+    const unit = json.charCodeAt(i);
+    out += unit < DELETE ? json.charAt(i) : `\\u${unit.toString(16).toUpperCase().padStart(4, '0')}`;
+  }
+  return out;
+}
+
 /** A file's text, from vectors that all hold. */
 function rendered<T>(name: string, vectors: readonly T[], wrong: (all: readonly T[]) => string[]): string {
   const problems = wrong(vectors);
   if (problems.length > 0) throw new Error(`${name} vectors that do not hold:\n${problems.join('\n')}`);
-  // Plain JSON.stringify: the files are left out of oxfmt (.oxfmtrc.json), so any JSON reader's layout is theirs.
-  return `${JSON.stringify({ vectors }, null, 2)}\n`;
+  // JSON.stringify, escaped to ASCII: the files are left out of oxfmt (.oxfmtrc.json), so any JSON
+  // reader's layout is theirs.
+  return `${asciiJson(JSON.stringify({ vectors }, null, 2))}\n`;
 }
 
 function wrongEstimate(vector: EstimateVector): string | null {

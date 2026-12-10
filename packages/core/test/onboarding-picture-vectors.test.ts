@@ -7,6 +7,7 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import {
+  asciiJson,
   PICTURE_VECTORS_FILE,
   renderPictureVectors,
   wrongPictureVectors,
@@ -16,6 +17,9 @@ import { MAX_LABEL_LENGTH, MAX_PICTURE_AMOUNT, parsePicture, PICTURE_PROBLEMS } 
 import type { MonthlyItem, OnboardingPicture, PictureProblem } from '../src/onboarding.ts';
 import { LABEL_BREAKERS, PICTURE_VECTORS } from '../src/onboarding-picture-vectors.ts';
 import type { PictureVector } from '../src/onboarding-picture-vectors.ts';
+
+/** Printable ASCII and newlines only: what the export script writes (asciiJson). */
+const PRINTABLE_ASCII = /^[\u0020-\u007E\n]*$/u;
 
 const cases = PICTURE_VECTORS.map((v) => [v.why, v] as const);
 
@@ -67,6 +71,21 @@ describe('onboarding-picture.json', () => {
   it('is a lossless copy of the vectors: reading it back gives every one unchanged', async () => {
     const text = await readFixture();
     expect(JSON.parse(text)).toStrictEqual({ vectors: PICTURE_VECTORS });
+  });
+
+  it('holds only printable ASCII and newlines, so no character in it hides or turns text around', async () => {
+    await expect(readFixture()).resolves.toMatch(PRINTABLE_ASCII);
+  });
+});
+
+describe('asciiJson', () => {
+  it('escapes every unit outside printable ASCII, a pair as its two surrogates, and means the same', () => {
+    const value = { label: 'Flat\u2028rent \u202E\u00A0\u{1F3E0}\u007F', plain: 'Rent ~' };
+    const text = asciiJson(JSON.stringify(value));
+    expect([text, JSON.parse(text)]).toStrictEqual([
+      String.raw`{"label":"Flat\u2028rent \u202E\u00A0\uD83C\uDFE0\u007F","plain":"Rent ~"}`,
+      value,
+    ]);
   });
 });
 

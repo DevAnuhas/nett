@@ -86,6 +86,10 @@ describe('onboarding-estimate.json', () => {
     const text = await readFixture();
     expect(JSON.parse(text)).toStrictEqual({ vectors: ESTIMATE_VECTORS });
   });
+
+  it('holds only printable ASCII and newlines, so no character in it hides or turns text around', async () => {
+    await expect(readFixture()).resolves.toMatch(/^[\u0020-\u007E\n]*$/u);
+  });
 });
 
 const COLOMBO = 'Asia/Colombo';

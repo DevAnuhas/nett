@@ -860,7 +860,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "  Flat  rent\t　",
+            "label": "\u00A0 Flat  rent\t\u3000",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -936,7 +936,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Rent ",
+            "label": "Rent\u2028",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -1088,7 +1088,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠",
+            "label": "\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -1125,7 +1125,7 @@
           "monthly": [
             {
               "kind": "rent",
-              "label": "🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠",
+              "label": "\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0",
               "amount": {
                 "minor": 4500000,
                 "currency": "LKR"
@@ -1164,7 +1164,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "éééééééééééééééééééé",
+            "label": "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -1201,7 +1201,7 @@
           "monthly": [
             {
               "kind": "rent",
-              "label": "éééééééééééééééééééé",
+              "label": "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301",
               "amount": {
                 "minor": 4500000,
                 "currency": "LKR"
@@ -1240,7 +1240,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧",
+            "label": "\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -1277,7 +1277,7 @@
           "monthly": [
             {
               "kind": "rent",
-              "label": "👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧",
+              "label": "\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67",
               "amount": {
                 "minor": 4500000,
                 "currency": "LKR"
@@ -3011,7 +3011,7 @@
       }
     },
     {
-      "why": "a salary with an unknown key is reported once, as that key, never as the savings’ problem too",
+      "why": "a salary with an unknown key is reported once, as that key, never as the savings\u2019 problem too",
       "input": {
         "version": 1,
         "institutions": [
@@ -3155,7 +3155,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠",
+            "label": "\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0\uD83C\uDFE0",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3202,7 +3202,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "éééééééééééééééééééée",
+            "label": "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3249,7 +3249,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧a",
+            "label": "\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67a",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3343,7 +3343,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Flat rent",
+            "label": "Flat\u2028rent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3390,7 +3390,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Flat rent",
+            "label": "Flat\u2029rent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3437,7 +3437,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Flat‪rent",
+            "label": "Flat\u202Arent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3484,7 +3484,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Flat‫rent",
+            "label": "Flat\u202Brent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3531,7 +3531,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Flat‬rent",
+            "label": "Flat\u202Crent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3578,7 +3578,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Flat‭rent",
+            "label": "Flat\u202Drent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3625,7 +3625,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Flat‮rent",
+            "label": "Flat\u202Erent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3672,7 +3672,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Flat⁦rent",
+            "label": "Flat\u2066rent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3719,7 +3719,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Flat⁧rent",
+            "label": "Flat\u2067rent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3766,7 +3766,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Flat⁨rent",
+            "label": "Flat\u2068rent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3813,7 +3813,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "Flat⁩rent",
+            "label": "Flat\u2069rent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3860,7 +3860,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "‪Rent",
+            "label": "\u202ARent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3907,7 +3907,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "‫Rent",
+            "label": "\u202BRent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -3954,7 +3954,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "‬Rent",
+            "label": "\u202CRent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -4001,7 +4001,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "‭Rent",
+            "label": "\u202DRent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -4048,7 +4048,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "‮Rent",
+            "label": "\u202ERent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -4095,7 +4095,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "⁦Rent",
+            "label": "\u2066Rent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -4142,7 +4142,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "⁧Rent",
+            "label": "\u2067Rent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -4189,7 +4189,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "⁨Rent",
+            "label": "\u2068Rent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
@@ -4236,7 +4236,7 @@
         "monthly": [
           {
             "kind": "rent",
-            "label": "⁩Rent",
+            "label": "\u2069Rent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"
