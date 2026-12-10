@@ -451,6 +451,65 @@ describe('news function: one-click unsubscribe (RFC 8058)', () => {
     });
   });
 
+  it('answers a GET of the one-click URL with a 303 to the website’s page, and changes nothing', async () => {
+    const at = days.take();
+    const person = await confirmedUser('news-unsub-get');
+    users.push(person);
+    await testOptIn(person, at);
+    const row = await subscriberOf(person.userId);
+    const token = await unsubscribeToken(TOKEN_SECRET, String(row?.id));
+    const handle = handlerFor(fakeResend(), new Date(at.getTime() + 60_000));
+    const url = `${BASE}/news/unsubscribe?u=${encodeURIComponent(token)}`;
+    const results = [
+      await seen(await handle(new Request(url, { method: 'GET' }))),
+      await seen(await handle(new Request(url, { method: 'HEAD' }))),
+      await seen(await handle(new Request(`${BASE}/news/unsubscribe`, { method: 'GET' }))),
+    ];
+    const put = await handle(new Request(url, { method: 'PUT' }));
+    const after = await subscriberOf(person.userId);
+    expect({ results, put: [put.status, put.headers.get('allow')], state: after?.state }).toStrictEqual({
+      results: [
+        { status: 303, location: `${SITE}/news/unsubscribe?u=${encodeURIComponent(token)}`, body: null },
+        { status: 303, location: `${SITE}/news/unsubscribe?u=${encodeURIComponent(token)}`, body: null },
+        { status: 303, location: `${SITE}/news/form-error`, body: null },
+      ],
+      put: [405, 'GET, HEAD, POST, OPTIONS'],
+      state: 'subscribed',
+    });
+  });
+
+  it('refuses a valid token posted by another site’s browser or an opaque origin, and changes nothing', async () => {
+    const at = days.take();
+    const person = await confirmedUser('news-unsub-xsite');
+    users.push(person);
+    await testOptIn(person, at);
+    const row = await subscriberOf(person.userId);
+    const token = await unsubscribeToken(TOKEN_SECRET, String(row?.id));
+    const handle = handlerFor(fakeResend(), new Date(at.getTime() + 60_000));
+    const url = `${BASE}/news/unsubscribe?u=${encodeURIComponent(token)}`;
+    const post = (origin: string, accept = '*/*'): Request =>
+      new Request(url, {
+        method: 'POST',
+        headers: { origin, accept, 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'List-Unsubscribe=One-Click',
+      });
+    const results = [
+      await seen(await handle(post('https://elsewhere.example'))),
+      await seen(await handle(post('https://elsewhere.example', 'application/json'))),
+      // A sandboxed frame or a redirected cross-site post sends `Origin: null`: not the website.
+      await seen(await handle(post('null'))),
+    ];
+    const after = await subscriberOf(person.userId);
+    expect({ results, state: after?.state }).toStrictEqual({
+      results: [
+        { status: 303, location: `${SITE}/news/form-error`, body: null },
+        { status: 403, location: null, body: { status: 'forbidden' } },
+        { status: 303, location: `${SITE}/news/form-error`, body: null },
+      ],
+      state: 'subscribed',
+    });
+  });
+
   it('reads the token from a multipart body when the website’s page posts it', async () => {
     const at = days.take();
     const person = await confirmedUser('news-unsub-multipart');

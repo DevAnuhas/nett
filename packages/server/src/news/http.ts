@@ -6,13 +6,16 @@
  *   POST /news/subscribe       email, source=footer, consent_version   (the website's footer)
  *   POST /news/confirm         t                                       (the website's confirm page)
  *   POST /news/unsubscribe     u (query or body)                       (one click, RFC 8058; the website's page)
+ *   GET  /news/unsubscribe     u (query)                               (the one-click URL opened in a browser)
  *   POST /news/resend-webhook  Resend's event, Svix-signed
  *
  * - **Answers.** A form post is answered with 303 to a result page on the website; a request with
  *   `Accept: application/json` gets `{ status }` with its code. An unsubscribe POST without
  *   `Origin` is a mail provider's one click (RFC 8058): whatever its body, it gets a plain status
- *   (200 unsubscribed, 400 invalid for a token that is not one), never a redirect. A database or
- *   Resend failure is `unavailable` (503), never a stack or a detail.
+ *   (200 unsubscribed, 400 invalid for a token that is not one), never a redirect. A GET of the
+ *   one-click URL (a mail client opening it in a browser, or a link scanner) changes nothing: 303 to
+ *   the website's unsubscribe page for the token, whose button posts it. A database or Resend
+ *   failure is `unavailable` (503), never a stack or a detail.
  * - **Origins.** CORS allows the website's origin only. A browser post from any other origin
  *   (`Origin` present and not the website's) is refused, so another site cannot make its visitors
  *   sign addresses up; a mail provider's one-click and Resend send no Origin.
@@ -26,6 +29,8 @@ import type { ConfirmAnswer, SubscribeAnswer, UnsubscribeAnswer } from '../contr
 import { BodyTooLargeError, NO_STORE, json, parseJsonBytes, readBodyLimited } from '../platform/http.ts';
 import type { NewsDeps } from './deps.ts';
 import { clockOf } from './deps.ts';
+import { unsubscribePage } from './emails.ts';
+import type { NewsLinks } from './emails.ts';
 import { confirm, subscribeFromFooter, unsubscribeOneClick } from './footer.ts';
 import { clientIp } from './ip.ts';
 import { verifyWebhookSignature } from './resend.ts';
@@ -192,6 +197,17 @@ async function handleUnsubscribe(req: Request, deps: NewsHandlerDeps, site: stri
   }
 }
 
+/**
+ * GET (or HEAD) of the one-click URL: a mail client that opens List-Unsubscribe in a browser, or a
+ * link scanner. It changes nothing: 303 to the website's page for the token, whose button posts it;
+ * without a token, to the website's form error.
+ */
+function toUnsubscribePage(req: Request, links: NewsLinks, site: string): Response {
+  const token = new URL(req.url).searchParams.get('u');
+  const location = token === null ? `${site}${ANSWERS.invalid.page}` : unsubscribePage(links, token);
+  return new Response(null, { status: 303, headers: { ...NO_STORE, location } });
+}
+
 async function handleWebhook(req: Request, deps: NewsHandlerDeps): Promise<Response> {
   const bytes = await bodyOf(req, WEBHOOK_BODY_MAX_BYTES);
   if (bytes === 'too_large') return json({ status: 'too_large' }, 413);
@@ -238,13 +254,17 @@ export function createNewsHandler(deps: NewsHandlerDeps): (req: Request) => Prom
         },
       });
     }
+    const unsubscribe = path === '/news/unsubscribe';
+    if (unsubscribe && (req.method === 'GET' || req.method === 'HEAD')) {
+      return toUnsubscribePage(req, deps.links, site);
+    }
     if (req.method !== 'POST') {
       return json({ status: 'method_not_allowed' }, 405, {
-        allow: 'POST, OPTIONS',
+        allow: unsubscribe ? 'GET, HEAD, POST, OPTIONS' : 'POST, OPTIONS',
         ...corsHeaders(req, site),
       });
     }
-    if (path === '/news/unsubscribe') return handleUnsubscribe(req, deps, site);
+    if (unsubscribe) return handleUnsubscribe(req, deps, site);
     return handleForm(req, path, deps, site);
   };
 }
