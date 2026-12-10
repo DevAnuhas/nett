@@ -51,7 +51,9 @@ const RECORD = `(() => {
 })();`;
 
 test.afterEach(async ({ page }, testInfo) => {
-  const events: unknown = await page.evaluate(() => Reflect.get(globalThis, 'j19Events')).catch(() => []);
+  const events: unknown = await page
+    .evaluate((): unknown => Reflect.get(globalThis, 'j19Events'))
+    .catch(() => []);
   const log: unknown[] = Array.isArray(events) ? events : [];
   const failed = testInfo.status !== testInfo.expectedStatus;
   const lines = [
