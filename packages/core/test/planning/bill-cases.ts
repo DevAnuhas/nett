@@ -118,42 +118,86 @@ export function billCase(seed: number): BillCase {
   };
 }
 
-function billsOn(c: BillCase, day: string): UpcomingBills {
-  return upcomingBills([c.charge], c.payments, { today: day, nextPayday: c.nextPayday, currency: 'LKR' });
-}
-
-/** The end of a date's own payment window: the following date's tolerance before it. */
-function windowEnd(c: BillCase, due: string): string {
-  return addDays(followingDate(due, c.cadence), -cadenceToleranceDays(c.cadence));
-}
-
-/** Whether a payment up to `day` falls in a date's own window, early part included. */
-function paidInWindow(c: BillCase, due: string, day: string): boolean {
-  const from = addDays(due, -cadenceToleranceDays(c.cadence));
-  return c.payments.some((p) => p.date <= day && p.date >= from && p.date < windowEnd(c, due));
-}
-
 /**
- * The series is alive on `day`: a payment within the last period, whichever date it was for, or a
- * date on the schedule paid within its own window while `day` is still within detection's tolerance
- * after the date that follows it. Only the second reading carries a tolerance, and it counts from
- * the scheduled date, as detection's line does (D-129, call 1: a lapsed series steps on from each
- * estimate, never from its payment); the first reading's period runs from the payment. So a
- * current series whose latest date passed unpaid is still followed, and a late payment never keeps
- * a stopped series alive across a short month.
+ * One case read the way the properties need it, each reading worked out once: a day's bills (the
+ * walk reads each day twice, as one step's next day and the following step's day), whether the
+ * series is alive on a day, and each date's own window. Pure readings of a fixed case, so caching
+ * changes no answer, only how often upcomingBills runs.
  */
-function alive(c: BillCase, day: string): boolean {
-  const tolerance = cadenceToleranceDays(c.cadence);
-  return (
-    c.payments.some((p) => p.date <= day && followingDate(p.date, c.cadence) > day) ||
-    c.schedule.some(
-      (due) => paidInWindow(c, due, day) && addDays(followingDate(due, c.cadence), tolerance) >= day,
-    )
-  );
+class Reading {
+  private readonly bills = new Map<string, UpcomingBills>();
+  private readonly alives = new Map<string, boolean>();
+  private readonly windows = new Map<string, { from: string; end: string }>();
+
+  readonly c: BillCase;
+
+  constructor(c: BillCase) {
+    this.c = c;
+  }
+
+  billsOn(day: string): UpcomingBills {
+    const known = this.bills.get(day);
+    if (known !== undefined) return known;
+    const bills = upcomingBills([this.c.charge], this.c.payments, {
+      today: day,
+      nextPayday: this.c.nextPayday,
+      currency: 'LKR',
+    });
+    this.bills.set(day, bills);
+    return bills;
+  }
+
+  /** A date's own window: from its early tolerance to the following date's tolerance before it. */
+  private window(due: string): { from: string; end: string } {
+    const known = this.windows.get(due);
+    if (known !== undefined) return known;
+    const tolerance = cadenceToleranceDays(this.c.cadence);
+    const window = {
+      from: addDays(due, -tolerance),
+      end: addDays(followingDate(due, this.c.cadence), -tolerance),
+    };
+    this.windows.set(due, window);
+    return window;
+  }
+
+  /** The end of a date's own payment window: the following date's tolerance before it. */
+  windowEnd(due: string): string {
+    return this.window(due).end;
+  }
+
+  /** Whether a payment up to `day` falls in a date's own window, early part included. */
+  paidInWindow(due: string, day: string): boolean {
+    const { from, end } = this.window(due);
+    return this.c.payments.some((p) => p.date <= day && p.date >= from && p.date < end);
+  }
+
+  /**
+   * The series is alive on `day`: a payment within the last period, whichever date it was for, or
+   * a date on the schedule paid within its own window while `day` is still within detection's
+   * tolerance after the date that follows it. Only the second reading carries a tolerance, and it
+   * counts from the scheduled date, as detection's line does (D-129, call 1: a lapsed series steps
+   * on from each estimate, never from its payment); the first reading's period runs from the
+   * payment. So a current series whose latest date passed unpaid is still followed, and a late
+   * payment never keeps a stopped series alive across a short month.
+   */
+  alive(day: string): boolean {
+    const known = this.alives.get(day);
+    if (known !== undefined) return known;
+    const { c } = this;
+    const tolerance = cadenceToleranceDays(c.cadence);
+    const alive =
+      c.payments.some((p) => p.date <= day && followingDate(p.date, c.cadence) > day) ||
+      c.schedule.some(
+        (due) => this.paidInWindow(due, day) && addDays(followingDate(due, c.cadence), tolerance) >= day,
+      );
+    this.alives.set(day, alive);
+    return alive;
+  }
 }
 
 /** (a) Nothing counted twice: no date twice, no payment twice, no bill whose own payment is spending. */
-function doubleCounts(c: BillCase, day: string, bills: UpcomingBills): string[] {
+function doubleCounts(r: Reading, day: string, bills: UpcomingBills): string[] {
+  const { c } = r;
   const found: string[] = [];
   const dates = bills.due.map((b) => b.dueOn);
   if (new Set(dates).size !== dates.length) found.push(`a date counted twice: ${dates.join(' ')}`);
@@ -162,7 +206,7 @@ function doubleCounts(c: BillCase, day: string, bills: UpcomingBills): string[] 
     if (c.payments.find((p) => p.id === id)?.date !== day) found.push(`${id} is not a payment of today`);
   }
   for (const due of dates) {
-    const own = c.payments.filter((p) => p.date <= day && p.date >= due && p.date < windowEnd(c, due));
+    const own = c.payments.filter((p) => p.date <= day && p.date >= due && p.date < r.windowEnd(due));
     if (own.some((p) => p.date < day || !bills.paidTodayIds.includes(p.id))) {
       found.push(`${due} counted though paid on ${own.map((p) => p.date).join(' ')}`);
     }
@@ -175,27 +219,28 @@ function doubleCounts(c: BillCase, day: string, bills: UpcomingBills): string[] 
  * the latest passed date while its own window is open and it is unpaid (a late bill counts until it
  * is paid).
  */
-function aliveButShort(c: BillCase, day: string, bills: UpcomingBills): string[] {
-  if (!alive(c, day)) return [];
-  const open = (due: string) => (due >= day ? due < c.nextPayday : windowEnd(c, due) > day);
-  const owed = c.schedule.filter((due) => open(due) && !paidInWindow(c, due, day));
+function aliveButShort(r: Reading, day: string, bills: UpcomingBills): string[] {
+  const { c } = r;
+  if (!r.alive(day)) return [];
+  const open = (due: string) => (due >= day ? due < c.nextPayday : r.windowEnd(due) > day);
+  const owed = c.schedule.filter((due) => open(due) && !r.paidInWindow(due, day));
   if (bills.due.length >= owed.length) return [];
   const counted = bills.due.map((b) => b.dueOn).join(' ') || 'nothing';
   return [`alive but counts ${counted}, while ${owed.join(' ')} are owed`];
 }
 
-function onDay(c: BillCase, day: string): string[] {
-  const bills = billsOn(c, day);
-  return [...doubleCounts(c, day, bills), ...aliveButShort(c, day, bills)].map((v) => `${day}: ${v}`);
+function onDay(r: Reading, day: string): string[] {
+  const bills = r.billsOn(day);
+  return [...doubleCounts(r, day, bills), ...aliveButShort(r, day, bills)].map((v) => `${day}: ${v}`);
 }
 
 /**
  * The day an unpaid date leaves the lapsed walk's two periods (D-129, engineering call 2): from then
  * on it is taken as paid, and a payment just before the date after it reads as that date's own.
  */
-function unpaidDateLeftTheWalk(c: BillCase, missed: string, day: string, nextDay: string): boolean {
-  const start = walkStart(c, missed, day);
-  return walkStart(c, missed, nextDay) !== start && !paidInWindow(c, start, nextDay);
+function unpaidDateLeftTheWalk(r: Reading, missed: string, day: string, nextDay: string): boolean {
+  const start = walkStart(r.c, missed, day);
+  return walkStart(r.c, missed, nextDay) !== start && !r.paidInWindow(start, nextDay);
 }
 
 /**
@@ -218,19 +263,20 @@ function walkStart(c: BillCase, missed: string, day: string): string {
  * the walk's two periods. Followed for a lapsed series only, whose statement does not change from
  * one day to the next.
  */
-function dayToDay(c: BillCase, missed: string): string[] {
+function dayToDay(r: Reading, missed: string): string[] {
+  const { c } = r;
   const found: string[] = [];
   let day = c.today;
   for (let step = 0; step < DAYS_FOLLOWED; step += 1) {
     const nextDay = addDays(day, 1);
     if (nextDay >= c.nextPayday) break;
-    found.push(...onDay(c, nextDay));
-    const before = billsOn(c, day);
-    const after = billsOn(c, nextDay);
+    found.push(...onDay(r, nextDay));
+    const before = r.billsOn(day);
+    const after = r.billsOn(nextDay);
     const explained =
       c.payments.some((p) => p.date === nextDay) ||
-      !alive(c, nextDay) ||
-      unpaidDateLeftTheWalk(c, missed, day, nextDay);
+      !r.alive(nextDay) ||
+      unpaidDateLeftTheWalk(r, missed, day, nextDay);
     if (!explained && after.due.length < before.due.length - before.paidTodayIds.length) {
       const was = before.due.map((b) => b.dueOn).join(' ');
       const now = after.due.map((b) => b.dueOn).join(' ') || 'nothing';
@@ -245,7 +291,8 @@ function dayToDay(c: BillCase, missed: string): string[] {
 export function violations(c: BillCase): string[] {
   const missed = c.charge.lateSince;
   const state = missed === null ? 'current' : `lapsed since ${missed}`;
-  const found = [...onDay(c, c.today), ...(missed === null ? [] : dayToDay(c, missed))];
+  const r = new Reading(c);
+  const found = [...onDay(r, c.today), ...(missed === null ? [] : dayToDay(r, missed))];
   const paid = c.payments.map((p) => p.date).join(' ');
   return found.map(
     (v) => `seed ${c.seed} (${c.cadence}, ${state}, payday ${c.nextPayday}, paid ${paid}): ${v}`,
