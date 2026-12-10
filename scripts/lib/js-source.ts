@@ -5,8 +5,9 @@
  * pattern literals are. A template's `${…}` is code again. Pure.
  *
  * A small lexer, not a parser. A `/` starts a pattern after an operator, an opening bracket, a
- * keyword such as `return`, or the `)` of `if (…)`, `while (…)`, `for (…)` or `with (…)`; after a
- * name, a number or another closing bracket it is division. Where it can misread, it fails closed:
+ * keyword such as `return` (not a member so named: `bond.yield /` divides), or the `)` of `if (…)`,
+ * `while (…)`, `for (…)` or `with (…)` (not a member call such as `Symbol.for(…)`); after a name, a
+ * number or another closing bracket it is division. Where it can misread, it fails closed:
  * - a quote left open at its line's end is a character, not a string (JSX text such as "Don't"),
  *   so the code after it on that line is read;
  * - a template, a template's `${` or a comment left open at the end makes the source unreadable
@@ -154,6 +155,8 @@ class Lexer {
    * condition, and `bond.yield /` divides.
    */
   private member = false;
+  /** How many `.` in a row end at `last`: one is a member access, three a spread (`...await /re/`). */
+  private dots = 0;
   /** Whether white space came after `last`. */
   private gap = false;
 
@@ -247,6 +250,12 @@ class Lexer {
     return end === -1 ? this.code(i, '/') : this.quoted(i, end);
   }
 
+  /** How many `.` in a row end at `c`, counting on from the run that ends at `last`. */
+  private dotsAfter(c: string): number {
+    if (c !== '.') return 0;
+    return this.last === '.' && !this.gap ? this.dots + 1 : 1;
+  }
+
   /** One character of code. */
   private code(i: number, c: string): number {
     if (/\s/u.test(c)) {
@@ -261,11 +270,12 @@ class Lexer {
     this.conditionClosed = c === ')' && this.parens.pop() === true;
     if (WORD_CHAR.test(c)) {
       const starts = this.gap || !WORD_CHAR.test(this.last);
-      if (starts) this.member = this.last === '.' || this.last === '#';
+      if (starts) this.member = (this.last === '.' && this.dots === 1) || this.last === '#';
       this.word = starts ? c : this.word + c;
     } else {
       this.word = '';
     }
+    this.dots = this.dotsAfter(c);
     this.last = c;
     this.gap = false;
     return i + 1;
