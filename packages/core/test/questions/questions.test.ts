@@ -235,6 +235,17 @@ describe('categorize and transfer_or_spend', () => {
 });
 
 describe('other kinds', () => {
+  it('cancel_ambiguous names no merchant when the cancel could not be read', () => {
+    const q = cancelAmbiguousQuestion({
+      env,
+      merchantPrefix: '',
+      placeName: 'ComBank debit card',
+      eventId: 'e2',
+      candidates: [],
+    });
+    expect(q.prompt).toBe('A purchase on ComBank debit card was cancelled. Which one?');
+  });
+
   it('cancel_ambiguous lists candidates and a way out', () => {
     const q = cancelAmbiguousQuestion({
       env,

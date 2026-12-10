@@ -77,7 +77,8 @@ function planCancelled(
   const event = {
     kind: 'cancelled' as const,
     accountId: place.id,
-    merchant: sms.merchantPrefix,
+    // A cancel whose merchant did not read names none: the event shows 'the merchant' (D-140).
+    merchant: sms.merchantPrefix === '' ? null : sms.merchantPrefix,
     amountMinor: null,
     currency: null,
     occurredAt: input.receivedAt,

@@ -173,6 +173,14 @@ describe('dates', () => {
     expect(parseIsoInstant(iso)).not.toBeNull();
   });
 
+  it.each([
+    ['New York', 'America/New_York', { year: 2026, month: 3, day: 8 }, '2026-03-08T03:30:00-04:00'],
+    ['London', 'Europe/London', { year: 2026, month: 3, day: 29, hour: 1 }, '2026-03-29T02:30:00+01:00'],
+    ['Auckland', 'Pacific/Auckland', { year: 2026, month: 9, day: 27 }, '2026-09-27T03:30:00+13:00'],
+  ])('moves a time inside %s’s DST gap to the time after it', (_name, zone, day, expected) => {
+    expect(localToIso({ hour: 2, minute: 30, second: 0, ...day }, zone)).toBe(expected);
+  });
+
   it('parses ISO instants with offsets', () => {
     expect(parseIsoInstant('2026-11-17T14:36:02+05:30')).toBe(Date.UTC(2026, 10, 17, 9, 6, 2));
     expect(parseIsoInstant('2026-11-17T09:06:02Z')).toBe(Date.UTC(2026, 10, 17, 9, 6, 2));

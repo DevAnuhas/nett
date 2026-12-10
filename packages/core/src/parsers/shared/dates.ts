@@ -133,6 +133,12 @@ function formatOffset(ms: number): string {
 }
 
 /**
+ * Where the plug-in banks stamp their alerts: an alert's date and time are Sri Lanka's, whatever the
+ * person's own zone (D-139, D-140). Learned wordings still read in the person's zone.
+ */
+export const SRI_LANKA_TIME_ZONE = 'Asia/Colombo';
+
+/**
  * Local wall time in `timeZone` -> ISO 8601 with the zone's offset at that moment,
  * e.g. '2026-11-17T14:34:00+05:30'. Times inside a DST gap resolve to the instant after it.
  */
@@ -141,7 +147,12 @@ export function localToIso(local: LocalDateTime, timeZone: string): string {
   const firstOffset = offsetMs(wall, timeZone);
   let instant = wall - firstOffset;
   const secondOffset = offsetMs(instant, timeZone);
-  if (secondOffset !== firstOffset) instant = wall - secondOffset;
+  if (secondOffset !== firstOffset) {
+    const corrected = wall - secondOffset;
+    // Inside a gap neither reading shows the wall time: the later one is the time after the gap.
+    const shown = wallMs(instantToLocal(corrected, timeZone));
+    instant = shown === wall ? corrected : Math.max(instant, corrected);
+  }
   const offset = offsetMs(instant, timeZone);
   const shown = instantToLocal(instant, timeZone);
   const date = isoDate(shown.year, shown.month, shown.day);
