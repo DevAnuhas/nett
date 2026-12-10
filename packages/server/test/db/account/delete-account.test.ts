@@ -127,9 +127,9 @@ describe('delete account', () => {
         authLogRemoved: 3,
       },
       left: [],
-      // Only the RevenueCat follow-up, holding the id and nothing else, until the hourly jobs delete
-      // the customer and the row (D-155, D-180).
-      mentions: { deletion_followups: 1 },
+      // Only the vendor follow-ups, each holding ids and nothing else, until the hourly jobs clean up
+      // and delete the rows (D-155, D-180): the RevenueCat customer, and the Resend contact (D-191).
+      mentions: { deletion_followups: 2 },
       aFiles: [],
       aWorks: { phone: false, agent: false, session: false },
       aAudit: 0,

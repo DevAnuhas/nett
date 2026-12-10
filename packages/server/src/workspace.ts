@@ -78,6 +78,7 @@ const PHONES = 'Phones that forward SMS, with their tokens';
 const AGENTS = 'Agent tokens and connected apps';
 const ALERTS_ON = 'Alerts on your devices';
 const SUBSCRIPTION = 'Your subscription status';
+const NEWS = 'Whether Nett sends you news, and when you said so';
 
 /**
  * Every owner table and what a reset does with it, in plain words for the confirmation screen.
@@ -175,6 +176,9 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
   audit_log: { reset: 'kept', what: 'The activity log' },
   // The subscription as RevenueCat last reported it (docs/billing.md §3): not workspace data.
   entitlements: { reset: 'kept', what: SUBSCRIPTION },
+  // The news consent record (docs/email.md, D-188): the person's choice, not workspace data.
+  news_subscribers: { reset: 'kept', what: NEWS },
+  news_consents: { reset: 'kept', what: NEWS },
 };
 
 /**
@@ -200,7 +204,15 @@ export const WORKSPACE_UNOWNED_TABLES: Readonly<Record<string, string>> = {
   billing_daily: 'billing counts per day (read errors, trials started and converted), no person',
   job_runs: 'runs of the hourly jobs: outcome and counts only',
   deletion_followups:
-    'what a deleted account left at RevenueCat, Resend or Apple, keyed by its id until cleaned up',
+    'what a deleted account left at RevenueCat, Resend or Apple, keyed by its id (and, for Resend, its addresses) until cleaned up',
+  // News (docs/email.md, D-188, D-189): reached only through security-definer functions.
+  news_pending:
+    'footer signups waiting for their confirmation: the address only until it is confirmed, hashes, 7 days',
+  news_daily: 'news sends, bounces and complaints per day: counts only, no address',
+  news_resend_events: 'Resend webhook deliveries already applied: their ids only, 3 days',
+  news_address_withdrawals:
+    'addresses Resend reported an unsubscribe, bounce or complaint for: their hashes only, a year',
+  news_contact_tombstones: 'Resend contacts a deletion is removing: their ids only, 30 days',
 };
 
 /** What Start over deletes or keeps, in plain words, each once (the confirmation screen's lists). */

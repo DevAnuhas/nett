@@ -21,8 +21,8 @@
 import { ENTITLEMENT, isAppUserId } from '@nett/core/billing.ts';
 import type { BillingEnvironment, BillingStore, StoreEntitlement } from '@nett/core/billing.ts';
 import { withinTime } from '../deadline.ts';
-import { field, isJsonObject } from './json.ts';
-import type { JsonObject } from './json.ts';
+import { field, isJsonObject } from '../platform/json.ts';
+import type { JsonObject } from '../platform/json.ts';
 
 export const REVENUECAT_API = 'https://api.revenuecat.com/v2';
 

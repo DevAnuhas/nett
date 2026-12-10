@@ -20,7 +20,7 @@ import type { WebhookEvent, WebhookOutcome } from '../contracts-billing.ts';
 import type { Sql } from '../db.ts';
 import { BodyTooLargeError, NO_STORE, json, parseJsonBytes, readBodyLimited } from '../platform/http.ts';
 import { timingSafeEqualText } from '../platform/tokens.ts';
-import { field, isJsonObject } from './json.ts';
+import { field, isJsonObject } from '../platform/json.ts';
 import type { RevenueCatPort } from './revenuecat.ts';
 
 /** RevenueCat's events are a few KiB; anything near this is not one. */

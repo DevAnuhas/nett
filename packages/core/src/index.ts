@@ -8,4 +8,5 @@ export * from './questions/index.ts';
 export * from './reconcile/index.ts';
 export * from './links.ts';
 export * as billing from './billing.ts';
+export * as news from './news.ts';
 export * from './onboarding.ts';

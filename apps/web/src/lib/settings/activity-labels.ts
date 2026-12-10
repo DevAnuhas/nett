@@ -182,6 +182,8 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   // Billing (docs/billing.md): the store told Nett the subscription changed; the app asked Nett to check.
   ['billing.webhook', 'Your subscription status was updated'],
   ['billing.refresh', 'Nett checked your subscription'],
+  // News (docs/email.md): the person turned Nett's news on or off (onboarding's save, Settings).
+  ['news.consent', 'You changed whether Nett sends you news'],
   ['system.backfill_question_groups', 'Open questions grouped by merchant (one-off update)'],
   ['system.start_over_files_removed', 'Stored files left after Start over removed'],
 ]);

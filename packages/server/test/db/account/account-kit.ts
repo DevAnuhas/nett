@@ -9,6 +9,7 @@ import { resolveDeviceToken } from '../../../src/system.ts';
 import { seedFeedLineage } from '../../support/bank-feed-fixture.ts';
 import { seedRecurringDecision } from '../../support/recurring-fixture.ts';
 import { seedEntitlement } from '../../support/billing-fixture.ts';
+import { seedNewsSubscriber } from '../../support/news-fixture.ts';
 import { replay, scenarioLedger } from '../engine/scenario-kit.ts';
 import { asUser, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -190,6 +191,7 @@ async function fillTheRest(user: TestUser, deviceToken: string): Promise<void> {
   await fillAi(owner);
   await seedRecurringDecision(user);
   await seedEntitlement(owner);
+  await seedNewsSubscriber(owner);
 }
 
 /**

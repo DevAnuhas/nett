@@ -199,8 +199,8 @@ Nett's own domain is `nettsavings.com`, and mail is sent through Resend on the o
 | Confirmation           | The website's `/news/confirm` page → `news` function `POST /news/confirm` | The GET shows a button and reveals nothing; the POST subscribes: records consent, creates the Resend contact                                    |
 | Onboarding's save step | The use-case that saves the account (web and app API)                     | Records consent with the account (box ticked by default, `NEWS_OPT_IN_DEFAULT`); no confirmation email, because sign-in just proved the address |
 | Settings switch        | The same use-cases                                                        | Records consent or its withdrawal                                                                                                               |
-| Sync to Resend         | The hourly jobs (`jobs` function, D-180)                                  | Creates or updates contacts from the consent records: the address, bank codes, setup progress                                                   |
-| Welcome and tips       | `news` function                                                           | Welcome after the save step, then tips by bank picks and what is left to set up                                                                 |
+| Sync to Resend         | The hourly jobs (`jobs` function, D-180)                                  | Creates or updates contacts from the consent records: the address, bank codes, setup progress (codes of the steps done)                         |
+| Welcome and tips       | `news` function                                                           | Welcome after the first subscribe (the save step, Settings or the footer), then tips by bank picks and what is left to set up                   |
 | Unsubscribe in Resend  | Resend webhook → `news` function (signature checked)                      | Records the withdrawal, so Settings never shows a stale switch                                                                                  |
 
 - **The website holds no key and no data.** It renders the form and the confirmation page and calls the `news` function, so nothing on `nettsavings.com` can read a subscriber list (D-150).
@@ -211,17 +211,101 @@ Nett's own domain is `nettsavings.com`, and mail is sent through Resend on the o
 
 ### The `news` function's public endpoints
 
-| Call                                     | Body (form or JSON)                         | Form post answers (303 to nettsavings.com)                         | JSON answers (`Accept: application/json`)     |
-| ---------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------- |
-| `POST /functions/v1/news/subscribe`      | `email`, `source=footer`, `consent_version` | `/news/check-your-email`, `/news/try-tomorrow`, `/news/form-error` | `202 sent`, `429 try_tomorrow`, `400 invalid` |
-| `POST /functions/v1/news/confirm`        | `t` (the token from the email)              | `/news/confirmed`, `/news/link-expired`                            | `200 confirmed`, `410 expired`                |
-| `POST /functions/v1/news/resend-webhook` | Resend's event, signature checked           | n/a                                                                | `200`, or `401` for a bad signature           |
+| Call                                     | Body (form or JSON)                                 | Form post answers (303 to nettsavings.com)                         | JSON answers (`Accept: application/json`)                        |
+| ---------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| `POST /functions/v1/news/subscribe`      | `email`, `source=footer`, `consent_version`         | `/news/check-your-email`, `/news/try-tomorrow`, `/news/form-error` | `202 sent`, `429 try_tomorrow`, `400 invalid`, `503 unavailable` |
+| `POST /functions/v1/news/confirm`        | `t` (the token from the email)                      | `/news/confirmed`, `/news/link-expired`, `/news/form-error`        | `200 confirmed`, `410 expired`, `503 unavailable`                |
+| `POST /functions/v1/news/unsubscribe`    | `u` (in the query or the body)                      | `/news/unsubscribed`, `/news/form-error`                           | `200 unsubscribed`, `400 invalid`, `503 unavailable`             |
+| `GET /functions/v1/news/unsubscribe`     | `u` (in the query)                                  | `/news/unsubscribe?u=…` (changes nothing)                          | n/a                                                              |
+| `POST /functions/v1/news/resend-webhook` | Resend's event, signature checked over the raw body | n/a                                                                | `200` (`applied`, `duplicate`, `ignored`), `400 invalid`, `401`  |
 
-The answers are the same for a new and an already-subscribed address. CORS allows `https://nettsavings.com` only. Tokens are single-use, expire after 7 days, and are stored hashed.
+The answers are the same for a new and an already-subscribed address: both get a pending signup and one confirmation email. CORS allows `https://nettsavings.com` only, and a browser post from any other origin is refused. **The website's forms depend on its `Referrer-Policy: strict-origin-when-cross-origin`** (set and tested in `apps/site`, which arrives with #134; news goes live only after it): a browser's cross-origin form POST carries `Origin: https://nettsavings.com` only under a policy like it. Under `no-referrer` or `same-origin` the browser sends `Origin: null`, which the function refuses as another site's, so the footer, the confirm button and the unsubscribe button would all fail. Tokens are single-use, expire after 7 days, and are stored hashed; a second tap on a spent link says "confirmed" while the person is still subscribed. Bodies are at most 8 KiB (the webhook's 64 KiB). `503 unavailable` means the database or Resend could not be reached: nothing was recorded, and the person can try again.
+
+- **The one-click unsubscribe** (RFC 8058): every news email carries `List-Unsubscribe: <…/functions/v1/news/unsubscribe?u=…>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, and a visible link to the website's `/news/unsubscribe?u=…`, whose button posts the same token. A mail provider's one-click POST (no `Origin`, any body: RFC 8058 asks for multipart) is answered with a plain status, `200 unsubscribed` or `400 invalid` for a token that is not one, and never redirected (§3.1). A GET of the same URL (a mail client opening it in a browser, or a link scanner) changes nothing: it is answered with 303 to the website's `/news/unsubscribe?u=…`, whose button posts the token. The token is the subscriber's id signed with `NEWS_TOKEN_SECRET` (D-190).
+- **The website's pages** the answers name: `/news/check-your-email`, `/news/try-tomorrow`, `/news/form-error`, `/news/confirm` (the GET shows a button that posts `t`), `/news/confirmed`, `/news/link-expired`, `/news/unsubscribe` (the GET shows a button that posts `u`) and `/news/unsubscribed`. The forms post from the browser straight to the function, so the per-IP limit sees the visitor's address.
+- **Resend's webhook** sends `contact.updated`, `email.bounced` and `email.complained`. An unsubscribe in Resend, a permanent bounce and a complaint record a withdrawal; a temporary bounce is only counted. Resend can never subscribe anyone: consent comes from the person, through Nett.
+
+### The jobs it registers
+
+The hourly `jobs` function (D-180) runs news's jobs with the same key, each with a limit of at most 30 seconds of the run's one 110-second deadline (the deletion follow-ups first; a job still running at its limit is recorded as timed out and the run moves on):
+
+| Job                     | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `news.sync_contacts`    | Makes Resend hold what each due subscriber's record says, by [the sync's contract](#the-syncs-contract): nothing, or only changed properties, when Nett knows what Resend holds; otherwise a full push by address that also removes every other contact Nett stored for the subscriber. A bounded check each run finds accounts whose bank codes or setup steps changed. A confirmation and an unsubscribe also sync at once; whatever they cannot finish, this job does. |
+| `news.welcome`          | Sends the welcome once, after the first subscribe (onboarding's save, Settings or the footer), inside the day's cap; over it, the rest wait for the next UTC day. One not sent within 7 days of first being due is given up, whatever kept it. A footer subscriber's welcome has no tips line.                                                                                                                                                                            |
+| `news.resend_deletions` | Deletes every contact a deleted account left, once the account is confirmed gone (`resend_contact` follow-ups, D-191): each one Nett stored, by id, and, by address, the contact for each old address not cleaned yet and for the account's address when what Resend held was unknown, unless a live subscriber holds it.                                                                                                                                                 |
+| `news.prune`            | Deletes expired pending signups, webhook ids older than 3 days, counters older than 90 days, contact tombstones older than 30 days and remembered Resend withdrawals older than a year, and drops a footer subscriber's address an hour after a definite push once nothing needs it.                                                                                                                                                                                      |
+
+Tips by bank are not written yet: their copy comes first.
+
+### The sync's contract
+
+Nett's record is the truth, and Resend is told it. Two pushes of one subscriber can overlap, a request can land after its answer was lost, and a webhook can come late or never, so the sync (`news/sync.ts`) obeys one rule and never reasons about a particular order of events:
+
+- **Nett plans "nothing" only when it knows what Resend holds:** the last report was a definite success at the subscriber's current sync epoch, for the address and the contact it has now (`@nett/core` `syncPlan`). Then a changed bank code or setup step is pushed alone, by contact id, and `unsubscribed` is never sent.
+- **Everything else is unknown** (`synced_state` null, due at once): a push that stopped, timed out or failed without a definite refusal (it may have landed), a report from a push claimed before another reported, a consent change, a merge, an address change, a deleted contact.
+- **An unknown subscriber gets a full push by address:**
+  - subscribed: the contact for the address is read first, and so is every other contact Nett knows Resend surely held subscribed (below); then the address's contact is made or updated subscribed, with the properties (Resend's upsert by address);
+  - withdrawn: the contact for the address is unsubscribed (`PATCH /contacts/{address}`; a 404 means there is nothing to do), and kept, so a Broadcast can never reach it;
+  - either way, every other contact Nett stored for the subscriber (one a merge or a push left, an old address's) is deleted unless another subscriber holds it, and so is the contact for each old address an account moved off while a push may have made one there, unless a live subscriber has that address.
+- **Every path that changes the address, the stored contact or the state moves `sync_epoch`** (`nett.news_unsettle`), so a push claimed before it reports `stale`, records nothing as known, and the row is due for a full push:
+
+  | Path                                                                                                                                                | Function                                   |
+  | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+  | A consent change: onboarding's save, Settings, the one-click unsubscribe, a withdrawal the sync found at Resend                                     | `news_record`                              |
+  | A footer confirmation                                                                                                                               | `news_confirm` (through `news_record`)     |
+  | A footer subscription joining an account                                                                                                            | `news_adopt_footer`                        |
+  | An account's address change (Auth's trigger, which takes the owner's lock first; if it cannot, the row is still left unknown, or the change fails)  | `news_on_auth_user` → `news_readdressed`   |
+  | Resend's webhook                                                                                                                                    | `news_apply_event` (through `news_record`) |
+  | A deletion removed a contact a subscriber stored                                                                                                    | `news_contact_deleted`                     |
+  | Every report of a push (finished, failed or stopped), and a stale one, which also leaves every other subscriber that has the pushed address unknown | `news_finish_sync`, `news_fail_sync`       |
+
+- **A lost answer settles first.** A push that failed without a definite answer holds the subscriber's next push (and the next push of anyone else with that address) until 2 minutes after its report (`settle_until`), so a request Resend finishes late lands before the push that corrects it. This assumes Resend finishes a request within 2 minutes of the answer being lost, or never.
+- **Deletions leave a tombstone first** (`news_contact_tombstones`, 30 days): a push that finds or made a contact a deletion is removing does not settle on it, and the next push makes a new one. After the call, whether it landed or not, any subscriber that stored the contact is left unknown.
+- **An unsubscribe made at Resend is never undone,** when Nett can tell it is the person's:
+  - The webhook withdraws every subscriber the contact is about: those storing it (current or left for cleanup), the one whose push already deleted it (the tombstone names them), those that have its address now, and an account that moved off the address before its push cleaned it (a push whose answer was lost may have made a contact there whose id Nett never learned). The address's withdrawal is remembered a year (`news_address_withdrawals`), so an account that takes the address later is held to it when it is newer than the account's own latest choice.
+  - When the webhook is lost, the full push reads before it re-subscribes: the address's contact, the stored contact and the contacts listed in `checked_contacts`, each one Resend surely held subscribed after the person's latest subscribe and Nett's own last unsubscribe (`confirmed_epoch >= doubt_epoch`, `@nett/core` `unsubscribedByPerson`; a merge keeps what each record knew when it is newer than the other record's latest subscribe). One of those found unsubscribed is the person's own act: recorded as their withdrawal, and nothing is re-subscribed.
+- **The one gap:** the webhook is lost and Nett cannot tell the person's unsubscribe from its own, because no push surely confirmed the contact subscribed since the person's latest subscribe in Nett, or a call of Nett's own that changes the contact was still on its way. Then the person's latest choice in Nett stands and the contact is subscribed again. It takes a lost webhook plus a lost or overlapping answer; the model test (below) checks every other case.
+- **Account deletion reaches every contact Nett stored**: each one by id as the account's row goes, and by address, 2 minutes on, each old address not cleaned yet and, while what Resend holds is unknown, the account's address (a push whose answer was lost may have made a contact there; D-191).
+
+**The model test** (`packages/server/test/db/news/sync-model.test.ts`) holds the contract: 200 seeded histories of 15 steps (opt in and out from onboarding, Settings and one-click, footer signups and confirmations, address changes including to a footer address, merges, Resend unsubscribes whose webhook is on time, late or lost, account deletions, and pushes, confirmations and job runs whose Resend calls land, land late, are refused, lose their answer or stop), then quiescence, then the checks: Resend's flag equals Nett's state, no subscribed contact for a withdrawn or deleted person or an address no subscriber has, nobody re-subscribed after an unsubscribe at Resend outside the one gap, and no contact left for a deleted account. A failing seed prints its history as a script; histories it once found are kept as fixed cases.
 
 ### One daily budget
 
 Resend's free plan allows 100 transactional emails a day, sign-in mail and the news function's confirmations, welcome and tips included (Broadcasts are counted separately); that, not Supabase's hourly limit (30 an hour, so up to 720 a day), is the real ceiling. So the `news` function counts its own sends and stops at 40 a day (`NEWS_DAILY_CAP`), leaving at least 60 for sign-in. Over the cap, the footer says to try again tomorrow and welcome and tip emails wait for the next day. A paid Resend plan (D-177) lifts both.
+
+Days are UTC days, as Resend counts its quota. A send is counted when it is reserved, before Resend is asked; one Resend refused is given back, one whose answer was lost stays counted (D-189).
+
+### Before news goes live
+
+Before `NEWS_SIGNUP_OPEN` or the onboarding box is switched on:
+
+1. **Auth confirms addresses.** `GET https://<project ref>.supabase.co/auth/v1/settings` shows `mailer_autoconfirm: false` (read so on 10 Dec 2026). Consent, the footer merge and confirm-to-account trust `email_confirmed_at` (D-188).
+2. **Resend for real:** one contact created, one email sent and one webhook delivery received, to a test address, with the `banks` and `setup` contact properties created first.
+3. **The welcome and the confirmation** read well in Gmail and Outlook, light and dark.
+4. **The per-IP limit sees the real address, and only that** (D-189: nothing Supabase publishes says which header a client cannot forge). The check compares the keys the function stored, so it catches both ways it can fail: trusting a forged header, and seeing one shared address for everyone. **It costs 3 confirmation sends** from the day's budget: a pending signup is stored only with a send reserved, so no request reaches `news_pending` for free. Use three test addresses you can read, and force IPv4 (`curl -4`) so one network is one address:
+   - From one network (a home or office line), post two signups, each to its own test address and each with different forged headers:
+
+     ```sh
+     curl -4 https://<project ref>.supabase.co/functions/v1/news/subscribe -H 'Accept: application/json' \
+       -H 'CF-Connecting-IP: 203.0.113.7' -H 'X-Forwarded-For: 198.51.100.1' \
+       --data-urlencode 'email=<test address 1>' -d source=footer -d consent_version=<the footer's version>
+     ```
+
+     and the same for `<test address 2>` with `CF-Connecting-IP: 203.0.113.99` and `X-Forwarded-For: 198.51.100.2, 192.0.2.3`.
+
+   - From a second network (a phone's mobile data), post one for `<test address 3>` with exactly the first request's forged headers.
+   - Each answers `202 sent`; leave the three emails unconfirmed. Then, in the project's SQL editor:
+
+     ```sql
+     select a.address, p.ip_key
+     from (values ('<test address 1>'), ('<test address 2>'), ('<test address 3>')) a (address)
+     join nett.news_pending p on p.email_hash = nett.news_email_hash(a.address);
+     ```
+
+   - **It passes when** addresses 1 and 2 share one `ip_key` and address 3's differs. Keys 1 and 2 differ (or 1 and 3 match): a forged header is trusted. All three match: the function sees one shared address, not the sender's. Either way the per-IP limit is broken: signups stay closed and `clientIp` (`news/ip.ts`) is fixed first.
+   - Delete the three rows after: `delete from nett.news_pending where email_hash in (select nett.news_email_hash(a) from unnest(array['<test address 1>', '<test address 2>', '<test address 3>']) a);`
+5. **The footer form** is behind Turnstile (the site's slice; it needs a Turnstile key). This is the footer's real defence against scripted signups; the per-IP limit is a second line (D-189).
 
 ### DNS
 

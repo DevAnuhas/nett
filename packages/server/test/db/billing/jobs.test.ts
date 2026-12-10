@@ -7,7 +7,8 @@
  */
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { RevenueCatError } from '../../../src/billing/revenuecat.ts';
-import { GIVE_UP_AFTER_MS, billingJobs, retryWaitMs } from '../../../src/billing/jobs.ts';
+import { billingJobs } from '../../../src/billing/jobs.ts';
+import { FOLLOWUP_GIVE_UP_AFTER_MS as GIVE_UP_AFTER_MS } from '../../../src/jobs/followups.ts';
 import type { Sql } from '../../../src/db.ts';
 import { queueDeletionFollowup, writeEntitlement } from '../../../src/system.ts';
 import { fakeRevenueCat, liveEntitlement } from '../../support/revenuecat-fake.ts';
@@ -97,7 +98,7 @@ describe('billing’s hourly jobs', () => {
       const run = await runBilling(store, 'billing.revenuecat_deletions', at(HOUR));
       expect(run).toStrictEqual({
         outcome: 'ok',
-        counts: { claimed: 1, deleted: 1, skipped: 0, failed: 0, given_up: 0 },
+        counts: { claimed: 1, done: 1, already_gone: 0, skipped: 0, failed: 0, given_up: 0 },
       });
       expect(store.deletes).toStrictEqual([gone]);
       await expect(followup(gone)).resolves.toBeNull();
@@ -107,7 +108,7 @@ describe('billing’s hourly jobs', () => {
       const live = await queued('job-live', at(0), false);
       const store = fakeRevenueCat();
       const run = await runBilling(store, 'billing.revenuecat_deletions', at(HOUR));
-      expect(run.counts).toMatchObject({ claimed: 1, skipped: 1, deleted: 0, failed: 0 });
+      expect(run.counts).toMatchObject({ claimed: 1, skipped: 1, done: 0, failed: 0 });
       expect(store.deletes).toStrictEqual([]);
       await expect(followup(live)).resolves.toStrictEqual({
         attempts: 0,
@@ -118,12 +119,12 @@ describe('billing’s hourly jobs', () => {
       await admin`delete from nett.deletion_followups where kind = 'revenuecat_customer' and subject = ${live}`;
     });
 
-    it('counts a customer RevenueCat no longer has as deleted', async () => {
+    it('counts a customer RevenueCat no longer has as already gone, apart from deleted', async () => {
       const gone = await queued('job-absent', at(0), true);
       const store = fakeRevenueCat();
       store.answerDelete(gone, 'absent');
       const run = await runBilling(store, 'billing.revenuecat_deletions', at(HOUR));
-      expect(run.counts).toMatchObject({ deleted: 1 });
+      expect(run.counts).toMatchObject({ done: 0, already_gone: 1 });
       await expect(followup(gone)).resolves.toBeNull();
     });
 
@@ -163,7 +164,7 @@ describe('billing’s hourly jobs', () => {
       const live = await queued('job-abandoned', at(0), false);
       const store = fakeRevenueCat();
       const run = await runBilling(store, 'billing.revenuecat_deletions', at(GIVE_UP_AFTER_MS + HOUR));
-      expect(run.counts).toMatchObject({ given_up: 1, deleted: 0 });
+      expect(run.counts).toMatchObject({ given_up: 1, done: 0 });
       expect(store.deletes).toStrictEqual([]);
       await expect(followup(live)).resolves.toMatchObject({ last_error: 'user_present' });
       await admin`delete from nett.deletion_followups where kind = 'revenuecat_customer' and subject = ${live}`;
@@ -174,7 +175,7 @@ describe('billing’s hourly jobs', () => {
       const store = fakeRevenueCat();
       store.answerDelete(a, new RevenueCatError('rate_limited', { status: 429, retryAfterMs: 3 * HOUR }));
       const run = await runBilling(store, 'billing.revenuecat_deletions', at(HOUR));
-      expect(run.counts).toMatchObject({ claimed: 2, failed: 1, deleted: 0 });
+      expect(run.counts).toMatchObject({ claimed: 2, failed: 1, done: 0 });
       expect(store.deletes).toStrictEqual([a]);
       await expect(followup(a)).resolves.toMatchObject({
         next_attempt_at: at(4 * HOUR),
@@ -188,7 +189,14 @@ describe('billing’s hourly jobs', () => {
       const store = fakeRevenueCat();
       store.answerDelete(gone, new RevenueCatError('aborted'));
       const run = await runBilling(store, 'billing.revenuecat_deletions', at(HOUR));
-      expect(run.counts).toStrictEqual({ claimed: 1, deleted: 0, skipped: 0, failed: 0, given_up: 0 });
+      expect(run.counts).toStrictEqual({
+        claimed: 1,
+        done: 0,
+        already_gone: 0,
+        skipped: 0,
+        failed: 0,
+        given_up: 0,
+      });
       await expect(followup(gone)).resolves.toMatchObject({
         attempts: 0,
         last_error: null,
@@ -281,19 +289,5 @@ describe('billing’s hourly jobs', () => {
       expect(kept.map((r) => r.event_id)).toStrictEqual([recent]);
       await testSql()`select nett.billing_event_forget(${recent})`;
     });
-  });
-});
-
-describe('retryWaitMs', () => {
-  it('doubles from an hour to a day', () => {
-    expect([1, 2, 3, 4, 5, 6, 7, 12].map((n) => retryWaitMs(n, null) / HOUR)).toStrictEqual([
-      1, 2, 4, 8, 16, 24, 24, 24,
-    ]);
-  });
-
-  it('never waits less than RevenueCat asked', () => {
-    const asked = new RevenueCatError('rate_limited', { status: 429, retryAfterMs: 5 * HOUR });
-    expect(retryWaitMs(1, asked)).toBe(5 * HOUR);
-    expect(retryWaitMs(6, asked)).toBe(24 * HOUR);
   });
 });

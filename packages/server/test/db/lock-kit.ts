@@ -2,8 +2,9 @@
  * Forcing an interleaving in DB tests instead of hoping for one: a transaction holds rows (or a
  * lock) until the test releases it, and a step waits until Postgres reports a backend blocked on it.
  */
+import { sqlState } from '../../src/access.ts';
 import { one } from '../../src/db.ts';
-import type { TxSql } from '../../src/db.ts';
+import type { Sql, TxSql } from '../../src/db.ts';
 import { testSql } from './helpers.ts';
 
 /** How long a step may wait for Postgres to report a backend blocked (well inside the test timeout). */
@@ -62,4 +63,24 @@ export async function holdRows(takeLock: (tx: TxSql) => Promise<unknown>): Promi
     },
     done,
   };
+}
+
+/** A connection a test holds a transaction open on. */
+export type HeldConnection = Awaited<ReturnType<Sql['reserve']>>;
+
+/** A transaction on its own connection, to hold locks while another call runs: it and its backend. */
+export async function openHolder(pool: Sql): Promise<{ holder: HeldConnection; pid: number }> {
+  const holder = await pool.reserve();
+  await holder`begin`;
+  const me = one(await holder<{ pid: number }[]>`select pg_backend_pid() as pid`, 'backend');
+  return { holder, pid: me.pid };
+}
+
+/** How a call ended: what it returned, or the Postgres error's code. */
+export async function settled<T>(work: Promise<T>): Promise<T | string | null> {
+  try {
+    return await work;
+  } catch (error) {
+    return sqlState(error);
+  }
 }
