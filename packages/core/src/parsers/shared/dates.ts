@@ -141,7 +141,12 @@ export function localToIso(local: LocalDateTime, timeZone: string): string {
   const firstOffset = offsetMs(wall, timeZone);
   let instant = wall - firstOffset;
   const secondOffset = offsetMs(instant, timeZone);
-  if (secondOffset !== firstOffset) instant = wall - secondOffset;
+  if (secondOffset !== firstOffset) {
+    const corrected = wall - secondOffset;
+    // Inside a gap neither reading shows the wall time: the later one is the time after the gap.
+    const shown = wallMs(instantToLocal(corrected, timeZone));
+    instant = shown === wall ? corrected : Math.max(instant, corrected);
+  }
   const offset = offsetMs(instant, timeZone);
   const shown = instantToLocal(instant, timeZone);
   const date = isoDate(shown.year, shown.month, shown.day);
