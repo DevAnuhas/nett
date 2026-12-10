@@ -47,12 +47,12 @@ export const SHORTCUT_LENIENT_ALERTS: readonly LenientAlert[] = [
   {
     source: 'sampath POS, Rs. and A/C',
     bankCode: 'sampath',
-    text: 'Rs. 500.00 debited from A/C xx0001 via POS at SAMPLE CAFE 4000\n01/12/2026 9:05',
+    text: 'Rs. 500.00 debited from A/C xx0001 via POS at SAMPLE CAFE 40000004\n01/12/2026 9:05',
   },
   {
     source: 'sampath e-Com',
     bankCode: 'sampath',
-    text: 'USD 4.99 debited from AC **0001 for e-Com SAMPLEAPPS.COM 1234\n01/12/2026 09:05:00',
+    text: 'USD 4.99 debited from AC **0001 for e-Com SAMPLEAPPS.COM 99999999\n01/12/2026 09:05:00',
   },
   {
     source: 'sampath fund transfer, singular',

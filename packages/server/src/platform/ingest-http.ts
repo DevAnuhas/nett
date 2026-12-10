@@ -15,7 +15,7 @@
  *      b. received_at within [now - 7 days, now + 10 min]  -> 400
  *      c. ingest.ingestSms; the response says only accepted/duplicate/dropped.
  */
-import { isOtp } from '@nett/core/parsers/index.ts';
+import { MAX_CLOCK_SKEW_MS, isOtp } from '@nett/core/parsers/index.ts';
 import { isShortcutTestAlert } from '@nett/core/parsers/shortcut.ts';
 import type { IngestSmsInput, IngestSmsResult } from '../contracts.ts';
 import { audit, audited, one, withUser } from '../db.ts';
@@ -40,7 +40,7 @@ export const INGEST_LIMITS = {
   maxDeliveryIdChars: MAX_DELIVERY_ID_CHARS,
   perDevicePerMinute: 30,
   maxAgeMs: 7 * 86_400_000,
-  maxFutureSkewMs: 10 * 60_000,
+  maxFutureSkewMs: MAX_CLOCK_SKEW_MS,
 } as const;
 
 export interface IngestDeps {
