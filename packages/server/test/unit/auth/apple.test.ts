@@ -162,6 +162,21 @@ function hanging(): Mock<typeof globalThis.fetch> {
   );
 }
 
+/** A 200 whose body starts and never finishes: headers arrive, then nothing until the signal aborts. */
+function stalledBody(): Mock<typeof globalThis.fetch> {
+  return vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"access_token":'));
+        init?.signal?.addEventListener('abort', () => {
+          controller.error(new DOMException('aborted', 'AbortError'));
+        });
+      },
+    });
+    return new Response(body, { status: 200, headers: { 'content-type': 'application/json' } });
+  });
+}
+
 /** What a call ended in: 'ok:<value>', the AppleError's code, or another error's name. */
 async function ended(pending: Promise<unknown>): Promise<string> {
   try {
@@ -354,6 +369,29 @@ describe('exchangeCode', () => {
     });
   });
 
+  it('gives up at its own deadline while Apple’s answer is still arriving, with no signal of the caller’s', async () => {
+    const { key } = await testKey();
+    const port = appleSignInPort({ key, fetch: stalledBody(), now: () => NOW, timeoutMs: 30 });
+    await expect(ended(port.exchangeCode({ clientId: APPLE_APP_CLIENT_ID, code: 'c' }))).resolves.toBe(
+      'timeout',
+    );
+  });
+
+  it('reads the caller’s stop while Apple’s answer is arriving as the caller’s own', async () => {
+    const { key } = await testKey();
+    const stalled = stalledBody();
+    const port = appleSignInPort({ key, fetch: stalled, now: () => NOW, timeoutMs: 2000 });
+    const controller = new AbortController();
+    const pending = ended(
+      port.exchangeCode({ clientId: APPLE_APP_CLIENT_ID, code: 'c' }, { signal: controller.signal }),
+    );
+    await vi.waitFor(() => {
+      expect(stalled.mock.calls.length).toBeGreaterThan(0);
+    });
+    controller.abort();
+    await expect(pending).resolves.toBe('aborted');
+  });
+
   it('refuses a client id Nett does not have and an empty code, sending nothing', async () => {
     const { key } = await testKey();
     const apple = scripted([]);
@@ -466,6 +504,30 @@ describe('revokeRefreshToken', () => {
     });
     controller.abort();
     await expect(pending).resolves.toBe('aborted');
+  });
+
+  it('names a Sign in with Apple key it cannot sign with, sending nothing', async () => {
+    const { key } = await testKey();
+    const apple = scripted([]);
+    const broken = [
+      { ...key, privateKeyPem: 'not a key' },
+      { ...key, keyId: 'short' },
+      { ...key, teamId: 'team 12345' },
+    ];
+    const results = await Promise.all(
+      broken.map(async (k) =>
+        ended(
+          appleSignInPort({ key: k, fetch: apple.fetch, now: () => NOW }).revokeRefreshToken({
+            clientId: APPLE_APP_CLIENT_ID,
+            refreshToken: REFRESH,
+          }),
+        ),
+      ),
+    );
+    expect({ results, sent: apple.sent.length }).toStrictEqual({
+      results: ['bad_key', 'bad_key', 'bad_key'],
+      sent: 0,
+    });
   });
 
   it('refuses a token it could never have kept, sending nothing', async () => {

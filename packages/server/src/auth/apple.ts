@@ -144,7 +144,18 @@ export interface AppleSignInPort {
   ) => Promise<void>;
 }
 
-export type AppleFailure = 'timeout' | 'aborted' | 'unreachable' | 'rejected' | 'http' | 'invalid_response';
+/**
+ * `bad_key`: the Sign in with Apple key cannot sign (not a P-256 `.p8`, or its key id or team id is
+ * not one); nothing was sent. Every other call would fail the same way until the key is fixed.
+ */
+export type AppleFailure =
+  | 'timeout'
+  | 'aborted'
+  | 'unreachable'
+  | 'rejected'
+  | 'http'
+  | 'invalid_response'
+  | 'bad_key';
 
 /** Apple could not answer usefully. Carries a status and Apple's error code, never a body. */
 export class AppleError extends Error {
@@ -276,32 +287,49 @@ export function appleSignInPort(config: AppleConfig): AppleSignInPort {
   const doFetch = config.fetch ?? globalThis.fetch;
   const clock = config.now ?? ((): Date => new Date());
 
+  /** A secret for one request; a key that cannot sign is `bad_key`, before anything is sent. */
   async function secretFor(clientId: string): Promise<string> {
-    return appleClientSecret(config.key, {
-      clientId,
-      now: clock(),
-      lifetimeSeconds: APPLE_REQUEST_SECRET_SECONDS,
-    });
+    try {
+      return await appleClientSecret(config.key, {
+        clientId,
+        now: clock(),
+        lifetimeSeconds: APPLE_REQUEST_SECRET_SECONDS,
+      });
+    } catch {
+      throw new AppleError('bad_key');
+    }
   }
 
-  /** One form POST within the timeout, whatever it answers. */
-  async function post(path: string, form: URLSearchParams, opts: AppleCallOptions): Promise<Response> {
+  /**
+   * One form POST and the reading of its answer, all within the timeout: a body that stops arriving
+   * is given up on like a silent connection. A stop of the caller's own is `aborted`.
+   */
+  async function call<T>(
+    path: string,
+    form: URLSearchParams,
+    opts: AppleCallOptions,
+    read: (response: Response) => Promise<T>,
+  ): Promise<T> {
     // Stopped before anything was sent (while the secret was minted): send nothing.
     if (opts.signal?.aborted === true) throw new AppleError('aborted');
     return withinTime(
       async (deadline) => {
         const signal = opts.signal === undefined ? deadline : AbortSignal.any([deadline, opts.signal]);
+        const stopped = (): AppleError | null => {
+          if (deadline.aborted) return new AppleError('timeout');
+          return opts.signal?.aborted === true ? new AppleError('aborted') : null;
+        };
+        let response: Response | null = null;
         try {
-          return await doFetch(`${base}${path}`, {
+          response = await doFetch(`${base}${path}`, {
             method: 'POST',
             headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
             body: form,
             signal,
           });
-        } catch {
-          if (deadline.aborted) throw new AppleError('timeout');
-          if (opts.signal?.aborted === true) throw new AppleError('aborted');
-          throw new AppleError('unreachable');
+          return await read(response);
+        } catch (error) {
+          throw stopped() ?? (response === null ? new AppleError('unreachable') : error);
         }
       },
       timeoutMs,
@@ -321,9 +349,10 @@ export function appleSignInPort(config: AppleConfig): AppleSignInPort {
         grant_type: 'authorization_code',
         ...(input.redirectUri === undefined ? {} : { redirect_uri: input.redirectUri }),
       });
-      const response = await post('/auth/token', form, opts);
-      if (!response.ok) throw await failureOf(response);
-      return exchangeAnswer(response, input.clientId);
+      return call('/auth/token', form, opts, async (response) => {
+        if (!response.ok) throw await failureOf(response);
+        return exchangeAnswer(response, input.clientId);
+      });
     },
 
     async revokeRefreshToken(input, opts = {}) {
@@ -335,9 +364,10 @@ export function appleSignInPort(config: AppleConfig): AppleSignInPort {
         token: input.refreshToken,
         token_type_hint: 'refresh_token',
       });
-      const response = await post('/auth/revoke', form, opts);
-      if (!response.ok) throw await failureOf(response);
-      await response.body?.cancel().catch(() => null);
+      await call('/auth/revoke', form, opts, async (response) => {
+        if (!response.ok) throw await failureOf(response);
+        await response.body?.cancel().catch(() => null);
+      });
     },
   };
 }
