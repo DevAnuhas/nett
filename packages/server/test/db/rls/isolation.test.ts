@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asUser, createTestUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
-import { seedEverything } from './fixture.ts';
+import { seedEverything, seedSystemWritten } from './fixture.ts';
 import {
   anonPrivileges,
   anonQueryOutcome,
@@ -38,6 +38,7 @@ describe('rls isolation between two users', () => {
     bob = await createTestUser('rls-bob');
     await asUser(alice, async (ctx) => seedEverything(ctx));
     await asUser(bob, async (ctx) => seedEverything(ctx));
+    await Promise.all([seedSystemWritten(alice.userId), seedSystemWritten(bob.userId)]);
     tables = await catalog('BASE TABLE');
     views = await catalog('VIEW');
   });

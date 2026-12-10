@@ -8,6 +8,7 @@ import { one } from '../../../src/db.ts';
 import { resolveDeviceToken } from '../../../src/system.ts';
 import { seedFeedLineage } from '../../support/bank-feed-fixture.ts';
 import { seedRecurringDecision } from '../../support/recurring-fixture.ts';
+import { seedEntitlement } from '../../support/billing-fixture.ts';
 import { replay, scenarioLedger } from '../engine/scenario-kit.ts';
 import { asUser, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -71,7 +72,8 @@ export async function rowsPerTable(owner: string): Promise<Record<string, number
 
 /**
  * Rows anywhere in schema `nett` that mention the id at all, in any column (an actor id, a JSON
- * detail, a reference), per table. After a deletion nothing may still point at the person.
+ * detail, a reference), per table. After a deletion nothing may still point at the person but the
+ * follow-ups the deletion queued for vendors (nett.deletion_followups, D-180).
  */
 export async function mentionsAnywhere(id: string): Promise<Record<string, number>> {
   const tables = [...(await ownerTables()), ...(await unownedTables())];
@@ -187,6 +189,7 @@ async function fillTheRest(user: TestUser, deviceToken: string): Promise<void> {
     values (${owner}, 'web', 'sample-session', 'web.update_profile', 'ok', '{}')`;
   await fillAi(owner);
   await seedRecurringDecision(user);
+  await seedEntitlement(owner);
 }
 
 /**
