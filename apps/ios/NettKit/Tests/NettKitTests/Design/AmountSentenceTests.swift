@@ -23,6 +23,23 @@ struct AmountSentencePiecesTests {
     #expect(AmountDisplay.sentencePieces("Rs 1,500 a month") == [.amount("Rs 1,500"), .words(" a month")])
     #expect(AmountDisplay.sentencePieces("12.5 kg of rice") == [.words("12.5 kg of rice")])
     #expect(AmountDisplay.sentencePieces("No amounts here") == [.words("No amounts here")])
+  }
+
+  /// Review of #117, 10 Dec 2026: the text never breaks before ", . ? )", so a check of the digits
+  /// alone let "Rs 10,000.00?" stay in a line it did not fit, and broke it at the "?".
+  @Test("an amount keeps the punctuation it touches, up to the spaces around it")
+  func punctuation() {
+    #expect(
+      AmountDisplay.sentencePieces("What was the other Rs 1,200.00?") == [
+        .words("What was the other "), .amount("Rs 1,200.00?"),
+      ])
+    #expect(
+      AmountDisplay.sentencePieces("Rs 250,000.00, around the 25th") == [
+        .amount("Rs 250,000.00,"), .words(" around the 25th"),
+      ])
+    #expect(AmountDisplay.sentencePieces("Nett expects Rs 4,500.00.") == [.words("Nett expects "), .amount("Rs 4,500.00.")])
+    #expect(AmountDisplay.sentencePieces("(Rs 5.00) today") == [.amount("(Rs 5.00)"), .words(" today")])
+    #expect(AmountDisplay.sentencePieces("Rs 5.00/Rs 6.00 each") == [.amount("Rs 5.00/Rs 6.00"), .words(" each")], "touching amounts are one piece")
     #expect(AmountDisplay.sentencePieces("").isEmpty)
   }
 }
@@ -54,6 +71,18 @@ struct AmountSentenceLayoutTests {
   func inline() throws {
     let lines = try Rendered(Self.sentence("move Rs 50,000.00", size: 17), width: 318).darkLines()
     #expect(lines.count == 1, "\(lines)")
+  }
+
+  /// Review of #117, 10 Dec 2026: the sentence reported only its widest amount as its natural width,
+  /// so a row deciding whether a name keeps 40% of the line (Spending's project rows) misjudged it.
+  @Test("asked for its natural size, it is the sentence on one line, as a Text is")
+  func naturalWidth() throws {
+    let text = "Payday savings: move Rs 50,000.00 to Savings"
+    let sentence = try Rendered(Self.sentence(text, size: 17))
+    let line = try Rendered(
+      Text(AmountDisplay.keepingAmountsWhole(text)).font(.system(size: 17, design: .monospaced)).monospacedDigit()
+        .foregroundStyle(Color.black).background(Color.white))
+    #expect(sentence.size == line.size)
   }
 
   @Test("a sentence without an amount is drawn as it was")

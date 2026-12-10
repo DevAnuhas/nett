@@ -40,7 +40,9 @@ public enum AmountDisplay {
 
   static let noBreakSpace = "\u{00A0}"
 
-  /// A piece of a sentence: its words, or one of its amounts.
+  /// A piece of a sentence: its words, or one of its amounts with whatever touches it up to the
+  /// spaces around it ("Rs 10,000.00?", "(Rs 5.00),"): the text never breaks inside that run, so it
+  /// is what has to fit a line.
   public enum SentencePiece: Equatable, Sendable {
     case words(String)
     case amount(String)
@@ -51,15 +53,29 @@ public enum AmountDisplay {
     }
   }
 
-  /// `text` cut into its words and its amounts, in order: the amounts as `MoneyFormatter` reads them
-  /// back (`speakingAmounts`), the words between them as they are. Pure.
+  /// `text` cut into its words and its amounts, in order: each amount as `MoneyFormatter` reads it
+  /// back (`speakingAmounts`), widened to the spaces around it, so punctuation stuck to it stays
+  /// with it (review of #117, 10 Dec 2026: "Rs 10,000.00?" fitted a line by its digits and then
+  /// broke at its "?"); amounts that touch are one piece. The words between them as they are. Pure.
   public static func sentencePieces(_ text: String) -> [SentencePiece] {
+    var units: [Range<String.Index>] = []
+    for range in MoneyFormatter.amountRanges(in: text) {
+      var lower = range.lowerBound
+      var upper = range.upperBound
+      while lower > text.startIndex, !text[text.index(before: lower)].isWhitespace { lower = text.index(before: lower) }
+      while upper < text.endIndex, !text[upper].isWhitespace { upper = text.index(after: upper) }
+      if let last = units.last, lower <= last.upperBound {
+        units[units.count - 1] = last.lowerBound..<max(upper, last.upperBound)
+      } else {
+        units.append(lower..<upper)
+      }
+    }
     var pieces: [SentencePiece] = []
     var cursor = text.startIndex
-    for range in MoneyFormatter.amountRanges(in: text) {
-      if cursor < range.lowerBound { pieces.append(.words(String(text[cursor..<range.lowerBound]))) }
-      pieces.append(.amount(String(text[range])))
-      cursor = range.upperBound
+    for unit in units {
+      if cursor < unit.lowerBound { pieces.append(.words(String(text[cursor..<unit.lowerBound]))) }
+      pieces.append(.amount(String(text[unit])))
+      cursor = unit.upperBound
     }
     if cursor < text.endIndex { pieces.append(.words(String(text[cursor...]))) }
     return pieces
@@ -149,6 +165,7 @@ public struct AmountPhrase<Amount: View>: View {
 ///   far as that line needs.
 public struct AmountSentence: View {
   @Environment(\.minimumScaleFactor) private var callerScale
+  @Environment(\.multilineTextAlignment) private var textAlignment
   private let text: String
 
   public init(_ text: String) {
@@ -162,19 +179,33 @@ public struct AmountSentence: View {
       if amounts.isEmpty {
         inline
       } else {
-        ViewThatFits(in: .horizontal) {
-          // Its ideal width is its widest amount's (the sentence itself reports none), so this is
-          // taken exactly while every amount fits the line whole.
-          VStack(alignment: .leading, spacing: 0) {
-            inline.frame(minWidth: 0, idealWidth: 0, alignment: .leading)
-            widest(amounts)
+        // Asked for its natural size (a row deciding whether a name keeps 40% of the line), it is the
+        // sentence on one line, as a `Text` is; given a width, it is inline or stacked as below.
+        NaturalWidth {
+          ViewThatFits(in: .horizontal) {
+            // Its ideal width is its widest amount's (the sentence itself reports none), so this is
+            // taken exactly while every amount, with the punctuation it touches, fits the line whole.
+            VStack(alignment: alignment, spacing: 0) {
+              inline.frame(minWidth: 0, idealWidth: 0, alignment: Alignment(horizontal: alignment, vertical: .center))
+              widest(amounts)
+            }
+            stacked(pieces)
           }
-          stacked(pieces)
+          inline.fixedSize().hidden()
         }
       }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(MoneyFormatter.speakingAmounts(in: text))
+  }
+
+  /// Lines line up as the text does: leading in a row, centred in a button.
+  private var alignment: HorizontalAlignment {
+    switch textAlignment {
+    case .leading: .leading
+    case .center: .center
+    case .trailing: .trailing
+    }
   }
 
   private var inline: some View {
@@ -194,7 +225,7 @@ public struct AmountSentence: View {
 
   /// The words on their lines and each amount on a line of its own.
   private func stacked(_ pieces: [AmountDisplay.SentencePiece]) -> some View {
-    VStack(alignment: .leading, spacing: NameAmountLayout.lineSpacing) {
+    VStack(alignment: alignment, spacing: NameAmountLayout.lineSpacing) {
       ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
         switch piece {
         case .words(let words):
@@ -205,5 +236,21 @@ public struct AmountSentence: View {
         }
       }
     }
+  }
+}
+
+/// Its first view, sized as given, except when asked for its natural size: then the size of its
+/// second view (drawn nowhere), as `AmountSentence` reports the sentence on one line.
+private struct NaturalWidth: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard subviews.count == 2 else { return .zero }
+    if proposal.width == nil { return subviews[1].sizeThatFits(.unspecified) }
+    return subviews[0].sizeThatFits(proposal)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard subviews.count == 2 else { return }
+    subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    subviews[1].place(at: bounds.origin, proposal: .unspecified)
   }
 }
