@@ -1,9 +1,9 @@
 /**
  * The `news` function's emails (docs/email.md, D-176): the footer's confirmation and the welcome
- * after an onboarding opt-in. Plain, branded HTML with inline styles and a text twin. Readable in
- * light and dark mail clients: no page or text colour (each client keeps its own readable pair),
- * only the button's mint with its dark ink, which reads on either (the design system's
- * --nett-mint and --nett-on-mint, the same in both themes).
+ * after the first subscribe (onboarding's save, Settings or the footer). Plain, branded HTML with
+ * inline styles and a text twin. Readable in light and dark mail clients: no page or text colour
+ * (each client keeps its own readable pair), only the button's mint with its dark ink, which reads
+ * on either (the design system's --nett-mint and --nett-on-mint, the same in both themes).
  *
  * Every news email carries the one-click unsubscribe (List-Unsubscribe + List-Unsubscribe-Post,
  * RFC 8058) and a visible link. The confirmation carries neither: it subscribes nobody, and

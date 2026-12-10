@@ -1966,7 +1966,7 @@ The deletion queues what it leaves at Resend (D-180) from a trigger: deleting an
 
 - **The subject is `<owner id>:<contact id>`**, so the hourly job can confirm the account is gone before it deletes the contact (D-180's rule for every kind); a subject it cannot read is given up at once.
 - **A contact someone holds again is never deleted.** Resend keeps one contact per address, so when the address subscribes again before the follow-up runs, its sync finds the contact the account left and stores the same id. Storing it drops the queued deletion; a follow-up that finds a subscriber holding the contact leaves it alone and counts it `already_gone` (nothing of the deleted account's is left to delete); and if a sync stores it between that check and the delete, the subscriber is marked unsettled and due, so its next push makes the contact again.
-- **The follow-up rules** (wait for the account to go, back off 1 to 16 hours then daily, give up after 7 days, stop without a failure when the job's budget runs out) are one module, `jobs/followups.ts`. Billing's RevenueCat job keeps its own copy, written first, until it moves onto it.
+- **The follow-up rules** (wait for the account to go, back off 1 to 16 hours then daily, give up after 7 days, stop without a failure when the job's budget runs out) are one module, `jobs/followups.ts`: billing's RevenueCat job and this Resend job both run through it, and sign-in's Apple job plugs in the same way.
 
 Cost: a Resend contact can outlive its account by up to an hour, or by 7 days and an operator's step when Resend keeps failing.
 
