@@ -40,6 +40,31 @@ public enum AmountDisplay {
 
   static let noBreakSpace = "\u{00A0}"
 
+  /// A piece of a sentence: its words, or one of its amounts.
+  public enum SentencePiece: Equatable, Sendable {
+    case words(String)
+    case amount(String)
+
+    /// The amount, when this piece is one.
+    public var amount: String? {
+      if case .amount(let amount) = self { amount } else { nil }
+    }
+  }
+
+  /// `text` cut into its words and its amounts, in order: the amounts as `MoneyFormatter` reads them
+  /// back (`speakingAmounts`), the words between them as they are. Pure.
+  public static func sentencePieces(_ text: String) -> [SentencePiece] {
+    var pieces: [SentencePiece] = []
+    var cursor = text.startIndex
+    for range in MoneyFormatter.amountRanges(in: text) {
+      if cursor < range.lowerBound { pieces.append(.words(String(text[cursor..<range.lowerBound]))) }
+      pieces.append(.amount(String(text[range])))
+      cursor = range.upperBound
+    }
+    if cursor < text.endIndex { pieces.append(.words(String(text[cursor...]))) }
+    return pieces
+  }
+
   /// The prefixes `MoneyFormatter` writes with a space before the digits: LKR's `Rs`, and any
   /// currency it shows by its code (`JPY 500`, `XAF 12.50`), at the start of a word. Every other
   /// prefix (`$`, `€`, `A$`) has no space to break at. A test runs every format vector through it.
@@ -71,10 +96,18 @@ public struct AmountText: View {
 
   public var body: some View {
     Text(text)
-      .monospacedDigit()
+      .oneLineAmount(callerScale: callerScale)
+      .accessibilityLabel(spoken)
+  }
+}
+
+extension View {
+  /// An amount's one line: monospaced digits, never wrapped, shrinking rather than losing digits,
+  /// down to the caller's `minimumScaleFactor` or else `AmountDisplay.lastResortScale`.
+  fileprivate func oneLineAmount(callerScale: CGFloat) -> some View {
+    monospacedDigit()
       .lineLimit(1)
       .minimumScaleFactor(callerScale < 1 ? callerScale : AmountDisplay.lastResortScale)
-      .accessibilityLabel(spoken)
   }
 }
 
@@ -104,10 +137,18 @@ public struct AmountPhrase<Amount: View>: View {
   }
 }
 
-/// A sentence with amounts in it ("Of a Rs 20,000.00 cap", "Over by Rs 1,200.00 today"): it wraps
-/// between words, never inside an amount, with monospaced digits; VoiceOver reads the amounts in
-/// words, as `MoneyText` does for a lone amount.
+/// A sentence with amounts in it ("Of a Rs 20,000.00 cap", "Over by Rs 1,200.00 today"), with
+/// monospaced digits; VoiceOver reads the amounts in words, as `MoneyText` does for a lone amount.
+///
+/// - **While every amount fits the line:** the sentence wraps between its words, each amount kept
+///   whole by non-breaking spaces.
+/// - **When an amount alone is wider than the line:** a non-breaking space no longer holds (the text
+///   engine breaks at it anyway: "Payday savings: move Rs" / "50,000.00" at the largest text on a
+///   390 pt phone, review of #117, 10 Dec 2026). The sentence then stacks, as rows put an amount
+///   under its name: the words on their lines, each amount on a line of its own, shrunk only as
+///   far as that line needs.
 public struct AmountSentence: View {
+  @Environment(\.minimumScaleFactor) private var callerScale
   private let text: String
 
   public init(_ text: String) {
@@ -115,8 +156,54 @@ public struct AmountSentence: View {
   }
 
   public var body: some View {
-    Text(AmountDisplay.keepingAmountsWhole(text))
-      .monospacedDigit()
-      .accessibilityLabel(MoneyFormatter.speakingAmounts(in: text))
+    let pieces = AmountDisplay.sentencePieces(text)
+    let amounts = pieces.compactMap(\.amount)
+    Group {
+      if amounts.isEmpty {
+        inline
+      } else {
+        ViewThatFits(in: .horizontal) {
+          // Its ideal width is its widest amount's (the sentence itself reports none), so this is
+          // taken exactly while every amount fits the line whole.
+          VStack(alignment: .leading, spacing: 0) {
+            inline.frame(minWidth: 0, idealWidth: 0, alignment: .leading)
+            widest(amounts)
+          }
+          stacked(pieces)
+        }
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(MoneyFormatter.speakingAmounts(in: text))
+  }
+
+  private var inline: some View {
+    Text(AmountDisplay.keepingAmountsWhole(text)).monospacedDigit()
+  }
+
+  /// The widest amount at its one-line width, drawn nowhere and taking no height.
+  private func widest(_ amounts: [String]) -> some View {
+    ZStack {
+      ForEach(Array(amounts.enumerated()), id: \.offset) { _, amount in
+        Text(AmountDisplay.keepingAmountsWhole(amount)).monospacedDigit().fixedSize()
+      }
+    }
+    .frame(height: 0)
+    .hidden()
+  }
+
+  /// The words on their lines and each amount on a line of its own.
+  private func stacked(_ pieces: [AmountDisplay.SentencePiece]) -> some View {
+    VStack(alignment: .leading, spacing: NameAmountLayout.lineSpacing) {
+      ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+        switch piece {
+        case .words(let words):
+          let trimmed = words.trimmingCharacters(in: .whitespaces)
+          if !trimmed.isEmpty { Text(trimmed) }
+        case .amount(let amount):
+          Text(amount).oneLineAmount(callerScale: callerScale)
+        }
+      }
+    }
   }
 }
