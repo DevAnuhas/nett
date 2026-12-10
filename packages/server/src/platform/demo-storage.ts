@@ -34,6 +34,11 @@ export interface StoredObject {
 /** A call's options: `signal` cancels every request it makes (a step's deadline). */
 export interface StorageCallOptions {
   signal?: AbortSignal;
+  /**
+   * Full listing pages of one folder before it gives up (default MAX_PAGES). Tests of that stop pass
+   * a few, so they need not page through a million entries.
+   */
+  maxPages?: number;
 }
 
 function headers(config: StorageConfig): Record<string, string> {
@@ -86,13 +91,14 @@ async function list(
   opts: StorageCallOptions,
 ): Promise<ListedObject[]> {
   const entries: ListedObject[] = [];
-  for (let page = 0; page < MAX_PAGES; page += 1) {
+  const maxPages = opts.maxPages ?? MAX_PAGES;
+  for (let page = 0; page < maxPages; page += 1) {
     // oxlint-disable-next-line no-await-in-loop -- the next page is asked for only when this one was full
     const { entries: found, full } = await listPage(config, prefix, page * PAGE, opts);
     entries.push(...found);
     if (!full) return entries;
   }
-  throw new Error(`storage list: more than ${MAX_PAGES} pages under one folder`);
+  throw new Error(`storage list: more than ${maxPages} pages under one folder`);
 }
 
 /**
@@ -143,8 +149,12 @@ async function walk(
 }
 
 /** How many objects are stored under `<userId>/` (a dry run's count; no names leave this module). */
-export async function countOwnerObjects(config: StorageConfig, userId: string): Promise<number> {
-  const objects = await walk(config, ownerFolder(userId, 'countOwnerObjects'), {});
+export async function countOwnerObjects(
+  config: StorageConfig,
+  userId: string,
+  opts: StorageCallOptions = {},
+): Promise<number> {
+  const objects = await walk(config, ownerFolder(userId, 'countOwnerObjects'), opts);
   return objects.length;
 }
 
