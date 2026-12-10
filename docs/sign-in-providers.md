@@ -65,6 +65,7 @@ The server side is built (D-197..D-200); the iPhone app's code exchange (`POST /
 | Google client ids           | Supabase's Google provider | The web client first, then the iOS client; the web client secret                                                                         |
 
 - Both function secrets are optional: without either, `sign_in.apple_revocations` records itself as skipped (`not_configured`) and the follow-ups wait. An invalid value reads as unset, with one log line naming the variable, never its value (`supabase/functions/_shared/env-parse.ts`).
+- **Deploy order: set both function secrets before any slice calls `keepAppleRefreshToken`** (the iPhone app's code exchange, the web callback). Until both are set the job skips, and every queued follow-up keeps aging; once they are set, a follow-up already older than 7 days gets one try and is given up if it fails, instead of the usual week of retries.
 - Set them from their files, so no value reaches the shell history: `supabase secrets set "APPLE_TOKEN_SEAL_PRIVATE=$(cat <private key file>)"`, and likewise `APPLE_SIGN_IN_KEY` from a JSON file holding the three fields.
 
 The Services ID's website domain and return URL (`qvyiwmqswyertmqhqugc.supabase.co`, its `/auth/v1/callback`) are listed in [domains.md](domains.md) §3 with the other sign-in settings.
