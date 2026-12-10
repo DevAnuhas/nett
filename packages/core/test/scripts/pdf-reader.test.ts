@@ -105,11 +105,30 @@ describe('unfollowableImports', () => {
     ]);
   });
 
+  it('reports an import in a ternary followed by an object, which is no method body', () => {
+    const source = [
+      'load(flag ? import(name) : null, { signal });',
+      'const all = [flag ? import(name) : stub, { k: 1 }];',
+    ].join('\n');
+    expect(unfollowableImports(source)).toStrictEqual([
+      'import(name) : null, { signal });',
+      'import(name) : stub, { k: 1 }];',
+    ]);
+  });
+
+  it('reports a source it can’t read to its end, since an import could hide in what follows', () => {
+    expect(unfollowableImports('const ok = 1;\nconst t = `open')).toStrictEqual([
+      'unreadable: a template opened on line 2 is never closed',
+    ]);
+  });
+
   it('leaves alone a method named import, and import( in a comment, a string or a pattern', () => {
     const source = [
       'const loader = { import(file) { return file; } };',
       'class Loader { import(file: string): string { return file; } }',
       'class Private { #import(file) { return file; } run(x) { return this.#import(x); } }',
+      'class Static { static async import(file) { return file; } }',
+      'const generators = { *import(file) { yield file; }, other: 1 };',
       '// import(name) is not here',
       '/* nor import(name) */',
       "const words = 'call import(name) later';",

@@ -69,7 +69,7 @@ for (const { chain, unfollowable } of reaches) {
   process.stderr.write(
     unfollowable === null
       ? `PDF.js reachable outside ${PDF_FUNCTION}: ${chain.join(' → ')}\n`
-      : `a dynamic import the guard can't follow (write its path as one literal): ${chain.join(' → ')}: ${unfollowable}\n`,
+      : `the guard can't follow this (write a dynamic import's path as one literal, close what's open): ${chain.join(' → ')}: ${unfollowable}\n`,
   );
 }
 if (reaches.length > 0) {

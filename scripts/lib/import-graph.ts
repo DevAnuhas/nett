@@ -38,12 +38,36 @@ export function importsOf(source: string): string[] {
 
 /** After a method's parameters: its body, or a return type and then its body. */
 const METHOD_BODY = /^\s*(?:\{|:\s*[\w$][\w$<>[\]|&.,\s]*\{)/u;
+/**
+ * What may stand right before a method's name: a member list's `{`, `,` or `;`, the `}` of the
+ * member before it, or a generator's `*`. Never `?`, `:`, `(`, `=` or `[`, where an expression goes.
+ */
+const BEFORE_METHOD = new Set(['{', ',', ';', '}', '*']);
+/** The words that may stand right before a method's name: a member's modifiers (never `await`). */
+const METHOD_MODIFIERS = new Set([
+  'static',
+  'async',
+  'get',
+  'set',
+  'public',
+  'private',
+  'protected',
+  'override',
+]);
+
+/** Whether `import` at `at` stands where a method's name can. */
+function inMethodPosition(code: string, at: number): boolean {
+  const before = code.slice(0, at).trimEnd();
+  if (BEFORE_METHOD.has(before.at(-1) ?? '')) return true;
+  return METHOD_MODIFIERS.has(/[\w$]+$/u.exec(before)?.[0] ?? '');
+}
 
 /**
- * Whether the `import(` whose `(` is at `open` defines a method named import (`{ import(f) {…} }`,
- * `import(f: string): string {…}`) rather than calling one: its `)` is followed by a body.
+ * Whether the `import(` whose `(` is at `open` has a method's body after its `)`: with
+ * inMethodPosition, a method named import (`{ import(f) {…} }`, `import(f: string): string {…}`)
+ * rather than a call (`flag ? import(name) : null, { signal }`).
  */
-function definesMethod(code: string, open: number, quoted: (index: number) => boolean): boolean {
+function hasMethodBody(code: string, open: number, quoted: (index: number) => boolean): boolean {
   let depth = 0;
   for (let i = open; i < code.length; i += 1) {
     if (quoted(i)) continue;
@@ -58,18 +82,22 @@ function definesMethod(code: string, open: number, quoted: (index: number) => bo
 }
 
 /**
- * Each dynamic import whose path is not one literal (`import(name)`, `import('./a' + b)`, a
- * template with `${`), from `import` to the end of its line: the guard can't tell what it loads,
- * so it must fail rather than skip it. Not `import(` in a comment, a string or a pattern, nor a
- * method named import.
+ * What the guard can't follow in a source, so it must fail rather than skip it: first, when the
+ * source can't be read to its end (js-source.ts), why (`unreadable: …`), since an import could
+ * hide in the rest; then each dynamic import whose path is not one literal (`import(name)`,
+ * `import('./a' + b)`, a template with `${`), from `import` to the end of its line. Not `import(`
+ * in a comment, a string or a pattern, nor a method named import.
  */
 export function unfollowableImports(source: string): string[] {
-  const { code, quoted } = readJsSource(source);
+  const { code, quoted, unreadable } = readJsSource(source);
   const literal = new Set([...code.matchAll(DYNAMIC)].map((m) => m.index));
-  return [...code.matchAll(ANY_DYNAMIC)]
+  const imports = [...code.matchAll(ANY_DYNAMIC)]
     .filter((m) => !literal.has(m.index) && !quoted(m.index))
-    .filter((m) => !definesMethod(code, m.index + 'import'.length, quoted))
+    .filter(
+      (m) => !(inMethodPosition(code, m.index) && hasMethodBody(code, m.index + 'import'.length, quoted)),
+    )
     .map((m) => (source.slice(m.index).split('\n')[0] ?? '').trim());
+  return [...(unreadable === null ? [] : [`unreadable: ${unreadable}`]), ...imports];
 }
 
 /** Where a specifier prefix points, relative to the repo root (`@nett/core/` → `packages/core/src/`). */
