@@ -514,9 +514,26 @@ describe('news: the daily budget', () => {
   });
 });
 
+/** Every `nett.news_*` table a person owns (it has an owner_id), from the catalog. */
+async function ownedNewsTables(): Promise<string[]> {
+  const rows = await testSql()<{ name: string }[]>`
+    select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'nett' and c.relkind in ('r', 'p') and c.relname like 'news\\_%'
+      and exists (select 1 from pg_attribute a
+                  where a.attrelid = c.oid and a.attname = 'owner_id' and not a.attisdropped)
+    order by 1`;
+  return rows.map((r) => r.name);
+}
+
 describe('news: Start over', () => {
-  it('keeps the news record', async () => {
-    const [row] = await testSql()<{ kept: string[] }[]>`select nett.workspace_kept_tables() as kept`;
-    expect(row?.kept).toStrictEqual(expect.arrayContaining(['news_subscribers', 'news_consents']));
+  it('keeps every news table a person owns: consent is their choice, not workspace data', async () => {
+    const owned = await ownedNewsTables();
+    const { kept } = one(await testSql()<{ kept: string[] }[]>`select nett.workspace_kept_tables() as kept`);
+    // Not vacuous: the record's two tables are found, and a later migration that drops either from
+    // the kept list (or adds an owned news table without keeping it) fails here.
+    expect({ owned, missing: owned.filter((t) => !kept.includes(t)) }).toStrictEqual({
+      owned: ['news_consents', 'news_subscribers'],
+      missing: [],
+    });
   });
 });
