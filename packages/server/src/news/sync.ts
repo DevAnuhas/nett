@@ -23,6 +23,8 @@ import { emailHash } from './tokens.ts';
 
 /** How long a confirmation or an unsubscribe waits on Resend before leaving it to the hourly job. */
 export const SYNC_NOW_TIMEOUT_MS = 5000;
+/** A push stopped mid-call (it may still land) is due again once its lease would have ended. */
+const STOPPED_WAIT_MS = 15 * 60_000;
 
 export type SyncOutcome = 'synced' | 'stale' | 'gone' | 'failed' | 'stopped';
 
@@ -155,10 +157,11 @@ async function apply(
 }
 
 /**
- * Syncs one claimed subscriber: 'synced'; 'stale' when a newer push finished first (due again at
- * once); 'gone' when the subscriber went meanwhile (an account's
- * new contact is then queued for deletion by the database); 'failed' (due again after a backoff);
- * 'stopped' when `signal` ended the call (the lease runs out and it is due again).
+ * Syncs one claimed subscriber: 'synced'; 'stale' when another push finished after this one was
+ * claimed (what Resend holds is unknown: due again at once, for a full push); 'gone' when the
+ * subscriber went meanwhile (an account's new contact is then queued for deletion by the database);
+ * 'failed' (due again after a backoff); 'stopped' when `signal` ended the call. A failed or stopped
+ * push may still have landed, so it reports too: after another push's finish it is stale as well.
  */
 export async function syncSubscriber(
   deps: SyncDeps,
@@ -167,13 +170,19 @@ export async function syncSubscriber(
 ): Promise<SyncOutcome> {
   const held = await apply(deps, row, run).catch((error: unknown) => ({ error }));
   if ('error' in held) {
-    if (isResendStop(held.error)) return 'stopped';
-    deps.onError?.('news sync', held.error);
-    const next = new Date(
-      run.now.getTime() + followupRetryWaitMs(row.attempts + 1, resendWaitMs(held.error) ?? 0),
-    );
-    await failNewsContact(deps.sql, row.id, next, errorCode(held.error));
-    return 'failed';
+    const stopped = isResendStop(held.error);
+    if (!stopped) deps.onError?.('news sync', held.error);
+    const waitMs = stopped
+      ? STOPPED_WAIT_MS
+      : followupRetryWaitMs(row.attempts + 1, resendWaitMs(held.error) ?? 0);
+    await failNewsContact(deps.sql, {
+      id: row.id,
+      nextAt: new Date(run.now.getTime() + waitMs),
+      error: stopped ? null : errorCode(held.error),
+      claimedSynced: row.syncedRevision,
+      now: run.now,
+    });
+    return stopped ? 'stopped' : 'failed';
   }
   const finished = await finishNewsContact(deps.sql, {
     id: row.id,
@@ -184,6 +193,7 @@ export async function syncSubscriber(
     now: run.now,
     syncedState: held.syncedState,
     syncedProperties: held.syncedProperties,
+    claimedSynced: row.syncedRevision,
   });
   if (finished === 'synced' || finished === 'stale') return finished;
   return 'gone';

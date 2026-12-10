@@ -700,7 +700,7 @@ create function nett.news_claim_sync(p_now timestamptz, p_limit integer, p_only 
 returns table (
   id uuid, owner_id uuid, state text, revision bigint, resend_contact_id text,
   contact_email_hash text, email text, attempts integer, properties jsonb, synced_state text,
-  synced_properties jsonb
+  synced_properties jsonb, synced_revision bigint
 )
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -725,7 +725,7 @@ begin
       l.sync_attempts,
       case when l.owner_id is null then '{"banks": [], "setup": []}'::jsonb
            else nett.news_account_properties(l.owner_id) end,
-      l.synced_state, l.synced_properties
+      l.synced_state, l.synced_properties, l.synced_revision
     from leased l
     order by l.next_sync_at, l.id;
 end $$;
@@ -776,20 +776,23 @@ begin
 end $$;
 
 -- The sync told Resend about revision p_revision: the contact it now has (null: none), the hash of
--- the address it was made with; a footer address goes once Resend holds it. A change made meanwhile
--- stays due. When the subscriber is gone (the account was deleted while the sync ran), the contact
--- the sync made is queued for deletion like the trigger's (D-191): 'gone_queued'.
+-- the address it was made with, and what Resend now holds (p_synced_state, p_synced_properties;
+-- null properties: none pushed). A footer address goes once Resend holds it and the welcome is done.
+-- A change made meanwhile stays due. When the subscriber is gone (the account was deleted while the
+-- sync ran), the contact the sync made is queued for deletion like the trigger's (D-191):
+-- 'gone_queued'.
 --
--- A push older than one already finished ('stale'): a change ends the hourly job's lease, so a
--- confirmation's or an unsubscribe's own sync can push the newer state and finish first, and the
--- job's older push then lands on top of it at Resend. Nothing is marked synced; the contact that
--- push made or found is kept (never orphaned), and the row is due again at once, so the newest
--- state is pushed again.
--- p_synced_state and p_synced_properties: what Resend now holds (null properties: none pushed).
+-- Stale ('stale'): another push of this subscriber finished after this one was claimed (its
+-- synced_revision then, p_claimed_synced, has moved). A change ends the hourly job's lease, so a
+-- confirmation's or an unsubscribe's own sync can overlap the job's, and Resend holds whichever
+-- landed last, in either order. Nothing is marked synced: the contact either push made or found is
+-- kept (never orphaned), what Resend holds is recorded as unknown (synced_state null, so the next
+-- push sends the whole state), and the row is due again at once. The first push to finish since the
+-- claim takes the normal path; every later one is stale, so the last word is always a full push.
 -- Returns 'synced', 'stale', 'gone_queued' or 'gone'.
 create function nett.news_finish_sync(
   p_id uuid, p_revision bigint, p_contact_id text, p_contact_email_hash text, p_owner uuid, p_now timestamptz,
-  p_synced_state text, p_synced_properties jsonb
+  p_synced_state text, p_synced_properties jsonb, p_claimed_synced bigint
 ) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -803,17 +806,8 @@ begin
     end if;
     return 'gone';
   end if;
-  if p_revision < v_synced then
-    -- Resend now holds what this older push told it: recorded as such, so the next sync sees the
-    -- difference and pushes the newest state (properties again too).
-    update nett.news_subscribers set
-      resend_contact_id = coalesce(p_contact_id, resend_contact_id),
-      contact_email_hash = case when p_contact_id is null then contact_email_hash else p_contact_email_hash end,
-      synced_state = p_synced_state,
-      synced_properties = null,
-      revision = revision + 1,
-      next_sync_at = p_now
-    where id = p_id;
+  if v_synced is distinct from p_claimed_synced then
+    perform nett.news_mark_unsettled(p_id, p_contact_id, p_contact_email_hash, p_now);
     return 'stale';
   end if;
   update nett.news_subscribers set
@@ -830,13 +824,49 @@ begin
   return 'synced';
 end $$;
 
--- The sync failed: due again at p_next_at, with the failure's code.
-create function nett.news_fail_sync(p_id uuid, p_next_at timestamptz, p_error text) returns void
-language sql security definer set search_path = '' as $$
-  update nett.news_subscribers
-  set sync_attempts = sync_attempts + 1, sync_error = p_error, next_sync_at = p_next_at
-  where id = p_id and synced_revision < revision
+-- What Resend holds for a subscriber is unknown: another push finished after this one was claimed,
+-- and Resend holds whichever landed last. The contact this push made or found is kept (p_contact_id
+-- null: whatever is recorded stays), the state is recorded as unknown (the next push sends all of
+-- it), and the row is due again at p_now.
+create function nett.news_mark_unsettled(
+  p_id uuid, p_contact_id text, p_contact_email_hash text, p_now timestamptz
+) returns void
+language sql set search_path = '' as $$
+  update nett.news_subscribers set
+    resend_contact_id = coalesce(p_contact_id, resend_contact_id),
+    contact_email_hash = case when p_contact_id is null then contact_email_hash else p_contact_email_hash end,
+    synced_state = null,
+    synced_properties = null,
+    revision = revision + 1,
+    next_sync_at = p_now
+  where id = p_id
 $$;
+
+-- The sync did not finish: Resend answered with a failure (p_error, counted) or the job's budget
+-- stopped it mid-call (p_error null, not counted). Either may still have landed at Resend. When
+-- another push finished since this one was claimed (p_claimed_synced moved), what Resend holds is
+-- unknown: marked unsettled and due at once. Otherwise due again at p_next_at.
+create function nett.news_fail_sync(
+  p_id uuid, p_next_at timestamptz, p_error text, p_claimed_synced bigint, p_now timestamptz
+) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_synced bigint;
+begin
+  select synced_revision into v_synced from nett.news_subscribers where id = p_id for update;
+  if not found then
+    return;
+  end if;
+  if v_synced is distinct from p_claimed_synced then
+    perform nett.news_mark_unsettled(p_id, null, null, p_now);
+    return;
+  end if;
+  update nett.news_subscribers
+  set sync_attempts = sync_attempts + case when p_error is null then 0 else 1 end,
+      sync_error = coalesce(p_error, sync_error),
+      next_sync_at = p_next_at
+  where id = p_id and synced_revision < revision;
+end $$;
 
 -- Claims up to p_limit welcome emails due (subscribed, never sent), each leased for 15 minutes: the
 -- subscriber, its address (an account's, or a footer address kept for it), the failed tries so far,
@@ -913,7 +943,7 @@ begin
   return v_pending;
 end $$;
 
-revoke all on function nett.news_email_hash(text), nett.news_change_applies(text, timestamptz, text, timestamptz),
+revoke all on function nett.news_email_hash(text), nett.news_mark_unsettled(uuid, text, text, timestamptz), nett.news_change_applies(text, timestamptz, text, timestamptz),
   nett.news_day(timestamptz), nett.news_reserve_send(text, timestamptz, integer),
   nett.news_release_send(text, timestamptz), nett.news_sent_on(timestamptz),
   nett.news_count_event(text, timestamptz), nett.news_new_subscriber(uuid, text, text, timestamptz),
@@ -925,10 +955,10 @@ revoke all on function nett.news_email_hash(text), nett.news_change_applies(text
   nett.news_withdraw(uuid, timestamptz),
   nett.news_apply_event(text, text, text, text[], timestamptz, timestamptz),
   nett.news_claim_sync(timestamptz, integer, uuid),
-  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb),
+  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb, bigint),
   nett.news_account_properties(uuid), nett.news_mark_property_changes(timestamptz, integer),
   nett.news_resend_unsubscribed(uuid, timestamptz),
-  nett.news_fail_sync(uuid, timestamptz, text), nett.news_claim_welcome(timestamptz, integer),
+  nett.news_fail_sync(uuid, timestamptz, text, bigint, timestamptz), nett.news_claim_welcome(timestamptz, integer),
   nett.news_welcome_still_due(uuid), nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
   nett.news_prune(timestamptz)
   from public, anon, authenticated;
@@ -941,10 +971,10 @@ grant execute on function nett.news_reserve_send(text, timestamptz, integer),
   nett.news_withdraw(uuid, timestamptz),
   nett.news_apply_event(text, text, text, text[], timestamptz, timestamptz),
   nett.news_claim_sync(timestamptz, integer, uuid),
-  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb),
+  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb, bigint),
   nett.news_mark_property_changes(timestamptz, integer),
   nett.news_resend_unsubscribed(uuid, timestamptz),
-  nett.news_fail_sync(uuid, timestamptz, text), nett.news_claim_welcome(timestamptz, integer),
+  nett.news_fail_sync(uuid, timestamptz, text, bigint, timestamptz), nett.news_claim_welcome(timestamptz, integer),
   nett.news_welcome_still_due(uuid), nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
   nett.news_prune(timestamptz)
   to nett_app, service_role;

@@ -13,13 +13,13 @@ export async function seedNewsSubscriber(ownerId: string, opts: { contactId?: st
   await withUser(testSql(), { type: 'web', userId: ownerId }, async ({ tx }) => {
     await tx`select * from nett.news_record_my_consent(true, 'settings', 'settings-fixture', now())`;
   });
-  const [claimed] = await testSql()<{ id: string; revision: string; email: string }[]>`
-    select c.id, c.revision::text, c.email from nett.news_subscribers s,
+  const [claimed] = await testSql()<{ id: string; revision: string; synced: string; email: string }[]>`
+    select c.id, c.revision::text, c.synced_revision::text as synced, c.email from nett.news_subscribers s,
       lateral nett.news_claim_sync(now(), 1, s.id) c
     where s.owner_id = ${ownerId}`;
   if (claimed === undefined) throw new Error('seedNewsSubscriber: nothing to sync');
   await testSql()`
     select nett.news_finish_sync(${claimed.id}, ${claimed.revision}::bigint,
       ${opts.contactId ?? crypto.randomUUID()}, ${await sha256Hex(claimed.email)}, ${ownerId}, now(),
-      'subscribed', ${testSql().json({ banks: [], setup: [] })}::jsonb)`;
+      'subscribed', ${testSql().json({ banks: [], setup: [] })}::jsonb, ${claimed.synced}::bigint)`;
 }
