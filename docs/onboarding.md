@@ -41,7 +41,7 @@ type MonthlyItem =
 
 Amounts are integer minor units through `money.ts` (typed with the shared parser, D-058), each more than 0 and at most 100,000,000.00. A picture that fails validation is refused whole, never trimmed. "Last working day" paydays are not in version 1: Sri Lanka's bank and Poya holidays would need a calendar Nett does not keep.
 
-**Versions.** The app API deploys apart from installed iPhone builds, so a version 1 build must never meet a key it does not know: adding, renaming or removing a key, or changing what a value means, makes version 2, and the server keeps accepting version 1 for as long as builds that send it are installed. A new problem code is not a new version; each app shows a general message for a code it does not know.
+**Versions.** The app API deploys apart from installed iPhone builds, and a device only sends a picture, never receives one, so the rule runs one way: the server never refuses a picture an installed build's own check lets through. Adding, renaming or removing a key, or changing what a value means, makes version 2, and the server keeps accepting version 1, by version 1's rules, for as long as builds that send it are installed. A tighter rule or a new problem code applies to version 2 only, or to input no installed build's check lets through; each app shows a general message for a problem code it does not know.
 
 The check is `parsePicture(input, catalog)`. It answers `{ ok: true, picture }` or `{ ok: false, problems }`, listing every problem as a path (`monthly.2.label`, `''` for the picture itself) and one code from `PICTURE_PROBLEMS`, which each app words for itself and the server answers as `invalid_input`. The picture it returns is a fresh copy holding only the shape's keys.
 
