@@ -4,6 +4,7 @@
  */
 import { SAMPATH_FOOTER } from '@nett/core/parsers/banks/sampath/fixtures/sms.ts';
 import { createDevice } from '../../../src/access.ts';
+import { bankSmsCapture } from '../../../src/capture.ts';
 import type { QuestionCard } from '../../../src/contracts.ts';
 import { createIngestHandler } from '../../../src/platform/ingest-http.ts';
 import { answerQuestion, listOpenQuestions } from '../../../src/review.ts';
@@ -14,6 +15,8 @@ import type { TestUser } from '../helpers.ts';
 export const NOW = new Date('2026-11-26T09:00:00Z');
 export const RECEIVED_AT = '2026-11-26T14:15:00+05:30';
 export const STAMP = '26/11/2026 14:14:01';
+/** The moment `STAMP` reads as, in the profile's zone (Asia/Colombo by default). */
+export const STAMPED_AT = '2026-11-26T14:14:01+05:30';
 
 /** A POS alert with a code after its time: it opens like an alert and reads no further. */
 export function withCode(amount: string): string {
@@ -61,15 +64,26 @@ export async function send(
 }
 
 /** Who each stored message is under, its status, and what its parse record says of its text. */
-export async function storedBy(
-  p: Phone,
-): Promise<{ sender: string | null; status: string; masked: string | null; result: string | null }[]> {
-  const rows = await testSql()<
-    { sender: string | null; status: string; masked: string | null; result: string | null }[]
-  >`
-    select sender, status::text as status, parse->>'masked' as masked, parse->>'result' as result
+export interface StoredBy {
+  sender: string | null;
+  status: string;
+  masked: string | null;
+  result: string | null;
+  stampedAt: string | null;
+}
+
+export async function storedBy(p: Phone): Promise<StoredBy[]> {
+  const rows = await testSql()<StoredBy[]>`
+    select sender, status::text as status, parse->>'masked' as masked, parse->>'result' as result,
+           parse->>'stampedAt' as "stampedAt"
     from nett.originals where owner_id = ${p.user.userId} and kind = 'sms'`;
   return [...rows];
+}
+
+/** How many texts Capture health counts as unread, across this person's phones. */
+export async function unreadCount(p: Phone): Promise<number> {
+  const capture = await asUser(p.user, async (ctx) => bankSmsCapture(ctx));
+  return capture.devices.reduce((sum, d) => sum + d.unrecognisedCount, 0);
 }
 
 /** The option of a question whose action is of this type. */

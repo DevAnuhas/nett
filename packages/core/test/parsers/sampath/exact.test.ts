@@ -178,3 +178,21 @@ describe('sampath sms: only the shapes Sampath prints', () => {
     expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:14:01+05:30');
   });
 });
+
+describe('sampath sms: the stamp an alert it cannot read gives', () => {
+  it('reads a stamp with a two-digit year', () => {
+    const text = 'Rs. 1,000.00 credited to A/C **0001 000000 26/11/26 14:14';
+    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:14:00+05:30');
+  });
+
+  it('judges a stamp after the arrival day in the bank’s time zone, not the profile’s', () => {
+    // 01:05 on 27/11 in Colombo arrived at 01:10 Colombo time: the same day there, the evening
+    // before in New York. The stamp stands, read in the profile's zone as the parser reads it.
+    const input = {
+      ...sms(`${POS_HEAD}\n27/11/2026 01:05:00 000000`),
+      timeZone: 'America/New_York',
+      receivedAt: '2026-11-26T19:40:00Z',
+    };
+    expect(readSampathOpening(input)?.occurredAt).toBe('2026-11-27T01:05:00-05:00');
+  });
+});

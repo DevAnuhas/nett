@@ -52,7 +52,9 @@ const OPENING = new RegExp(
 const RAW_FIGURE = /^(?<ccy>[a-z]{3}|rs\.?)\s*\d[\d,]*\.\d{2}/iu;
 const RUPEES = /^rs\.?$/iu;
 /** A date and time anywhere: the day an alert that does not read was stamped with. */
-const ANY_STAMP = /(?<date>\d{1,2}\/\d{1,2}\/\d{4})\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)/u;
+const ANY_STAMP = /(?<date>\d{1,2}\/\d{1,2}\/(?:\d{4}|\d{2}))\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)/u;
+/** Where Sampath stamps its alerts: a stamp's day is its day in Sri Lanka, whoever reads it. */
+const BANK_TIME_ZONE = 'Asia/Colombo';
 /** A merchant's name, then its 8-digit terminal id or reference, if printed. */
 const NAMED_ID = /^(?<name>.+?)(?:\s+(?<id>\d{8}))?$/u;
 const POS = /^via\s+pos\s+at\s+(?<merchant>.+)$/iu;
@@ -150,10 +152,11 @@ function money(currency: string, amount: string): Money | null {
 /** The day an alert stamps, unless it is after the day the text arrived: a stamp from the future is no day. */
 function stampedAt(stamp: { date?: string; time?: string } | undefined, input: SmsInput): string | null {
   if (stamp === undefined) return null;
-  const timeZone = resolveTimeZone(input.timeZone);
-  const at = smsTimestamp(stamp.date ?? '', stamp.time ?? '', undefined, timeZone);
-  if (at === null || dateInZone(at, timeZone) > dateInZone(input.receivedAt, timeZone)) return null;
-  return at;
+  const at = smsTimestamp(stamp.date ?? '', stamp.time ?? '', undefined, resolveTimeZone(input.timeZone));
+  // The stamp's own day, compared with the day it arrived, both in the bank's zone.
+  const stamped = smsTimestamp(stamp.date ?? '', stamp.time ?? '', undefined, BANK_TIME_ZONE);
+  if (at === null || stamped === null) return null;
+  return dateInZone(stamped, BANK_TIME_ZONE) > dateInZone(input.receivedAt, BANK_TIME_ZONE) ? null : at;
 }
 
 function parse(input: SmsInput): SampathSms {

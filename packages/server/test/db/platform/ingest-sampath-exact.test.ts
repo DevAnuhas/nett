@@ -17,6 +17,7 @@ import type { TestUser } from '../helpers.ts';
 import {
   RECEIVED_AT,
   STAMP,
+  STAMPED_AT,
   answer,
   onlyQuestion,
   onlyStored,
@@ -27,6 +28,7 @@ import {
   send,
   stored,
   storedBy,
+  unreadCount,
   withCode,
 } from './sampath-kit.ts';
 
@@ -105,7 +107,13 @@ describe('ingest: Sampath alerts are read exactly, else held masked', () => {
     const p = await phone(users);
     await expect(send(p, withCode('560.00'), sender)).resolves.toStrictEqual({ status: 'accepted' });
     await expect(storedBy(p)).resolves.toStrictEqual([
-      { sender: 'SAMPATHTXN', status: 'unrouted', masked: 'digits', result: 'unrecognised' },
+      {
+        sender: 'SAMPATHTXN',
+        status: 'unrouted',
+        masked: 'digits',
+        result: 'unrecognised',
+        stampedAt: STAMPED_AT,
+      },
     ]);
     const { card } = await onlyQuestion(p);
     expect(card.amount).toStrictEqual({ minor: 56_000, currency: 'LKR' });
@@ -127,8 +135,11 @@ describe('ingest: Sampath alerts are read exactly, else held masked', () => {
       restore();
     }
     await expect(storedBy(p)).resolves.toStrictEqual([
-      { sender: '', status: 'ignored', masked: 'digits', result: 'unrecognised' },
+      { sender: '', status: 'ignored', masked: 'digits', result: 'unrecognised', stampedAt: null },
     ]);
+    const row = await onlyStored(p);
+    expect(row.body).not.toMatch(/\p{N}/u);
+    await expect(unreadCount(p)).resolves.toBe(1);
     await expect(questions(p)).resolves.toStrictEqual([]);
   });
 
@@ -159,11 +170,27 @@ describe('ingest: Sampath alerts are read exactly, else held masked', () => {
   it.each([
     ['posting it', 'sms_out'],
     ['"Not a payment"', 'sms_dismiss'],
-  ])('keeps a held text marked masked after %s', async (_name, type) => {
+  ])('keeps a held text marked masked, with its stamp, after %s', async (_name, type) => {
     const p = await phone(users);
-    await send(p, withCode('600.00'), 'SAMPATHTXN');
+    const text = withCode('600.00');
+    await send(p, text, 'SAMPATHTXN');
     const { card } = await onlyQuestion(p);
     await answer(p, card, optionOf(card, type).id);
-    await expect(storedBy(p)).resolves.toMatchObject([{ masked: 'digits' }]);
+    await expect(storedBy(p)).resolves.toMatchObject([{ masked: 'digits', stampedAt: STAMPED_AT }]);
+    // Answered or not, the same text sent again within 15 minutes is still the one message.
+    await expect(
+      send(p, text, 'SAMPATHTXN', { receivedAt: '2026-11-26T14:20:00+05:30' }),
+    ).resolves.toStrictEqual({
+      status: 'duplicate',
+    });
+  });
+
+  it('takes the same delivery id sent twice for one held text', async () => {
+    const p = await phone(users);
+    const text = withCode('610.00');
+    const deliveryId = crypto.randomUUID();
+    await expect(send(p, text, 'SAMPATHTXN', { deliveryId })).resolves.toStrictEqual({ status: 'accepted' });
+    await expect(send(p, text, 'SAMPATHTXN', { deliveryId })).resolves.toStrictEqual({ status: 'duplicate' });
+    await expect(questions(p)).resolves.toHaveLength(1);
   });
 });
