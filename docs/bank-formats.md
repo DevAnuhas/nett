@@ -27,6 +27,7 @@ All values below are synthetic. Formats, spacing, casing, punctuation and line b
    `Please use the following OTP: 000000 to complete your Interactive Statement login. DO NOT share this code with anyone.`
    `Dear Cardholder, please verify the merchant name and transaction amount before entering the One Time Password (OTP). Keep your OTP confidential and do not share it with anyone. Your OTP at Merchant 'SAMPLE TELCO PLC' for LKR 4,000.00 is 000000`
 - Not seen in samples: outgoing transfers, fees, interest, tax. These arrive only via the statement.
+- The parser reads an alert whole: every number in its place, and only ComBank's own trailing text after it. Anything else from this sender is held and asked, or kept unread, with its digits masked (D-140).
 
 ### Statement export (CSV)
 ```

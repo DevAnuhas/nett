@@ -28,6 +28,7 @@ export type QuestionOption = QuestionCard['options'][number];
 export interface Phone {
   user: TestUser;
   sampath: string;
+  combank: string;
   token: string;
 }
 
@@ -147,7 +148,7 @@ export async function onlyQuestion(
   return { card, first, day: row?.day ?? null };
 }
 
-/** A new person with a Sampath account (its last four 0001) and a ComBank one, and a phone. */
+/** A new person with a Sampath account (its last four 0001), a ComBank card (ending 1234), and a phone. */
 export async function phone(users: TestUser[]): Promise<Phone> {
   const user = await createTestUser('sampath-exact');
   users.push(user);
@@ -156,15 +157,19 @@ export async function phone(users: TestUser[]): Promise<Phone> {
     bankCode: 'sampath',
     aliases: [{ kind: 'account_suffix', value: '0001' }],
   });
-  await createBank(user, { name: 'ComBank', bankCode: 'combank' });
+  const combankCard = await createBank(user, {
+    name: 'ComBank',
+    bankCode: 'combank',
+    aliases: [{ kind: 'card_last4', value: '1234' }],
+  });
   const device = await asUser(user, async (ctx) => createDevice(ctx, 'Sampath phone'));
-  return { user, sampath: sampathAccount, token: device.token };
+  return { user, sampath: sampathAccount, combank: combankCard, token: device.token };
 }
 
-/** The lines booked on this person's Sampath account. */
-export async function sampathLines(p: Phone): Promise<{ amount: string; currency: string }[]> {
+/** The lines booked on one of this person's accounts. */
+export async function linesOn(p: Phone, account: string): Promise<{ amount: string; currency: string }[]> {
   const lines = await testSql()<{ amount: string; currency: string }[]>`
     select amount_minor::text as amount, currency from nett.ledger_lines
-    where owner_id = ${p.user.userId} and account_id = ${p.sampath}`;
+    where owner_id = ${p.user.userId} and account_id = ${account}`;
   return [...lines];
 }

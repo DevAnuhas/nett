@@ -2,7 +2,7 @@
  * Commercial Bank of Ceylon SMS alerts (sender COMBANK). Templates: docs/bank-formats.md "Bank A".
  * Total: unknown or malformed text is { type: 'unrecognised' }, OTPs are { type: 'otp' }.
  */
-import type { ParsedSms, SmsInput } from '../../../types.ts';
+import type { AccountRef, ParsedSms, SmsInput, SmsOpening, TextSpan } from '../../../types.ts';
 import { descriptorCountry, normalizeMerchant } from '../../merchant.ts';
 import { isOtp } from '../../otp.ts';
 import {
@@ -13,15 +13,21 @@ import {
   parseIsoInstant,
   SRI_LANKA_TIME_ZONE,
 } from '../../shared/dates.ts';
+import { holdsCodeRun } from '../../shared/digits.ts';
 import {
   MAX_CLOCK_SKEW_MS,
   OTP,
   UNRECOGNISED,
   accountRefFromPrinted,
+  dayToAsk,
+  figureMoney,
+  isCurrencyWord,
+  ownText,
   parseClock,
   positiveMoney,
   smsTimestamp,
 } from '../../shared/sms.ts';
+import { SAMPATH_ALERT_SIGNATURES } from '../sampath/signatures.ts';
 import { cleanText, collapseSpaces } from '../../shared/text.ts';
 import type { COMBANK_ALERT_SIGNATURES } from './signatures.ts';
 
@@ -33,25 +39,36 @@ const MERIDIEM = String.raw`(?:\s*(?<ampm>[ap])\.?\s*m\.?)?`;
 const GREETING = String.raw`^(?:dear\s+cardholder\s*,?\s*)?`;
 const CARD = String.raw`(?:(?:debit|credit)\s+)?card\s+ending\s+(?:with\s+)?#?\s*(?<last4>\d{4})(?!\d)`;
 const WHEN = String.raw`on\s+(?<date>${DATE})\s+(?<time>${TIME})${MERIDIEM}`;
+/** The ATM's digital-receipt line, the one text ComBank prints after a withdrawal's card. */
+const RECEIPT = String.raw`(?:\s*click\s+link\s+to\s+view\s+the\s+digital\s+receipt\s+for\s+withdrawal\s+performed\s+at\s+combank\s+atms\s+https:\/\/vas\.combank\.net\/rec\/[a-z0-9]{16})?`;
+/** The account a credit names: its 10 to 12 digits, or masked to its last four. */
+const CREDITED = String.raw`\d{10,12}|[x*]{2,}\d{4}`;
+/** A phone number glued to its mask, as a merchant descriptor prints it ('+100****0000'): no code. */
+const MASKED_NUMBER = /\+?\d{0,4}[x*•]{2,}\d{1,4}/giu;
+
+/** Whether a name or a note holds a number a code could be, a masked phone number set aside. */
+function holdsCode(text: string | undefined): boolean {
+  return holdsCodeRun((text ?? '').replaceAll(MASKED_NUMBER, ' '));
+}
 
 const PURCHASE = new RegExp(
-  String.raw`${GREETING}purchase\s+at\s+(?<merchant>.+?)\s+for\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+${WHEN}\s+has\s+been\s+authori[sz]ed\s+on\s+your\s+${CARD}`,
+  String.raw`${GREETING}purchase\s+at\s+(?<merchant>.+?)\s+for\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+${WHEN}\s+has\s+been\s+authori[sz]ed\s+on\s+your\s+${CARD}\s*\.?$`,
   'iu',
 );
 const DECLINE = new RegExp(
-  String.raw`${GREETING}your\s+card\s+was\s+declined(?:\s+due\s+to\s+(?<reason>[^.]+?))?\s*\.\s*the\s+attempted\s+transaction\s+amount\s+was\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+at\s+(?<merchant>.+?)\s+${WHEN}`,
+  String.raw`${GREETING}your\s+card\s+was\s+declined(?:\s+due\s+to\s+(?<reason>[^.]+?))?\s*\.\s*the\s+attempted\s+transaction\s+amount\s+was\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+at\s+(?<merchant>.+?)\s+${WHEN}(?:\s*\.?\s*please\s+check\s+your\s+balance\s+and\s+try\s+again)?\s*\.?$`,
   'iu',
 );
 const CANCEL = new RegExp(
-  String.raw`^your\s+transaction\s+at\s+(?<merchant>.+?)\s+on\s+your\s+${CARD}\s+has\s+been\s+cancell?ed`,
+  String.raw`^your\s+transaction\s+at\s+(?<merchant>.+?)\s+on\s+your\s+${CARD}\s+has\s+been\s+cancell?ed\s*\.?$`,
   'iu',
 );
 const ATM = new RegExp(
-  String.raw`${GREETING}(?:cash\s+)?withdrawal\s+at\s+(?<location>.+?)\s+for\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+${WHEN}\s+from\s+(?:your\s+)?${CARD}`,
+  String.raw`${GREETING}(?:cash\s+)?withdrawal\s+at\s+(?<location>.+?)\s+for\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+${WHEN}\s+from\s+(?:your\s+)?${CARD}\s*\.?${RECEIPT}$`,
   'iu',
 );
 const CREDIT = new RegExp(
-  String.raw`^credit\s+for\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+to\s+(?:a\/?c\s+)?(?<acct>[\dx*]{4,})\s+at\s+(?<time>${TIME})${MERIDIEM}(?:\s+at\s+(?<channel>.+?))?\s*\.?$`,
+  String.raw`^credit\s+for\s+(?<ccy>${CCY})\s*(?<amount>${AMOUNT})\s+to\s+(?:a\/?c\s+)?(?<acct>${CREDITED})\s+at\s+(?<time>${TIME})${MERIDIEM}(?:\s+at\s+(?<channel>.+?))?\s*\.?$`,
   'iu',
 );
 
@@ -69,6 +86,7 @@ const CLOCK_SKEW_SECONDS = MAX_CLOCK_SKEW_MS / 1000;
 type Groups = Record<string, string | undefined>;
 
 function cardPurchase(g: Groups, timeZone: string): ComBankSms | null {
+  if (holdsCode(g.merchant)) return null;
   const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
   const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', g.ampm, timeZone);
   if (!amount || occurredAt === null || g.last4 === undefined) return null;
@@ -87,6 +105,7 @@ function cardPurchase(g: Groups, timeZone: string): ComBankSms | null {
 }
 
 function declined(g: Groups, timeZone: string): ComBankSms | null {
+  if (holdsCode(g.merchant) || holdsCode(g.reason)) return null;
   const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
   const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', g.ampm, timeZone);
   if (!amount || occurredAt === null) return null;
@@ -104,12 +123,14 @@ function declined(g: Groups, timeZone: string): ComBankSms | null {
 }
 
 function cancelled(g: Groups): ComBankSms | null {
+  if (holdsCode(g.merchant)) return null;
   const merchantPrefix = collapseSpaces(g.merchant ?? '').toUpperCase();
   if (merchantPrefix === '' || g.last4 === undefined) return null;
   return { type: 'cancelled', account: { kind: 'card_last4', value: g.last4 }, merchantPrefix };
 }
 
 function atmWithdrawal(g: Groups, timeZone: string): ComBankSms | null {
+  if (holdsCode(g.location)) return null;
   const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
   const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', g.ampm, timeZone);
   if (!amount || occurredAt === null || g.last4 === undefined) return null;
@@ -125,6 +146,7 @@ function atmWithdrawal(g: Groups, timeZone: string): ComBankSms | null {
 
 /** The credit SMS has a time but no date: take the receive date, or the day before if the time is later. */
 function accountCredit(g: Groups, receivedAt: string, timeZone: string): ComBankSms | null {
+  if (holdsCode(g.channel)) return null;
   const amount = positiveMoney(g.ccy ?? '', g.amount ?? '');
   const account = accountRefFromPrinted(g.acct ?? '');
   const clock = parseClock(g.time ?? '', g.ampm);
@@ -165,6 +187,81 @@ function parse(input: SmsInput): ComBankSms {
   const credit = CREDIT.exec(text)?.groups;
   if (credit) return accountCredit(credit, input.receivedAt, timeZone) ?? UNRECOGNISED;
   return UNRECOGNISED;
+}
+
+/** How a purchase or a withdrawal opens: money out, its figure after "for". */
+const OUT_OPENING = new RegExp(
+  String.raw`^(?:dear\s+cardholder\s*,?\s*)?(?:purchase|(?:cash\s+)?withdrawal)\s+at\s+.{1,120}?\s+for\s+(?<ccy>${CCY})\s*(?<amount>\d[\d,]*\.\d{2})(?!\d)`,
+  'iu',
+);
+/** How a credit opens: money in, to the account it names. */
+const IN_OPENING = new RegExp(
+  String.raw`^credit\s+for\s+(?<ccy>${CCY})\s*(?<amount>\d[\d,]*\.\d{2})\s+to\s+(?:a\/?c\s+)?(?<acct>${CREDITED})(?!\d)`,
+  'iu',
+);
+/** The figure in the raw text, where it sits ('… for LKR 850.00', 'Credit for Rs. 5,000.00'). */
+const RAW_FIGURE = /\bfor\s+(?<figure>(?<ccy>[a-z]{3}|rs\.?)\s*\d[\d,]*\.\d{2})(?!\d)/diu;
+const CARD_NAMED = new RegExp(CARD, 'iu');
+const STAMPS = new RegExp(WHEN, 'giu');
+/** Where a held ComBank alert's own text ends: another ComBank alert, or a Sampath one, begins. */
+const NEXT_ALERT =
+  /(?<![a-z])(?:dear\s+cardholder|purchase\s+at|(?:cash\s+)?withdrawal\s+at|credit\s+for|your\s+card\s+was\s+declined|your\s+transaction\s+at)(?![a-z])/iu;
+const OTHER_ALERTS = Object.values(SAMPATH_ALERT_SIGNATURES)
+  .flat()
+  .map((source) => new RegExp(source, 'iu'));
+
+/** The last stamp within the alert's own text, read in Sri Lanka where ComBank stamps it. */
+function lastStamp(own: string): string | null {
+  const read = [...own.matchAll(STAMPS)].map(({ groups }) =>
+    smsTimestamp(groups?.date ?? '', groups?.time ?? '', groups?.ampm, SRI_LANKA_TIME_ZONE),
+  );
+  return read.findLast((moment) => moment !== null) ?? null;
+}
+
+/** The account an opening names: a purchase's or withdrawal's card, if printed; a credit's account. */
+function openingAccount(out: boolean, own: string, acct: string | undefined): AccountRef | null {
+  if (!out) return accountRefFromPrinted(acct ?? '');
+  const card = CARD_NAMED.exec(own)?.groups?.last4;
+  return card === undefined ? null : { kind: 'card_last4', value: card };
+}
+
+/** Where the opening's figure sits in the raw text, when it is money. */
+function figureSpan(text: string): TextSpan | null {
+  const raw = RAW_FIGURE.exec(text);
+  const span = raw?.indices?.groups?.figure;
+  return span !== undefined && isCurrencyWord(raw?.groups?.ccy ?? '')
+    ? { start: span[0], end: span[1] }
+    : null;
+}
+
+/**
+ * The opening of a text that opens like a ComBank purchase, withdrawal or credit but does not read
+ * whole (D-140): its amount, the card or account it names (none, if it prints none), which way the
+ * money went, its stamp within its own text, and where its figure sits. A decline or a cancellation
+ * moved no money: nothing to ask. Never throws.
+ */
+export function readComBankOpening(input: SmsInput): SmsOpening | null {
+  try {
+    const t = cleanText(input.text);
+    const out = OUT_OPENING.exec(t);
+    const opening = out ?? IN_OPENING.exec(t);
+    const g = opening?.groups;
+    if (!opening || !g) return null;
+    const amount = figureMoney(g.ccy ?? '', g.amount ?? '');
+    if (!amount) return null;
+    const own = ownText(t.slice(opening[0].length), [NEXT_ALERT, ...OTHER_ALERTS]);
+    const stamp = lastStamp(own);
+    return {
+      amount,
+      account: openingAccount(out !== null, own, g.acct),
+      direction: out ? 'out' : 'in',
+      occurredAt: dayToAsk(stamp, input.receivedAt),
+      stamp,
+      figure: figureSpan(input.text),
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** Parses one ComBank SMS. Never throws. */

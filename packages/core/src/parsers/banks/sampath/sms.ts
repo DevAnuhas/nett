@@ -17,17 +17,18 @@
  * asked: a number out of place could be a one-time code.
  */
 import type { AccountRef, Money, ParsedSms, SmsInput, SmsOpening } from '../../../types.ts';
-import { isKnownCurrency } from '../../../money.ts';
 import { normalizeMerchant } from '../../merchant.ts';
 import { isOtp } from '../../otp.ts';
 import { SRI_LANKA_TIME_ZONE } from '../../shared/dates.ts';
 import { holdsCodeRun } from '../../shared/digits.ts';
 import {
-  MAX_CLOCK_SKEW_MS,
   OTP,
   UNRECOGNISED,
   accountRefFromPrinted,
-  positiveMoney,
+  dayToAsk,
+  figureMoney,
+  isCurrencyWord,
+  ownText,
   smsTimestamp,
 } from '../../shared/sms.ts';
 import { cleanText, collapseSpaces } from '../../shared/text.ts';
@@ -51,7 +52,6 @@ const OPENING = new RegExp(
 );
 /** The opening's figure at the very start of the raw text, the one part of it kept unmasked. */
 const RAW_FIGURE = /^(?<ccy>[a-z]{3}|rs\.?)\s*\d[\d,]*\.\d{2}/iu;
-const RUPEES = /^rs\.?$/iu;
 /**
  * A date and time standing on their own, as Sampath prints its stamp ('26/11/2026 14:14:01', or with
  * a two-digit year): never part of a longer run of digits and slashes ('2026/11/25').
@@ -129,15 +129,6 @@ function fromDetail(detail: string, d: Debit): SampathSms {
   return UNRECOGNISED;
 }
 
-/** A currency Sampath could print ('LKR', 'USD', 'Rs.'), never letters that only look like one ('REF'). */
-function isCurrencyWord(word: string): boolean {
-  return RUPEES.test(word) || isKnownCurrency(word.toUpperCase());
-}
-
-function money(currency: string, amount: string): Money | null {
-  return isCurrencyWord(currency) ? positiveMoney(currency, amount) : null;
-}
-
 /**
  * Where a held alert's own text ends: this alert's inquiry line or footer, which Sampath prints after
  * its stamp, or the opening of another Sampath alert pasted after it. Glued to what comes before
@@ -151,12 +142,6 @@ const OTHER_ALERTS = Object.values(COMBANK_ALERT_SIGNATURES)
   .flat()
   .map((source) => new RegExp(source, 'iu'));
 
-/** The index where the held alert's own text ends, or the text's length. */
-function alertEnd(afterOpening: string): number {
-  const ends = [ALERT_END, ...OTHER_ALERTS].map((re) => afterOpening.search(re)).filter((at) => at !== -1);
-  return Math.min(afterOpening.length, ...ends);
-}
-
 /**
  * The moment an alert stamps, read in Sri Lanka where Sampath stamps it: the last date and time that
  * reads within the alert's own text, since Sampath prints its stamp after the alert (a date in a
@@ -165,24 +150,18 @@ function alertEnd(afterOpening: string): number {
  * shared again is asked for the day it was stamped.
  */
 function lastStamp(afterOpening: string): string | null {
-  const own = afterOpening.slice(0, alertEnd(afterOpening));
+  const own = ownText(afterOpening, [ALERT_END, ...OTHER_ALERTS]);
   const read = [...own.matchAll(STAMP)].map(({ groups }) =>
     smsTimestamp(groups?.date ?? '', groups?.time ?? '', undefined, SRI_LANKA_TIME_ZONE),
   );
   return read.findLast((moment) => moment !== null) ?? null;
 }
 
-/** A stamp more than two clocks' skew after the text arrived is no day to ask with: the arrival's is. */
-function dayToAsk(stamp: string | null, input: SmsInput): string | null {
-  if (stamp === null) return null;
-  return Date.parse(stamp) > Date.parse(input.receivedAt) + MAX_CLOCK_SKEW_MS ? null : stamp;
-}
-
 function parse(input: SmsInput): SampathSms {
   if (isOtp(input.text)) return OTP;
   const g = DEBIT.exec(cleanText(input.text))?.groups;
   if (!g) return UNRECOGNISED;
-  const amount = money(g.ccy ?? '', g.amount ?? '');
+  const amount = figureMoney(g.ccy ?? '', g.amount ?? '');
   const account = accountRefFromPrinted(g.acct ?? '');
   const occurredAt = smsTimestamp(g.date ?? '', g.time ?? '', undefined, SRI_LANKA_TIME_ZONE);
   if (!amount || !account || occurredAt === null) return UNRECOGNISED;
@@ -199,7 +178,7 @@ export function readSampathOpening(input: SmsInput): SmsOpening | null {
     const opening = OPENING.exec(t);
     const g = opening?.groups;
     if (!opening || !g) return null;
-    const amount = money(g.ccy ?? '', g.amount ?? '');
+    const amount = figureMoney(g.ccy ?? '', g.amount ?? '');
     const account = accountRefFromPrinted(g.acct ?? '');
     if (!amount || !account) return null;
     const stamp = lastStamp(t.slice(opening[0].length));
@@ -209,7 +188,7 @@ export function readSampathOpening(input: SmsInput): SmsOpening | null {
       figure !== null && isCurrencyWord(figure.groups?.ccy ?? '')
         ? { start: 0, end: figure[0].length }
         : null;
-    return { amount, account, direction, occurredAt: dayToAsk(stamp, input), stamp, figure: kept };
+    return { amount, account, direction, occurredAt: dayToAsk(stamp, input.receivedAt), stamp, figure: kept };
   } catch {
     return null;
   }
