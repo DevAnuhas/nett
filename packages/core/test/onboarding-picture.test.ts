@@ -196,7 +196,7 @@ describe('parsePicture: a valid picture', () => {
   });
 
   it('keeps emoji joined by a zero-width joiner, which is not white space', () => {
-    const label = '👩‍👩‍👧 Family';
+    const label = '👩\u200D👩\u200D👧 Family';
     const picture = changed((p) => (monthlyOf(p)[0] = { kind: 'other', label, amount: lkr(1) }));
     expect(pictureOf(picture)).toHaveProperty(['monthly', 0, 'label'], label);
   });

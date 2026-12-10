@@ -1,5 +1,5 @@
 /**
- * The estimate vectors (onboarding-vectors.ts) and the shared file the iPhone app runs
+ * The estimate vectors (onboarding-estimate-vectors.ts) and the shared file the iPhone app runs
  * (fixtures/onboarding-estimate.json, docs/onboarding.md §3): every vector holds, the file is exactly
  * what the export script writes, and the vectors cover every case the contract promises.
  */
@@ -7,15 +7,15 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import {
-  ONBOARDING_VECTORS_FILE,
-  renderOnboardingVectors,
-  wrongVectors,
+  ESTIMATE_VECTORS_FILE,
+  renderEstimateVectors,
+  wrongEstimateVectors,
 } from '../../../scripts/export-onboarding-vectors.ts';
 import { INSTITUTIONS } from '../src/institutions.ts';
 import { estimateSafeToSpend, MAX_PICTURE_AMOUNT, parsePicture } from '../src/onboarding.ts';
 import type { MonthlyItem } from '../src/onboarding.ts';
-import { ESTIMATE_VECTORS } from '../src/onboarding-vectors.ts';
-import type { EstimateVector } from '../src/onboarding-vectors.ts';
+import { ESTIMATE_VECTORS } from '../src/onboarding-estimate-vectors.ts';
+import type { EstimateVector } from '../src/onboarding-estimate-vectors.ts';
 import { localDate } from '../src/planning/index.ts';
 
 const cases = ESTIMATE_VECTORS.map((v) => [v.why, v] as const);
@@ -40,7 +40,7 @@ describe('the estimate vectors', () => {
   });
 
   it('all hold, by the export script’s own check', () => {
-    expect(wrongVectors(ESTIMATE_VECTORS)).toStrictEqual([]);
+    expect(wrongEstimateVectors(ESTIMATE_VECTORS)).toStrictEqual([]);
   });
 });
 
@@ -52,32 +52,34 @@ function first(): EstimateVector {
 }
 
 async function readFixture(): Promise<string> {
-  return readFile(ONBOARDING_VECTORS_FILE, 'utf8');
+  return readFile(ESTIMATE_VECTORS_FILE, 'utf8');
 }
 
 describe('the export script', () => {
   it('refuses a vector the function disagrees with', () => {
-    expect(wrongVectors([{ ...first(), expected: { state: 'no_salary' } }])).toStrictEqual([
+    expect(wrongEstimateVectors([{ ...first(), expected: { state: 'no_salary' } }])).toStrictEqual([
       expect.stringContaining('estimateSafeToSpend gives'),
     ]);
   });
 
   it('refuses a vector whose picture parsePicture refuses', () => {
-    expect(wrongVectors([{ ...first(), picture: { ...first().picture, payday: 32 } }])).toStrictEqual([
-      expect.stringContaining('its picture is refused'),
-    ]);
+    expect(wrongEstimateVectors([{ ...first(), picture: { ...first().picture, payday: 32 } }])).toStrictEqual(
+      [expect.stringContaining('its picture is refused')],
+    );
   });
 
   it('refuses a moment written any other way, which another platform could read differently', () => {
     for (const today of ['2027-02-28T12:00:00', '2027-02-28', '2027-02-28T06:30:00Z', 'soon']) {
-      expect(wrongVectors([{ ...first(), today }])).toStrictEqual([expect.stringContaining('today must be')]);
+      expect(wrongEstimateVectors([{ ...first(), today }])).toStrictEqual([
+        expect.stringContaining('today must be'),
+      ]);
     }
   });
 });
 
 describe('onboarding-estimate.json', () => {
   it('is what the export script writes (after changing a vector: bun scripts/export-onboarding-vectors.ts)', async () => {
-    await expect(readFixture()).resolves.toBe(renderOnboardingVectors());
+    await expect(readFixture()).resolves.toBe(renderEstimateVectors());
   });
 
   it('is a lossless copy of the vectors: reading it back gives every one unchanged', async () => {

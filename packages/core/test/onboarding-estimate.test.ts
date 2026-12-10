@@ -1,6 +1,6 @@
 /**
  * `estimateSafeToSpend` (docs/onboarding.md §3, D-182): the reveal's figure from the typed picture
- * alone. The shared vectors pin exact figures (onboarding-vectors.test.ts); these pin the rules and
+ * alone. The shared vectors pin exact figures (onboarding-estimate-vectors.test.ts); these pin the rules and
  * the properties that hold for every picture and every day.
  */
 import { array, assert, constant, constantFrom, integer, oneof, property, record, tuple } from 'fast-check';

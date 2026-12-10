@@ -1,0 +1,3378 @@
+{
+  "vectors": [
+    {
+      "why": "a full picture comes back as it was sent",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "Rent",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "the smallest picture: no banks, no salary, nothing paid monthly",
+      "input": {
+        "version": 1,
+        "institutions": [],
+        "payday": 1,
+        "salary": null,
+        "monthly": []
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [],
+          "payday": 1,
+          "salary": null,
+          "monthly": []
+        }
+      }
+    },
+    {
+      "why": "banks and every wallet in the catalog",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "frimi",
+          "genie",
+          "paypal",
+          "combank"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "frimi",
+            "genie",
+            "paypal",
+            "combank"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "Rent",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "the largest picture: twenty institutions, the salary and twenty items at Rs 100,000,000.00 each",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "amana",
+          "boc",
+          "bochina",
+          "cargills",
+          "citi",
+          "combank",
+          "deutsche",
+          "dfcc",
+          "habib",
+          "hnb",
+          "hdfc",
+          "hsbc",
+          "indianbank",
+          "iob",
+          "mcb",
+          "ndb",
+          "nsb",
+          "ntb",
+          "frimi",
+          "paypal"
+        ],
+        "payday": 31,
+        "salary": {
+          "minor": 10000000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Payment 1",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Payment 2",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Payment 3",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "other",
+            "label": "Payment 4",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "rent",
+            "label": "Payment 5",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Payment 6",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Payment 7",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "other",
+            "label": "Payment 8",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "rent",
+            "label": "Payment 9",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Payment 10",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Payment 11",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "other",
+            "label": "Payment 12",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "rent",
+            "label": "Payment 13",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Payment 14",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Payment 15",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "other",
+            "label": "Payment 16",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "rent",
+            "label": "Payment 17",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Payment 18",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "loan",
+            "label": "Payment 19",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "amana",
+            "boc",
+            "bochina",
+            "cargills",
+            "citi",
+            "combank",
+            "deutsche",
+            "dfcc",
+            "habib",
+            "hnb",
+            "hdfc",
+            "hsbc",
+            "indianbank",
+            "iob",
+            "mcb",
+            "ndb",
+            "nsb",
+            "ntb",
+            "frimi",
+            "paypal"
+          ],
+          "payday": 31,
+          "salary": {
+            "minor": 10000000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "Payment 1",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Payment 2",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "loan",
+              "label": "Payment 3",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "other",
+              "label": "Payment 4",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "rent",
+              "label": "Payment 5",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Payment 6",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "loan",
+              "label": "Payment 7",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "other",
+              "label": "Payment 8",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "rent",
+              "label": "Payment 9",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Payment 10",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "loan",
+              "label": "Payment 11",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "other",
+              "label": "Payment 12",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "rent",
+              "label": "Payment 13",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Payment 14",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "loan",
+              "label": "Payment 15",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "other",
+              "label": "Payment 16",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "rent",
+              "label": "Payment 17",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Payment 18",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "loan",
+              "label": "Payment 19",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "savings as a fixed amount equal to the salary",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "amount": {
+              "minor": 15000000,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "Rent",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "amount": {
+                "minor": 15000000,
+                "currency": "LKR"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "savings at 100 %",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 10000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "Rent",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 10000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "savings at 0.01 %",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "Rent",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "a savings amount with no salary to compare it with",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": null,
+        "monthly": [
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "amount": {
+              "minor": 10000000000,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": null,
+          "monthly": [
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "amount": {
+                "minor": 10000000000,
+                "currency": "LKR"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "white space around a label is dropped, white space inside it is kept",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "  Flat  rent\t　",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "Flat  rent",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "a line separator at the end of a label is white space, so it is dropped",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent ",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "Rent",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "a label of 40 letters",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "a label of 40 emoji: 40 code points, 80 UTF-16 units",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "a label of 20 accented letters, each a letter and a combining mark: 40 code points",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "éééééééééééééééééééé",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "éééééééééééééééééééé",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "a label of 8 family emoji, each 5 code points joined by zero-width joiners: 40 code points",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "a list is not a picture",
+      "input": [
+        {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "Rent",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "",
+            "code": "wrong_type"
+          }
+        ]
+      }
+    },
+    {
+      "why": "null is not a picture",
+      "input": null,
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "",
+            "code": "wrong_type"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a key the shape does not have, at the top",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ],
+        "name": "Sample"
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "name",
+            "code": "unknown_key"
+          }
+        ]
+      }
+    },
+    {
+      "why": "keys the shape does not have, in the salary, an item and an amount, each reported where it is",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR",
+          "note": "take-home"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            },
+            "dueDay": 1
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR",
+              "major": 6500
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "salary.note",
+            "code": "unknown_key"
+          },
+          {
+            "path": "monthly.0.dueDay",
+            "code": "unknown_key"
+          },
+          {
+            "path": "monthly.1.amount.major",
+            "code": "unknown_key"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a picture without a payday",
+      "input": {
+        "version": 1,
+        "institutions": [],
+        "salary": null,
+        "monthly": []
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "payday",
+            "code": "missing"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a picture without a salary key: no salary is null, never absent",
+      "input": {
+        "version": 1,
+        "institutions": [],
+        "payday": 1,
+        "monthly": []
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "salary",
+            "code": "missing"
+          }
+        ]
+      }
+    },
+    {
+      "why": "version 2 is refused",
+      "input": {
+        "version": 2,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "version",
+            "code": "unsupported_version"
+          }
+        ]
+      }
+    },
+    {
+      "why": "every problem at once, in the order of the shape",
+      "input": {
+        "version": 2,
+        "institutions": [
+          "boc",
+          "visa",
+          "boc"
+        ],
+        "payday": 32,
+        "salary": {
+          "minor": 0,
+          "currency": "USD"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "",
+            "amount": {
+              "minor": -1,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "food",
+            "label": "Food",
+            "amount": {
+              "minor": 1,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "version",
+            "code": "unsupported_version"
+          },
+          {
+            "path": "institutions.1",
+            "code": "not_bank_or_wallet"
+          },
+          {
+            "path": "institutions.2",
+            "code": "repeated"
+          },
+          {
+            "path": "payday",
+            "code": "out_of_range"
+          },
+          {
+            "path": "salary.minor",
+            "code": "not_positive"
+          },
+          {
+            "path": "salary.currency",
+            "code": "not_lkr"
+          },
+          {
+            "path": "monthly.0.label",
+            "code": "empty"
+          },
+          {
+            "path": "monthly.0.amount.minor",
+            "code": "not_positive"
+          },
+          {
+            "path": "monthly.1.kind",
+            "code": "unknown_kind"
+          }
+        ]
+      }
+    },
+    {
+      "why": "twenty-one institutions are refused whole, never cut to twenty",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "amana",
+          "boc",
+          "bochina",
+          "cargills",
+          "citi",
+          "combank",
+          "deutsche",
+          "dfcc",
+          "habib",
+          "hnb",
+          "hdfc",
+          "hsbc",
+          "indianbank",
+          "iob",
+          "mcb",
+          "ndb",
+          "nsb",
+          "ntb",
+          "pabc",
+          "peoples",
+          "psb"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "institutions",
+            "code": "too_many"
+          }
+        ]
+      }
+    },
+    {
+      "why": "an institution named twice",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi",
+          "boc"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "institutions.2",
+            "code": "repeated"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a card network is in the catalog but is not a bank or a wallet",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "visa"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "institutions.0",
+            "code": "not_bank_or_wallet"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a code the catalog does not have",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "samplebank"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "institutions.0",
+            "code": "not_bank_or_wallet"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a code in the wrong letter case",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "BOC"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "institutions.0",
+            "code": "not_bank_or_wallet"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a code that is not text",
+      "input": {
+        "version": 1,
+        "institutions": [
+          7
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "institutions.0",
+            "code": "wrong_type"
+          }
+        ]
+      }
+    },
+    {
+      "why": "payday 0",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 0,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "payday",
+            "code": "out_of_range"
+          }
+        ]
+      }
+    },
+    {
+      "why": "payday 32",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 32,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "payday",
+            "code": "out_of_range"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a payday written as text",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": "25",
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "payday",
+            "code": "wrong_type"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a payday with a fraction",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25.5,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "payday",
+            "code": "wrong_type"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a salary in another currency",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "USD"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "salary.currency",
+            "code": "not_lkr"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a salary of nothing",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 0,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "salary.minor",
+            "code": "not_positive"
+          }
+        ]
+      }
+    },
+    {
+      "why": "one cent over the largest amount",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 10000000001,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "salary.minor",
+            "code": "too_large"
+          }
+        ]
+      }
+    },
+    {
+      "why": "minor units with a fraction",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 1.5,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "salary.minor",
+            "code": "wrong_type"
+          }
+        ]
+      }
+    },
+    {
+      "why": "an amount written as a bare number",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": 4500000
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.amount",
+            "code": "wrong_type"
+          }
+        ]
+      }
+    },
+    {
+      "why": "twenty-one monthly items are refused whole, never cut to twenty",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "bills",
+            "label": "Bill 1",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 2",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 3",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 4",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 5",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 6",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 7",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 8",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 9",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 10",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 11",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 12",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 13",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 14",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 15",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 16",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 17",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 18",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 19",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 20",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Bill 21",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly",
+            "code": "too_many"
+          }
+        ]
+      }
+    },
+    {
+      "why": "an item that is not an object",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          "Rent",
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0",
+            "code": "wrong_type"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a kind that does not exist",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "food",
+            "label": "Food",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.kind",
+            "code": "unknown_kind"
+          }
+        ]
+      }
+    },
+    {
+      "why": "an item without a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "missing"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a percent on a payment: only savings may be a percent",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "percentBp": 1000
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.percentBp",
+            "code": "unknown_key"
+          },
+          {
+            "path": "monthly.0.amount",
+            "code": "missing"
+          }
+        ]
+      }
+    },
+    {
+      "why": "savings with both an amount and a percent",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            },
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.2",
+            "code": "amount_or_percent"
+          }
+        ]
+      }
+    },
+    {
+      "why": "savings with neither an amount nor a percent",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings"
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.2",
+            "code": "amount_or_percent"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a percent of 0",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 0
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.2.percentBp",
+            "code": "out_of_range"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a percent over 100 %",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 10001
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.2.percentBp",
+            "code": "out_of_range"
+          }
+        ]
+      }
+    },
+    {
+      "why": "two savings items",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          },
+          {
+            "kind": "savings",
+            "label": "More savings",
+            "amount": {
+              "minor": 100,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.3",
+            "code": "second_savings"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a fixed savings amount above the salary",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "amount": {
+              "minor": 15000001,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.2.amount",
+            "code": "savings_above_salary"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a salary with an unknown key is reported once, as that key, never as the savings’ problem too",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 100,
+          "currency": "LKR",
+          "note": "take-home"
+        },
+        "monthly": [
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "amount": {
+              "minor": 200,
+              "currency": "LKR"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "salary.note",
+            "code": "unknown_key"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a label of nothing but spaces",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "   ",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "empty"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a label of 41 letters",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "too_long"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a label of 41 emoji",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠🏠",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "too_long"
+          }
+        ]
+      }
+    },
+    {
+      "why": "20 accented letters and one more letter: 21 symbols on screen, 41 code points",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "éééééééééééééééééééée",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "too_long"
+          }
+        ]
+      }
+    },
+    {
+      "why": "8 family emoji and a letter: 9 symbols on screen, 41 code points",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧a",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "too_long"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a tab inside a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Flat\trent",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a NUL inside a label, which Postgres cannot store",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent\u0000",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    }
+  ]
+}
