@@ -65,8 +65,11 @@ from the owner; they are not suggestions.
 - **Palette:** "Deep forest" in dark (Page `#070C0A`, Card `#0E1512`, Raised `#141D19`, Border
   `#1E2923`, TextPrimary `#E8EFEA`, TextMuted `#A9B6AE`, Accent mint `#86E3A8`, OnAccent
   `#06130C`), system colours in light. Use `Palette.page` etc. for backgrounds the system does not
-  already give you; prefer `List`/`Form` grouped styles with `.scrollContentBackground(.hidden)` +
-  `Palette.page` so dark mode shows the owner's palette.
+  already give you; build every list and form as `PaletteList` / `PaletteForm`
+  (`Nett/Components/PaletteList.swift`): they put the palette's page behind and its card under
+  every row, so no screen shows the system's grey rows or black page (owner, 9 Dec; a bare `List`
+  or `Form` fails `PaletteListScanTests`). A row that wants no card says
+  `.listRowBackground(Color.clear)`.
 - **Navigation (decided; UI3, 4 Dec):** one pill with the four tabs Home · Timeline · Questions ·
   More (Import, Spending, People, Plan, Rules, Settings), and a separate circular + beside it that
   opens the Add sheet and is never a tab (`MainTabBar`, `Router.Tab` has exactly four cases). The

@@ -25,7 +25,7 @@ struct ActivityLogScreen: View {
 
   private func content(_ model: ActivityModel) -> some View {
     let dates = SettingsDates(now: Date())
-    return List {
+    return PaletteList {
       if model.hasLoaded, model.entries.isEmpty {
         Text("Nothing yet.").foregroundStyle(Color.palette.textMuted)
       }
@@ -36,13 +36,14 @@ struct ActivityLogScreen: View {
           }
       }
       if model.isLoading && !model.hasLoaded || model.isLoadingMore {
-        ProgressView().frame(maxWidth: .infinity)
+        ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading activity")
       }
       if let error = model.error {
         Section {
           Text(error).foregroundStyle(Color.palette.danger)
-          Button("Try again") {
-            Task { if model.hasLoaded { await model.loadMore() } else { await model.load() } }
+          // Shows it is trying, and takes one tap at a time (UX audit, 9 Dec 2026).
+          RetryButton {
+            if model.hasLoaded { await model.loadMore() } else { await model.load() }
           }
         }
       }

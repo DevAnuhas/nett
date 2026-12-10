@@ -1,7 +1,11 @@
 /**
- * Exports core's INSTITUTIONS with their support badge, in the shape of `GET /v1/institutions`
- * (`{ institutions: InstitutionView[] }`, docs/ios/ARCHITECTURE.md §4.3), for NettKit's tests: the
- * Swift port in `SampleData.institutions` must equal it, so the mock never drifts from core.
+ * Exports core's INSTITUTIONS in the shape of `GET /v1/institutions` (`{ institutions:
+ * InstitutionView[] }`, docs/ios/ARCHITECTURE.md §4.3), for NettKit's tests: the Swift port in
+ * `SampleData.institutions` must equal it, so the mock never drifts from core.
+ *
+ * Without `support`: every bank, card and wallet gets the same features, so the app shows no
+ * support level and reads none (owner, 9 Dec 2026). The server still sends it for installed builds
+ * until it retires it; NettKit decodes the field when present and never needs it.
  *
  * Run: bun apps/ios/scripts/export-institutions.ts           (writes the fixture)
  *      bun apps/ios/scripts/export-institutions.ts --check   (exits 1 when the fixture drifted)
@@ -10,7 +14,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 // oxlint-disable-next-line import/no-nodejs-modules -- see above
 import path from 'node:path';
-import { INSTITUTIONS, institutionSupport } from '../../../packages/core/src/institutions.ts';
+import { INSTITUTIONS } from '../../../packages/core/src/institutions.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 const TARGET = path.join(ROOT, 'apps/ios/NettKit/Tests/NettKitTests/Fixtures/models/institutions.json');
@@ -24,7 +28,6 @@ function buildExport(): { institutions: object[] } {
       kind: institution.kind,
       aliases: [...institution.aliases],
       logo: institution.logo,
-      support: institutionSupport(institution.code),
     })),
   };
 }

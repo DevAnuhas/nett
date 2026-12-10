@@ -75,11 +75,16 @@ private struct FigureBlock: View {
           .lineLimit(1)
           .foregroundStyle(state.isStale ? Color.palette.textMuted : Color.palette.textPrimary)
         if let overBy = snapshot.overBy {
-          Text(HeroText.overBy(overBy))
-            .speakingAmounts(of: HeroText.overBy(overBy))
+          // The amount is kept whole (never split from its currency) and the sentence may wrap onto
+          // a second line between its words; past two lines it shrinks, as far as a lone amount may,
+          // before anything is cut, so no digit is lost. One line shrinking to 60% could still cut
+          // a large amount short (review of #117, 10 Dec 2026).
+          AmountSentence(HeroText.overBy(overBy))
             .font(.caption2.weight(.medium))
-            .monospacedDigit()
-            .foregroundStyle(Color.palette.danger)
+            .lineLimit(2)
+            .minimumScaleFactor(AmountDisplay.lastResortScale)
+            // Over by is a warning, not an error: amber, as on Home's hero (`HeroText.overByRole`).
+            .foregroundStyle(Color.palette.status(HeroText.overByRole))
             .privacySensitive()
         }
         Text(WidgetText.cycleLine(snapshot)).font(.caption).foregroundStyle(Color.palette.textMuted)

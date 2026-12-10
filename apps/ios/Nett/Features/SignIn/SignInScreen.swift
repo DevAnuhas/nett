@@ -8,13 +8,14 @@ import SwiftUI
 /// typed, pasted or from Mail's AutoFill, checked at the sixth digit. There is no mode: the screen
 /// is the same before and after the Resend cutover. Under every step, as the web shows it under its
 /// form: "Explore the demo" (D8). The web's wording where the web says it
-/// (apps/web/src/components/auth/**).
+/// (apps/web/src/components/auth/**). One sign-in at a time: while one runs every other way in is
+/// disabled, and "Signing you in" takes every tap (`SignInModel.isBusy`; UX audit, 9 Dec 2026).
 struct SignInScreen: View {
   @Environment(ShellContext.self) private var shell
   @Environment(\.authorizationController) private var authorizationController
   @Environment(\.openURL) private var openURL
-  @FocusState private var emailFocused: Bool
-  @FocusState private var codeFocused: Bool
+  private enum Field: Hashable { case email, code }
+  @FocusState private var focus: Field?
   @State private var autoFill: Task<Void, Never>?
   /// What the code field shows: the model keeps only six digits, and the field is set back to that
   /// (a binding that refuses a change would leave the refused text on screen).
@@ -42,12 +43,18 @@ struct SignInScreen: View {
       .frame(maxWidth: .infinity)
     }
     .scrollDismissesKeyboard(.interactively)
+    // The code field is a number pad, which has no return key: Done puts it away.
+    .keyboardFieldBar($focus, order: model.stage == .enterEmail ? [.email] : [.code])
     .background(Color.palette.page)
     .overlay {
       if model.isCompletingLink {
-        ProgressView("Signing you in")
-          .padding(24)
-          .background(Color.palette.raised, in: .rect(cornerRadius: 16))
+        ZStack {
+          // Takes every tap while the link signs in: nothing under it can start a second sign-in.
+          Color.clear.contentShape(.rect)
+          ProgressView("Signing you in")
+            .padding(24)
+            .background(Color.palette.raised, in: .rect(cornerRadius: 16))
+        }
       }
     }
     .onAppear(perform: startAutoFill)
@@ -104,6 +111,7 @@ struct SignInScreen: View {
           sizingTitle: SignInModel.sendTitle, action: sendEmail
         )
         .controlSize(.large)
+        .disabled(model.isBusy)
       }
       orDivider
       VStack(alignment: .leading, spacing: 8) {
@@ -114,21 +122,24 @@ struct SignInScreen: View {
         .buttonStyle(.nettSecondary)
         .controlSize(.large)
         .buttonWork(.working(when: model.isPasskeyPending))
+        .disabled(model.isBusy)
         passkeyFootnote
       }
     }
   }
 
-  /// The email field with its refusal and timed notice under it.
+  /// The email field with its refusal and timed notice under it. The visible "Email" is for the eye:
+  /// the field says it to VoiceOver, once (UX audit, 9 Dec 2026: it was read twice).
   @ViewBuilder private var emailField: some View {
     Text("Email").font(.subheadline.weight(.medium)).foregroundStyle(Color.palette.textPrimary)
+      .accessibilityHidden(true)
     TextField("you@example.com", text: Bindable(model).email)
       .textContentType(.username)
       .keyboardType(.emailAddress)
       .textInputAutocapitalization(.never)
       .autocorrectionDisabled()
       .submitLabel(.send)
-      .focused($emailFocused)
+      .focused($focus, equals: .email)
       .onSubmit(sendEmail)
       .padding(.horizontal, 14)
       .frame(minHeight: 48)
@@ -163,6 +174,7 @@ struct SignInScreen: View {
         .buttonStyle(.nettSecondary)
         .controlSize(.large)
         .buttonWork(.working(when: model.isEnteringDemo))
+        .disabled(model.isBusy)
         if let error = model.demoError {
           Text(error).font(.callout).foregroundStyle(Color.palette.danger)
         } else {
@@ -213,7 +225,7 @@ struct SignInScreen: View {
           .buttonStyle(.nettSecondary)
           .controlSize(.large)
           .buttonWork(.working(when: model.isSending))
-          .disabled(model.secondsUntilResend(at: context.date) > 0)
+          .disabled(model.secondsUntilResend(at: context.date) > 0 || model.isBusy)
         }
         if let message = model.message {
           Text(message).font(.callout).foregroundStyle(Color.palette.danger)
@@ -227,6 +239,7 @@ struct SignInScreen: View {
       }
       .buttonStyle(.borderless)
       .frame(maxWidth: .infinity, minHeight: 44)
+      .disabled(model.isBusy)
     }
   }
 
@@ -239,12 +252,13 @@ struct SignInScreen: View {
       Text(SignInModel.codeFieldLabel)
         .font(.subheadline.weight(.medium))
         .foregroundStyle(Color.palette.textPrimary)
+        .accessibilityHidden(true)
       TextField(SignInModel.codePlaceholder, text: $codeText)
         .textContentType(.oneTimeCode)
         .keyboardType(.numberPad)
         .font(.title2.monospacedDigit())
         .multilineTextAlignment(.center)
-        .focused($codeFocused)
+        .focused($focus, equals: .code)
         .padding(.horizontal, 14)
         .frame(minHeight: 56)
         .background(Color.palette.card, in: .rect(cornerRadius: 12))
@@ -268,7 +282,7 @@ struct SignInScreen: View {
       if model.showsVerifyButton {
         TimelineView(.periodic(from: .now, by: 1)) { context in
           Button {
-            codeFocused = false
+            focus = nil
             Task { await model.verifyCode() }
           } label: {
             WorkingLabel(model.verifyLabel, systemImage: "arrow.right.circle", sizingTitle: SignInModel.verifyingTitle)
@@ -277,7 +291,7 @@ struct SignInScreen: View {
           .buttonStyle(.nettSecondary)
           .controlSize(.large)
           .buttonWork(.working(when: model.isVerifying))
-          .disabled(!model.isVerifying && !model.canVerify(at: context.date))
+          .disabled(!model.isVerifying && (!model.canVerify(at: context.date) || model.isBusy))
         }
       }
     }
@@ -298,7 +312,7 @@ struct SignInScreen: View {
   // MARK: Actions
 
   private func sendEmail() {
-    emailFocused = false
+    focus = nil
     Task { await model.sendEmail() }
   }
 

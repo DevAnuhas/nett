@@ -123,8 +123,10 @@ struct TransactionDetailModelTests {
     #expect(model.refileCheck == .failed(groceries, APIError.offline.userMessage))
     #expect(model.refileConsequence == "Couldn't check what this files. \(APIError.offline.userMessage)")
     #expect(!model.canFile(as: groceries))
+    #expect(model.failedRefileCheck == groceries, "the sheet offers Try again for that very category")
     await model.checkRefile(groceries)
     #expect(model.canFile(as: groceries))
+    #expect(model.failedRefileCheck == nil, "checked: Try again goes")
   }
 
   @Test("a payment with nothing to match is filed alone, and Undo only files it back")

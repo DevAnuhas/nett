@@ -74,10 +74,11 @@ private struct UndoSnackbarStack: View {
 }
 
 extension View {
-  /// Shows the center's snackbars above the bottom edge (and the tab bar) of this view.
-  func undoSnackbarHost(_ center: UndoCenter) -> some View {
+  /// Shows the center's snackbars above the bottom edge of this view, `bottomClearance` higher
+  /// where something floats over that edge (the tab bar).
+  func undoSnackbarHost(_ center: UndoCenter, bottomClearance: CGFloat = 0) -> some View {
     overlay(alignment: .bottom) {
-      UndoSnackbarStack(center: center)
+      UndoSnackbarStack(center: center).padding(.bottom, bottomClearance)
     }
     .environment(center)
   }

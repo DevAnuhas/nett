@@ -30,7 +30,7 @@ private struct Person: View {
   }
 
   var body: some View {
-    List {
+    PaletteList {
       if model.person != nil {
         Section {
           ForEach(model.standings, id: \.self) { standing in
@@ -67,7 +67,6 @@ private struct Person: View {
         }
       }
     }
-    .placesListBackground()
     .overlay {
       if model.person == nil {
         if let error = model.loadError {
@@ -80,20 +79,23 @@ private struct Person: View {
     .safeAreaInset(edge: .bottom) {
       if let person = model.person {
         let owes = model.standings.contains { $0.settles != nil }
+        let title = SettleForm.title(name: person.name, settles: owes)
         Group {
           if owes {
-            PrimaryButton("Settle up with \(person.name)") { settling = model.settleForm() }
+            PrimaryButton(title) { settling = model.settleForm() }
           } else {
             Button {
               settling = model.settleForm()
             } label: {
-              Text("Record a payment with \(person.name)").frame(maxWidth: .infinity, minHeight: 44)
+              Text(title).frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.nettSecondary)
           }
         }
         .padding(16)
-        .background(.bar)
+        // Stops at its own edge: by default a colour background runs on into the safe area, under the
+        // floating tab bar, where nothing is drawn (D-126).
+        .background(Color.palette.page, ignoresSafeAreaEdges: [])
       }
     }
     .navigationTitle(model.person?.name ?? "Person")
@@ -119,7 +121,10 @@ private struct Person: View {
 }
 
 /// Who paid, how much (keypad), into or out of which place, and when. The button names the
-/// outcome: "Record Rs 2,000.00 from Ama".
+/// outcome: "Record Rs 2,000.00 from Ama". A form, so every row shows its label: "Paid into" or
+/// "Paid from" beside the place (a menu picker outside a form showed only "Cash"), "Who paid" as
+/// rows that wrap long names (two segments of full names were cut alike), and Note. Titled with the
+/// words of the button that opened it.
 private struct SettleSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var form: SettleForm
@@ -138,35 +143,37 @@ private struct SettleSheet: View {
 
   var body: some View {
     NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 20) {
+      PaletteForm {
+        Section {
           Picker("Who paid", selection: $form.direction) {
             Text(SettleForm.directionLabel(.theyPaidMe, name: form.name)).tag(SettleDirection.theyPaidMe)
             Text(SettleForm.directionLabel(.iPaidThem, name: form.name)).tag(SettleDirection.iPaidThem)
           }
-          .pickerStyle(.segmented)
-          AmountKeypad(input: $form.amount, title: "Amount")
-          VStack(spacing: 12) {
-            let places = model.places(in: form.currency)
-            Picker(form.accountLabel, selection: $form.accountId) {
-              Text("Choose").tag(String?.none)
-              ForEach(places) { Text($0.name).tag(Optional($0.id)) }
-            }
-            .pickerStyle(.menu)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            DatePicker("Date", selection: PlacesDates.binding($form.date), in: ...PlacesDates.date(model.today), displayedComponents: .date)
-            TextField("Note (optional)", text: $form.note)
-          }
-          .padding(16)
-          .background(Color.palette.card, in: .rect(cornerRadius: 12))
+          .pickerStyle(.inline)
+          .labelsHidden()
+        } header: {
+          Text("Who paid")
         }
-        .padding(16)
+        Section {
+          AmountKeypad(input: $form.amount, title: "Amount")
+            .padding(.vertical, 8)
+        }
+        .listRowBackground(Color.clear)
+        Section {
+          Picker(form.accountLabel, selection: $form.accountId) {
+            Text("Choose").tag(String?.none)
+            ForEach(model.places(in: form.currency)) { Text($0.name).tag(Optional($0.id)) }
+          }
+          DatePicker("Date", selection: PlacesDates.binding($form.date), in: ...PlacesDates.date(model.today), displayedComponents: .date)
+          LabeledFieldRow("Note", text: $form.note, prompt: "Optional")
+            .submitLabel(.done)
+        }
       }
-      .background(Color.palette.page)
+      .scrollDismissesKeyboard(.interactively)
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: problem, title: form.primaryLabel, working: saving) { Task { await submit() } }
       }
-      .navigationTitle("Settle up with \(form.name)")
+      .navigationTitle(form.title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

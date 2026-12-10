@@ -222,13 +222,16 @@ public struct InstitutionView: Codable, Hashable, Sendable, Identifiable {
   public var aliases: [String]
   /// File name on the web; the app bundles the same logo as `Institutions/<code>`. Null = monogram.
   public var logo: String?
-  public var support: InstitutionSupport
+  /// Retired (owner, 9 Dec 2026: every bank, card and wallet gets manual entry, SMS and statement
+  /// import alike, so no screen shows a support level). The server still sends it for installed
+  /// builds and will drop it; the app reads nothing from it and decodes without it.
+  public var support: InstitutionSupport?
 
   public var id: String { code }
 
   public init(
     code: String, name: String, shortCode: String, kind: InstitutionKind, aliases: [String], logo: String?,
-    support: InstitutionSupport
+    support: InstitutionSupport? = nil
   ) {
     self.code = code
     self.name = name

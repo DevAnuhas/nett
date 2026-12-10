@@ -43,35 +43,22 @@ private struct ReceiptFormContent: View {
     case .loading:
       ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
     case .failed(let message):
-      ContentUnavailableView {
-        Label("Couldn't load your categories", systemImage: "exclamationmark.triangle")
-      } description: {
-        Text(message)
-      } actions: {
-        Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
-      }
+      LoadFailedView(title: "Couldn't load your categories", message: message) { await model.load() }
     case .ready:
       form
     }
   }
 
   private var form: some View {
-    Form {
+    PaletteForm {
       Section {
         preview
         // The picker's label closure is @Sendable: decide its words here.
         let pickTitle = model.photo == nil ? "Choose a photo" : "Choose another"
-        HStack(spacing: 12) {
-          PhotosPicker(selection: $pickedItem, matching: .images) {
-            Label(pickTitle, systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
-          }
-          if CameraPicker.isAvailable {
-            Button {
-              showsCamera = true
-            } label: {
-              Label("Take a photo", systemImage: "camera").frame(maxWidth: .infinity)
-            }
-          }
+        // Side by side while both fit, stacked at large text (UX audit, 9 Dec 2026).
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 12) { photoButtons(pickTitle) }
+          VStack(spacing: 8) { photoButtons(pickTitle) }
         }
         .buttonStyle(.nettSecondary)
         if let error = model.photoError {
@@ -80,7 +67,6 @@ private struct ReceiptFormContent: View {
       } footer: {
         Text("Nett keeps the photo with the payment. Your AI agent can read it; Nett never does.")
       }
-      .listRowBackground(Color.palette.card)
 
       Section {
         AmountKeypad(input: $model.total, title: "Total on the receipt").padding(.vertical, 8)
@@ -88,7 +74,9 @@ private struct ReceiptFormContent: View {
       .listRowBackground(Color.clear)
 
       Section {
-        TextField("Merchant", text: $model.merchant, prompt: Text("Optional"))
+        // The label beside the field: the placeholder alone said only "Optional" (UX audit, 9 Dec 2026).
+        LabeledFieldRow("Merchant", text: $model.merchant, prompt: "Optional")
+          .submitLabel(.done)
         LocalDayPicker(title: "Date", day: $model.date, latest: model.today)
         Picker("Category", selection: $model.categoryId) {
           Text("Ask me later").tag(String?.none)
@@ -101,7 +89,6 @@ private struct ReceiptFormContent: View {
       } footer: {
         Text("Leave Paid with to match it later: the bank's SMS or statement row joins this receipt instead of adding the payment twice.")
       }
-      .listRowBackground(Color.palette.card)
     }
     .scrollContentBackground(.hidden)
     .scrollDismissesKeyboard(.interactively)
@@ -129,6 +116,19 @@ private struct ReceiptFormContent: View {
       Text(model.attachError ?? "")
     }
     .sensoryFeedback(.success, trigger: attached)
+  }
+
+  @ViewBuilder private func photoButtons(_ pickTitle: String) -> some View {
+    PhotosPicker(selection: $pickedItem, matching: .images) {
+      Label(pickTitle, systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
+    }
+    if CameraPicker.isAvailable {
+      Button {
+        showsCamera = true
+      } label: {
+        Label("Take a photo", systemImage: "camera").frame(maxWidth: .infinity)
+      }
+    }
   }
 
   @ViewBuilder private var preview: some View {

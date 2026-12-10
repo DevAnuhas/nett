@@ -28,6 +28,15 @@ public final class RecurringChargesModel {
 
   public func pendingDecision(for seriesId: String) -> RecurringDecisionInput.Decision? { pending[seriesId] }
 
+  /// A suggestion's two buttons, each naming what it records (trust rule 1): "Confirm recurring",
+  /// and "Not recurring" (proposed; it read "Dismiss", which didn't say what happens).
+  public static func label(_ decision: RecurringDecisionInput.Decision) -> String {
+    switch decision {
+    case .confirmed: "Confirm recurring"
+    case .dismissed: "Not recurring"
+    }
+  }
+
   public func load() async {
     newestRead += 1
     let read = newestRead

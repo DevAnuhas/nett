@@ -34,54 +34,110 @@ struct MainTabViewSourceTests {
     }
   }
 
+  static func bar() throws -> SwiftSource {
+    try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/MainTabBar.swift" })
+  }
+
   @Test("the system tab bar is hidden on each stack, its root and every pushed screen")
   func systemBarHidden() throws {
     let source = try Self.source()
-    #expect(source.matches(#"\.toolbarVisibility\(\.hidden, for: \.tabBar\)"#).count == 3)
+    // Once on the stack, once in the modifier every root and pushed screen takes.
+    #expect(source.matches(#"\.toolbarVisibility\(\.hidden, for: \.tabBar\)"#).count == 2)
+    #expect(source.matches(#"\.underTabBar\(clearance: clearance\)"#).count == 2)
+    #expect(source.matches(#"root\(tab\)\s*\.underTabBar\("#).count == 1)
+    #expect(source.matches(#"RouteDestination\(route: \$0\)\.underTabBar\("#).count == 1)
   }
 
-  @Test("each root and pushed scroll viewport precedes a shared row with physical clearance")
-  func bottomViewport() throws {
+  /// Owner, 9 Dec 2026: the bar had its own row under the screens, and the window showed through
+  /// around it as a black band. It floats over the screens instead; nothing is drawn behind it.
+  @Test("the bar floats over the tab view at the bottom, a set distance above the screen's edge")
+  func floats() throws {
     let source = try Self.source()
-    let stackLayout = try #require(source.spans(of: #"VStack(?=\(spacing: 0\))"#).first)
-    let tabViewport = try #require(source.spans(of: #"TabView(?=\(selection:)"#).first)
-    let controlRow = try #require(source.spans(of: #"MainTabBar(?=\(router:)"#).first)
-    let viewportModifiers = source.text(tabViewport.upperBound..<source.skipModifiers(from: tabViewport.upperBound))
-    let rowModifiers = source.text(controlRow.upperBound..<source.skipModifiers(from: controlRow.upperBound))
-    #expect(stackLayout.contains(tabViewport.lowerBound))
-    #expect(stackLayout.contains(controlRow.lowerBound))
-    #expect(tabViewport.upperBound < controlRow.lowerBound)
-    #expect(viewportModifiers.contains(".frame(maxWidth: .infinity, maxHeight: .infinity)"))
-    #expect(viewportModifiers.contains(".scrollEdgeEffectHidden(true, for: .bottom)"))
-    #expect(rowModifiers.contains(".padding(.top, MainTabBarLayout.contentClearance)"))
-    #expect(rowModifiers.contains(".padding(.bottom, MainTabBarLayout.bottomPadding(safeAreaBottom: bottomSafeArea))"))
+    let tabView = try #require(source.spans(of: #"TabView(?=\(selection:)"#).first)
+    let overlay = try #require(source.spans(of: #"\.overlay(?=\(alignment: \.bottom\))"#).first)
+    let bar = try #require(source.spans(of: #"MainTabBar(?=\(router:)"#).first)
+    let barModifiers = source.text(bar.upperBound..<source.skipModifiers(from: bar.upperBound))
+    #expect(tabView.upperBound < overlay.lowerBound)
+    #expect(overlay.lowerBound < bar.lowerBound)
+    #expect(source.matches(#"VStack\(spacing: 0\)"#).isEmpty, "the bar is not a row under the screens")
+    #expect(barModifiers.contains(".padding(.bottom, MainTabBarLayout.bottomGap(safeAreaBottom: windowInset))"))
+    #expect(source.matches(#"let windowInset = bottomEdge\?\.windowInset \?\? 0"#).count == 1)
+    #expect(barModifiers.contains(".ignoresSafeArea(.container, edges: .bottom)"))
+    #expect(barModifiers.contains(".ignoresSafeArea(.keyboard, edges: .bottom)"))
   }
 
-  @Test("the native tab items share their width and Add has the same vertical centre")
-  func stableNativeBar() throws {
-    let bar = try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/MainTabBar.swift" })
-    #expect(bar.matches(#"HStack\(alignment: \.center, spacing: MainTabBarLayout\.gap\)"#).count == 1)
-    #expect(bar.matches(#"itemPositioning = \.centered"#).count == 1)
-    #expect(bar.matches(#"let slotWidth = MainTabBarLayout\.itemWidth\(barWidth: bounds\.width"#).count == 1)
-    #expect(bar.matches(#"\{\s*itemWidth = slotWidth\s*\}"#).count == 1)
-    #expect(bar.matches(#"UIImage\.SymbolConfiguration\(pointSize: MainTabBarLayout\.iconSize"#).count == 1)
-    #expect(bar.matches(#"titlePositionAdjustment = UIOffset\(horizontal: 0, vertical: MainTabBarLayout\.titleOffset\)"#).count == 1)
-    #expect(bar.matches(#"Button\(action: router\.showAdd\)"#).count == 1)
-    #expect(bar.matches(#"-> UITabBar"#).count == 1)
+  /// Owner, 9 Dec 2026: the bar floated mid-screen. First keyboard notifications raced the layout,
+  /// then a SwiftUI inset that grows by the keyboard's height under a view that ignores it.
+  @Test("the bar is placed by the window's inset and the keyboard's guide, read from UIKit, never notifications")
+  func placedFromTheWindow() throws {
+    let source = try Self.source()
+    #expect(source.matches(#"keyboardWill|keyboardDid|UIResponder\.keyboard|NotificationCenter"#).isEmpty)
+    #expect(source.matches(#"onGeometryChange|safeAreaInsets"#).isEmpty, "no SwiftUI inset places the bar")
+    #expect(source.matches(#"BottomEdgeReader \{ bottomEdge = \$0 \}"#).count == 1)
+    // Hidden until the reader's first report and while a keyboard is up (`MainTabBarLayout.showsBar`).
+    #expect(source.matches(#"@State private var bottomEdge: MainTabBarLayout\.BottomEdge\?"#).count == 1)
+    #expect(source.matches(#"let barShown = MainTabBarLayout\.showsBar\(bottomEdge\)"#).count == 1)
+    #expect(source.matches(#"isKeyboardUp"#).isEmpty, "the bar's showing is decided in one place")
+    // The bar stays mounted: hidden, not removed, while a keyboard is up.
+    #expect(source.matches(#"if !keyboard|if barShown|if !barShown"#).isEmpty)
+    #expect(source.matches(#"\.opacity\(barShown \? 1 : 0\)"#).count == 1)
+    #expect(source.matches(#"\.allowsHitTesting\(barShown\)"#).count == 1)
+    #expect(source.matches(#"\.accessibilityHidden\(!barShown\)"#).count == 1)
+    let reader = try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/BottomEdgeReader.swift" })
+    #expect(reader.matches(#"window\.safeAreaInsets\.bottom"#).count == 1)
+    #expect(reader.matches(#"keyboardLayoutGuide\.layoutFrame"#).count == 1)
+  }
+
+  /// Review of #117, 10 Dec 2026: the screens cleared the assumed 62 pt while the pill was drawn at
+  /// the glass's measured height. The bar's height now lives here and the bar measures into it.
+  @Test("every root and pushed screen, and the Undo toast, clear the bar by the layout's measure and its measured height")
+  func clearance() throws {
+    let source = try Self.source()
+    #expect(source.matches(
+      #"barShown \? MainTabBarLayout\.scrollClearance\(safeAreaBottom: windowInset, barHeight: barHeight\) : 0"#).count == 1)
+    #expect(source.matches(#"@State private var barHeight = MainTabBarLayout\.barHeight"#).count == 1)
+    #expect(source.matches(#"MainTabBar\(router: router, questionsBadge: shell\.questionsBadge, barHeight: \$barHeight\)"#).count == 1)
+    let bar = try Self.bar()
+    #expect(bar.matches(#"@Binding var barHeight: CGFloat"#).count == 1)
+    #expect(bar.matches(#"@State private var barHeight"#).isEmpty, "one height, owned by the tab view")
+    #expect(source.matches(#"safeAreaPadding\(\.bottom, clearance\)"#).count == 1)
+    #expect(source.matches(#"\.undoSnackbarHost\(shell\.undo, bottomClearance: clearance\)"#).count == 1)
+  }
+
+  /// Owner, 9 Dec 2026: sliding across the tabs must lift the system's Liquid Glass bubble. Only the
+  /// system's tab bar has it ("Liquid Glass comes from the system components; don't fake it",
+  /// BUILDER-RULES), so the pill is a `UITabBar`, placed so the glass it draws fills the slot.
+  @Test("the pill is the system's tab bar, placed by the layout so its glass fills its slot")
+  func systemPill() throws {
+    let bar = try Self.bar()
+    #expect(bar.matches(#"UITabBar\(\)"#).count == 1)
+    #expect(bar.matches(#"MainTabBarLayout\.systemBarFrame\("#).count == 1)
     #expect(bar.matches(#"func tabBar\(_ tabBar: UITabBar, didSelect item: UITabBarItem\)"#).count == 1)
+    #expect(bar.matches(#"DragGesture\(|matchedGeometryEffect\("#).isEmpty, "no hand-drawn selection or slide")
+    // The bar's frame reaches past its glass: only the glass takes touches.
+    #expect(bar.matches(#"override func point\(inside point: CGPoint, with event: UIEvent\?\) -> Bool"#).count == 1)
   }
 
-  @Test("the bottom edge has no backdrop outside the controls")
+  @Test("Add is a glass button beside the pill, as tall as the pill's glass, wired to the Add sheet")
+  func addButton() throws {
+    let bar = try Self.bar()
+    let add = try #require(bar.buttonCalls.first { $0.call.contains("router.showAdd") })
+    #expect(bar.matches(#"HStack\(spacing: MainTabBarLayout\.gap\)"#).count == 1)
+    #expect(bar.matches(#"\.glassEffect\("#).count == 1, "Add's; the pill's glass is the system bar's own")
+    #expect(add.modifiers.contains(".glassEffect(.regular.interactive(), in: .circle)"))
+    #expect(bar.matches(#"\.frame\(width: barHeight, height: barHeight\)"#).count == 1)
+    #expect(bar.matches(#"\.frame\(height: barHeight\)"#).count == 1)
+  }
+
+  @Test("nothing is drawn behind the bar: no bar background, blur, fade or scroll edge effect")
   func noBackdrop() throws {
     let shell = try Self.source()
-    let bar = try #require(try SwiftSource.files(in: ["Nett/App"]).first { $0.path == "Nett/App/MainTabBar.swift" })
+    let bar = try Self.bar()
     #expect(shell.matches(#"\.scrollEdgeEffectHidden\(true, for: \.bottom\)"#).count == 1)
     let more = try #require(shell.matches(#"struct MoreScreen:"#).first)
-    let backdrop = #"\.safeAreaBar\(|Gradient\(|\.blur\(|\.background(?:\s*\{|\()|\.overlay(?:\s*\{|\()"#
+    // The background that reads the window's inset and the keyboard draws nothing: allowed.
+    let backdrop = #"\.safeAreaBar\(|Gradient\(|\.blur\(|Material\b|\.background(?:\s*\{(?!\s*BottomEdgeReader\b)|\()"#
     #expect(shell.matches(backdrop).allSatisfy { $0.lowerBound > more.lowerBound })
     #expect(bar.matches(backdrop).isEmpty)
-    let add = try #require(bar.buttonCalls.first { $0.call.contains("router.showAdd") })
-    #expect(bar.matches(#"\.glassEffect\("#).count == 1)
-    #expect(add.modifiers.contains(".glassEffect(.regular.interactive(), in: .circle)"))
   }
 }

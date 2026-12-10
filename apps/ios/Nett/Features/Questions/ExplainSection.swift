@@ -79,7 +79,7 @@ struct ExplainSection: View {
       Text(message).foregroundStyle(Color.palette.textPrimary)
       if availability.offersAgreement {
         Button(AISettingsModel.readAndAgreeLabel) { Task { await startAgreement() } }
-          .buttonStyle(.bordered)
+          .buttonStyle(.nettSecondary)
       }
     }
   }
@@ -107,19 +107,37 @@ struct ExplainSection: View {
     }
   }
 
-  /// The words stay in view while Nett works them out.
+  /// The words stay in view while Nett works them out. "Working it out…" and Cancel share a line
+  /// while both fit, else Cancel goes under it; Cancel stays its own VoiceOver element (it was
+  /// merged into the status, so it couldn't be found or activated on its own).
   private var working: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text(model.text).font(.callout).foregroundStyle(Color.palette.textMuted).lineLimit(4)
-      HStack(spacing: 12) {
-        ProgressView()
-        Text(ExplainModel.workingLabel).foregroundStyle(Color.palette.textPrimary)
-        Spacer()
-        Button(ExplainModel.cancelLabel) { model.cancel() }
-          .buttonStyle(.nettSecondary)
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 12) {
+          workingStatus
+          Spacer(minLength: 0)
+          cancelWorking
+        }
+        VStack(alignment: .leading, spacing: 8) {
+          workingStatus
+          cancelWorking
+        }
       }
-      .accessibilityElement(children: .combine)
     }
+  }
+
+  private var workingStatus: some View {
+    HStack(spacing: 12) {
+      ProgressView()
+      Text(ExplainModel.workingLabel).foregroundStyle(Color.palette.textPrimary)
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  private var cancelWorking: some View {
+    Button(ExplainModel.cancelLabel) { model.cancel() }
+      .buttonStyle(.nettSecondary)
   }
 
   private func proposal(_ result: ExplainResult) -> some View {
@@ -130,16 +148,15 @@ struct ExplainSection: View {
       }
       Text(ExplainModel.previewTitle).font(.headline).foregroundStyle(Color.palette.textPrimary)
       ForEach(ProposalLines.lines(result.preview, today: today)) { line in
-        HStack(alignment: .firstTextBaseline) {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(line.title).foregroundStyle(Color.palette.textPrimary)
-            if let detail = line.detail {
-              Text(detail).font(.footnote).foregroundStyle(Color.palette.textMuted)
-            }
+        // The line's words get the row's width; its amount stays whole (`NameAmountRow`).
+        NameAmountRow {
+          Text(line.title).foregroundStyle(Color.palette.textPrimary)
+          if let detail = line.detail {
+            Text(detail).font(.footnote).foregroundStyle(Color.palette.textMuted)
           }
-          Spacer()
+        } amount: {
           if let amount = line.amount {
-            MoneyText(money: amount, sign: .never).monospacedDigit()
+            MoneyText(money: amount, sign: .never)
           }
         }
         .accessibilityElement(children: .combine)
@@ -168,6 +185,8 @@ struct ExplainSection: View {
       if case .proposal = model.phase {
         Button(ExplainModel.rewriteLabel) { model.rewrite() }
           .buttonStyle(.borderless)
+          .frame(minHeight: 44)
+          .contentShape(.rect)
       }
     }
   }
@@ -177,7 +196,8 @@ struct ExplainSection: View {
       Text(model.source.filedMessage).font(.headline).foregroundStyle(Color.palette.textPrimary)
       Text(ExplainModel.rememberQuestion).foregroundStyle(Color.palette.textPrimary)
       Text(offer.fact).font(.callout).foregroundStyle(Color.palette.textMuted)
-      HStack(spacing: 12) {
+      // Side by side while both fit whole; one under the other at large text (no word broken).
+      RowActions {
         Button {
           Task { await model.remember() }
         } label: {

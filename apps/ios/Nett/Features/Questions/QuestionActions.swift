@@ -6,7 +6,7 @@ import SwiftUI
 @Observable
 final class QuestionFlow {
   /// A question and the option that needs more than a tap (a void to confirm, a count to type).
-  struct Step: Identifiable {
+  struct Step: Identifiable, Sendable {
     let question: QuestionCard
     let option: QuestionOption
     var id: String { "\(question.id)/\(option.id)" }
@@ -175,16 +175,32 @@ private struct QuestionFlows: ViewModifier {
       .nettSheet(item: $flow.counting) { step in
         QuestionCashCountSheet(step: step) { counted in actions.count(step, counted: counted) }
       }
-      .confirmationDialog(
-        "Void this payment?", isPresented: Binding(get: { flow.voiding != nil }, set: { if !$0 { flow.voiding = nil } }),
-        titleVisibility: .visible, presenting: flow.voiding
-      ) { step in
-        Button(step.option.label, role: .destructive) { actions.confirmVoid(step) }
-        Button("Keep it", role: .cancel) { flow.voiding = nil }
-      } message: { _ in
-        Text(VoidReason.consequence)
-      }
+      .voidConfirmation($flow.voiding, question: { $0.question }) { step in actions.confirmVoid(step) }
       .questionsProblemAlert(actions.model)
       .sensoryFeedback(.success, trigger: flow.succeeded)
+  }
+}
+
+extension View {
+  /// The one confirmation before a void in Questions, whichever way it was reached: a card's answer
+  /// (its label may name another payment, a candidate match) or Something else's "Void it" (which
+  /// used to void at once). "Void this payment?", the question's own payment named with what voiding
+  /// does, and "Void this payment" in red (trust rule 3; a void can't be undone from the app).
+  /// `item` is what waits to be voided, `question` the question whose payment it is.
+  func voidConfirmation<Item: Sendable>(
+    _ item: Binding<Item?>, question: @escaping (Item) -> QuestionCard?, confirm: @escaping (Item) -> Void
+  ) -> some View {
+    self.confirmationDialog(
+      VoidReason.confirmTitle,
+      isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }),
+      titleVisibility: .visible, presenting: item.wrappedValue
+    ) { shown in
+      Button(VoidReason.confirmButton, role: .destructive) { confirm(shown) }
+      Button(VoidReason.keepButton, role: .cancel) { item.wrappedValue = nil }
+    } message: { shown in
+      Text(
+        question(shown).map { VoidReason.confirmMessage($0, today: LocalDate(containing: .now, in: .current)) }
+          ?? VoidReason.consequence)
+    }
   }
 }

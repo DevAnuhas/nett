@@ -20,15 +20,20 @@ struct AccountDeletedScreen: View {
           Text(DeletedAccount.lead)
             .foregroundStyle(Color.palette.textPrimary)
         }
+        // Muted words, and the link in the accent: the muted style is on the three texts only, so
+        // the link doesn't inherit it and read as grey text (UX audit, 9 Dec 2026).
         VStack(alignment: .leading, spacing: 12) {
-          Text(deleted.whatWent)
-          Text(DeletedAccount.shortcut)
-          Text(DeletedAccount.traces)
+          Group {
+            Text(deleted.whatWent)
+            Text(DeletedAccount.shortcut)
+            Text(DeletedAccount.traces)
+          }
+          .foregroundStyle(Color.palette.textMuted)
           Link(destination: LegalLinks.privacyDeletion(webURL: shell.services.config.webURL)) {
             Label(DeletedAccount.tracesLink, systemImage: "arrow.up.right.square")
           }
+          .accessibilityHint("Opens in Safari")
         }
-        .foregroundStyle(Color.palette.textMuted)
         PrimaryButton(DeletedAccount.backToSignIn, systemImage: "arrow.right") {
           shell.gate.dismissDeletedAccount()
         }

@@ -95,7 +95,7 @@ private struct ImportFileContent: View {
   }
 
   private var chooser: some View {
-    Form {
+    PaletteForm {
       Section {
         Text(
           "Download the statement from your bank's internet banking and pick it here. Nett checks that every row adds up, confirms your SMS estimates, and verifies the balance to the cent. If anything is off, nothing changes and you see exactly why."
@@ -103,7 +103,6 @@ private struct ImportFileContent: View {
         .font(.subheadline)
         .foregroundStyle(Color.palette.textMuted)
       }
-      .listRowBackground(Color.palette.card)
 
       Section {
         if let file = model.file {
@@ -126,7 +125,6 @@ private struct ImportFileContent: View {
       } footer: {
         Text("ComBank CSV or Sampath XLSX, up to 5 MB. One account per file.")
       }
-      .listRowBackground(Color.palette.card)
 
       if let error = model.fileError {
         Section {
@@ -137,7 +135,6 @@ private struct ImportFileContent: View {
           .foregroundStyle(Color.palette.warning)
           .accessibilityElement(children: .combine)
         }
-        .listRowBackground(Color.palette.card)
       }
 
       if model.file != nil, !model.accountOptions.isEmpty {
@@ -150,7 +147,6 @@ private struct ImportFileContent: View {
         } footer: {
           Text("Only needed when the file doesn't name the account.")
         }
-        .listRowBackground(Color.palette.card)
       }
 
       if model.isImporting {
@@ -160,14 +156,12 @@ private struct ImportFileContent: View {
             Text(StatementImportModel.workingText).font(.subheadline).foregroundStyle(Color.palette.textMuted)
           }
         }
-        .listRowBackground(Color.palette.card)
       }
 
       if let error = model.importError {
         Section {
           Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.palette.warning)
         }
-        .listRowBackground(Color.palette.card)
       }
     }
     .scrollContentBackground(.hidden)

@@ -1816,6 +1816,14 @@ Engineering call; owner may override (10 Dec 2026).
   - The masked phone number is set aside only in its exact shape above, anything wider is a code; that shape still lets four digits after a mask through (`+94**1234` reads).
   - A code split into groups of 3 digits or fewer among more groups, more than 8 digits in all, reads (`SAMPLE 10 20 482 913`): `holdsCodeRun` counts 4 to 8 digits in all, or in one group. Contrived, and so on main too.
 
+## D-149 The iPhone tab bar is the system control, placed by its glass, and floats over the screens
+
+The owner reported on 9 December 2026 that the bar was still squeezed, not aligned with Add, and sat on a black band. All three came from the build, not the design. A standalone `UITabBar` draws its glass inside its own frame, not on it (measured on an iPhone 14 Pro: 21 pt in from each side, with 21 pt of empty bar under it). Given the pill's slot as its frame, the glass came out 42 pt narrower than the slot and 11 pt above Add's centre. Giving the bar its own row under the screens (D-126's second paragraph) left the window showing through around it.
+
+A pill drawn by the app fixed the geometry but lost the system's Liquid Glass bubble on touch and slide, which the owner asked for the same day. So the pill stays the system's control, and the app measures where the bar draws its glass and gives the bar the frame that puts the glass exactly on the slot (`MainTabBarLayout.systemBarFrame`). Add takes the glass's measured height. The bar floats over the tab view. Screens run to the bottom edge, scroll under the glass and add the bar's height to their bottom safe area, so the last row still scrolls clear. This supersedes D-126's second paragraph. Its first paragraph stands: nothing is drawn behind or around the bar.
+
+Cost: the placement reads the bar's subview frames, which UIKit does not document. If a later iOS draws the glass elsewhere, the measurement follows it. If nothing can be measured, the bar takes the slot's frame as before: narrower glass, never a broken bar. Glass and touch exist only on a device, so the bar is checked there (`--nett-tab-preview`, ios/ARCHITECTURE.md).
+
 ## D-150 Nett launches on nettsavings.com as three apps
 
 **Owner decision (10 Dec 2026).** The website is a new Next.js app, `apps/site`, on `nettsavings.com` (marketing, the blog in MDX, MCP docs, legal pages, support, download; no sign-in; `www` redirects to the apex). The web app moves to `app.nettsavings.com`, with the admin panel at `/admin`, role-checked on the server. MCP moves to `mcp.nettsavings.com` as `apps/mcp`, built with xmcp. The API stays in the Supabase Edge Functions; installed builds and the Shortcut keep working because they talk to Supabase directly. Hosts, cookies and DNS: [domains.md](domains.md).

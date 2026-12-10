@@ -1,8 +1,10 @@
 import Foundation
 
-/// The bank and wallet picker's search, badges and words: a port of the web's
+/// The bank and wallet picker's search and words: a port of the web's
 /// `apps/web/src/lib/institutions/filter.ts` and `components/institutions/picker-copy.ts` (D-050).
-/// Pure.
+/// A row shows the logo and the name only: no catalog code and no support level (owner, 9 Dec 2026:
+/// every bank, card and wallet gets the same features), while search still matches the short code
+/// and aliases. Pure.
 public enum InstitutionSearch {
   /// The picker's words for banks or wallets.
   public struct Copy: Hashable, Sendable {
@@ -17,27 +19,19 @@ public enum InstitutionSearch {
 
     /// `No bank matches “zzz”.`
     public func none(_ query: String) -> String { "No \(noun) matches “\(query)”." }
+
+    /// The picker's title when its list couldn't be read: `Couldn't load the banks` (proposed,
+    /// UX audit, 9 Dec 2026).
+    public var loadFailed: String { "Couldn't load the \(noun)s" }
   }
+
+  /// A bank or wallet row's value while the list it names comes from is still loading.
+  public static let loading = "Loading…"
 
   public static func copy(_ kind: InstitutionKind) -> Copy {
     kind == .wallet
       ? Copy(label: "Wallet", search: "Search wallets", choose: "Choose a wallet", noun: "wallet")
       : Copy(label: "Bank", search: "Search banks", choose: "Choose a bank", noun: "bank")
-  }
-
-  /// What nett reads for an institution, in the picker's words. An unknown value says `Manual`:
-  /// a badge never overclaims (D-050).
-  public static func badge(_ support: InstitutionSupport) -> String {
-    switch support {
-    case .smsAndStatements: "SMS + statements"
-    case .statements: "Statements"
-    default: "Manual"
-    }
-  }
-
-  /// VoiceOver for a row: `Commercial Bank of Ceylon, COMBANK, SMS + statements` (web option name).
-  public static func accessibilityLabel(_ institution: InstitutionView) -> String {
-    "\(institution.name), \(institution.shortCode), \(badge(institution.support))"
   }
 
   /// The options every typed word starts a word of (name, short code or alias), best first: an

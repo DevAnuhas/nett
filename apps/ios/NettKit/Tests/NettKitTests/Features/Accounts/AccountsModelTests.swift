@@ -21,7 +21,7 @@ struct AccountsModelTests {
     ])
     #expect(!model.groups.flatMap(\.rows).contains { $0.id == SampleData.Ids.oldSavings })
     // Sampath is known only from SMS: left out of the total, with a note.
-    #expect(everyday.leftOutNote == "1 account without a statement is not in this total.")
+    #expect(everyday.notCountedText == "1 account not counted")
     #expect(everyday.totals == [lkr(14_250_050 - 4_567_800 + 450_000 + 125_000)])
     // Exactly what Home shows for the same data.
     let accounts = try await api.accounts().accounts

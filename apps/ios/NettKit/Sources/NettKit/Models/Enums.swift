@@ -439,10 +439,10 @@ public enum ProjectStatus: OpenStringEnum {
   }
 }
 
-/// `InstitutionView.kind`. `card` (a card network: Visa, Mastercard, American Express, UnionPay;
-/// D-130) is known to this app but offered in no picker yet: which account kinds pick a card
-/// network is still a draft in core. Pickers filter by kind, so a card row stays out of the bank
-/// and wallet pickers, as it does in builds that read `card` as `unknown`.
+/// `InstitutionView.kind`. `card` (a card network: Visa, Mastercard, American Express, UnionPay)
+/// is catalog-only (D-130): a credit card names its bank, because SMS and statement routing key on
+/// the bank's code, so no picker offers a card network. Pickers filter by kind, so card rows stay
+/// out of the bank and wallet lists, as they do in builds that read `card` as `unknown`.
 public enum InstitutionKind: OpenStringEnum {
   case bank, wallet, card
   case unknown(String)

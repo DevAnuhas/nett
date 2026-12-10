@@ -163,13 +163,19 @@ public enum PickerTab: String, CaseIterable, Hashable, Sendable, Identifiable {
     }
   }
 
-  public var emptyText: String {
+  /// Whether the list has a search field: every list but `void`, which offers two reasons.
+  public var isSearchable: Bool { self != .void }
+
+  /// What an empty list says: nothing matches what was typed, or, with nothing typed, there is
+  /// nothing of this kind yet ("No people yet.", never "No one by that name." over an empty field).
+  public func emptyText(searching query: String) -> String {
+    let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     switch self {
-    case .category: "No category by that name."
-    case .income: "No income source by that name."
-    case .person: "No one by that name."
-    case .transfer: "No account by that name."
-    case .void: ""
+    case .category: return searching ? "No category by that name." : "No categories yet."
+    case .income: return searching ? "No income source by that name." : "No income sources yet."
+    case .person: return searching ? "No one by that name." : "No people yet."
+    case .transfer: return searching ? "No account by that name." : "No other accounts yet."
+    case .void: return ""
     }
   }
 
@@ -213,6 +219,11 @@ public struct PickerTarget: Hashable, Sendable, Identifiable {
     case .categorize, .transferOrSpend: return question
     default: return nil
     }
+  }
+
+  /// The one question the sheet files; nil for a group.
+  public var singleQuestion: QuestionCard? {
+    if case .question(let question) = subject { question } else { nil }
   }
 
   /// One sheet per question or group.
@@ -315,6 +326,25 @@ public struct VoidReason: Hashable, Sendable, Identifiable, CaseIterable {
   /// What voiding does, said before it is done.
   public static let consequence =
     "Voided transactions stay in your history but no longer count. Statement rows cannot be voided."
+
+  // MARK: The confirmation
+
+  /// One confirmation for every void in Questions, from a card's answer or from Something else's
+  /// reasons (trust rule 3): the same title and button whichever way it was reached. The button says
+  /// what it does, never the answer's own label (a candidate-match answer names another payment).
+  public static let confirmTitle = "Void this payment?"
+  public static let confirmButton = "Void this payment"
+  public static let keepButton = "Keep it"
+
+  /// The payment being voided, then what voiding does: "SAMPLE GROCER, Rs 180.00 on 9 Dec. Voided
+  /// transactions stay…". The question's own payment, with its plain title (D-044); only what
+  /// voiding does when the question has no payment.
+  public static func confirmMessage(_ question: QuestionCard, today: LocalDate) -> String {
+    guard let payment = question.transaction else { return consequence }
+    let title = TimelineText.title(for: payment, ownPlaces: nil)
+    let day = DayText.shortDate(payment.purchaseDate, today: today)
+    return "\(title), \(MoneyFormatter.format(payment.amount.magnitude)) on \(day). \(consequence)"
+  }
 }
 
 /// Money in that is not income: a one-off sale, never a rule (the next credit is not a sale too).
