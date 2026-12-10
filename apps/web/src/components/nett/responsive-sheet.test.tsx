@@ -1,18 +1,10 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useCallback, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
+import { byWholeText, wholeRuns } from '@/lib/testing/whole-runs';
 import { ResponsiveSheet } from './responsive-sheet';
-
-/** matchMedia answering the 768 px query: false is a phone (the vaul bottom sheet). */
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 function ignore(): void {
   // The sheet stays open for the test.
@@ -37,13 +29,10 @@ function Opener() {
 }
 
 describe('<ResponsiveSheet>', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('on a phone, moves focus into the sheet when it opens, so Tab and screen readers stay inside', async () => {
-    viewport(false);
+    stubViewport(false);
     await act(async () => {
       render(
         <ResponsiveSheet open onOpenChange={ignore} title="Something else">
@@ -60,7 +49,7 @@ describe('<ResponsiveSheet>', () => {
   // The phone sheet (vaul) unmounts only after its closing animation, which happy-dom never ends;
   // its return of focus is checked in a browser at 390 instead.
   it('on a desktop, Escape closes the sheet and returns focus to the control that opened it', async () => {
-    viewport(true);
+    stubViewport(true);
     render(<Opener />);
     const opener = screen.getByRole('button', { name: 'Something else' });
     opener.focus();
@@ -78,7 +67,7 @@ describe('<ResponsiveSheet>', () => {
   });
 
   it('keeps an amount in its description on one line', async () => {
-    viewport(true);
+    stubViewport(true);
     await act(async () => {
       render(
         <ResponsiveSheet
@@ -92,7 +81,9 @@ describe('<ResponsiveSheet>', () => {
       );
     });
     const dialog = await screen.findByRole('dialog', { name: 'Settle up with Ama' });
-    const kept = [...dialog.querySelectorAll('.whitespace-nowrap')].map((el) => el.textContent);
-    expect(kept).toContain('Rs 12,345,678.90');
+    // The amount is the one run kept whole (the Close button's own nowrap is not a run), and the
+    // description reads exactly as written.
+    expect(wholeRuns(dialog)).toStrictEqual(['Rs 12,345,678.90']);
+    expect(dialog.contains(byWholeText('P', 'Ama owes you Rs 12,345,678.90.'))).toBe(true);
   });
 });

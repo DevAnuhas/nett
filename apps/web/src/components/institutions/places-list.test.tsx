@@ -44,10 +44,28 @@ function tileOf(name: string): Element | null {
   return named?.parentElement?.previousElementSibling ?? null;
 }
 
-/** Settings' layout: something under each place (its spending-money switch there). */
+/**
+ * What one tile shows: "no tile" when there is none, "note" for the cash wallet's note (an icon),
+ * otherwise its text (a monogram). A missing tile never reads as the note.
+ */
+function tileShows(tile: Element | null): string {
+  if (tile === null) return 'no tile';
+  if (tile.querySelector('svg') !== null) return 'note';
+  return tile.textContent ?? '';
+}
+
+/** What each place's tile shows, by the place's name. */
+function tiles(): Record<string, string> {
+  return Object.fromEntries(PLACES.map((p) => [p.name, tileShows(tileOf(p.name))]));
+}
+
+/**
+ * Settings' layout: the spending-money switch under each place that has one, as real Settings gives
+ * it (hasSpendingSwitch): bank accounts, cash and wallets, never a card.
+ */
 const BELOW: ReadonlyMap<string, ReactNode> = new Map([
+  ['cash', <span key="cash">Counts toward Safe to spend</span>],
   ['bank', <span key="bank">Counts toward Safe to spend</span>],
-  ['card', <span key="card">Counts toward Safe to spend</span>],
 ]);
 
 describe('<PlacesList> tiles', () => {
@@ -57,22 +75,22 @@ describe('<PlacesList> tiles', () => {
 
   it('shows the cash wallet’s note', () => {
     render(<PlacesList places={PLACES} withCash />);
-    expect(tileOf('Cash')?.querySelector('svg')).not.toBeNull();
+    expect(tileShows(tileOf('Cash'))).toBe('note');
   });
 
   it('shows a bank account or card with no bank by the monogram of its name, never the cash note', () => {
     render(<PlacesList places={PLACES} withCash />);
-    expect(tileOf('Sample Everyday Savings')?.querySelector('svg')).toBeNull();
-    expect(tileOf('Sample Everyday Savings')?.textContent).toBe('SES');
-    expect(tileOf('Sample Travel Card')?.querySelector('svg')).toBeNull();
-    expect(tileOf('Sample Travel Card')?.textContent).toBe('STC');
+    expect(tileShows(tileOf('Sample Everyday Savings'))).toBe('SES');
+    expect(tileShows(tileOf('Sample Travel Card'))).toBe('STC');
   });
 
-  it('shows the same monograms in Settings, where a switch sits under each place', () => {
+  it('shows the same tiles in Settings, where a switch sits under cash and the bank, not the card', () => {
     render(<PlacesList places={PLACES} withCash below={BELOW} />);
-    expect(tileOf('Sample Everyday Savings')?.querySelector('svg')).toBeNull();
-    expect(tileOf('Sample Everyday Savings')?.textContent).toBe('SES');
-    expect(tileOf('Sample Travel Card')?.querySelector('svg')).toBeNull();
-    expect(tileOf('Sample Travel Card')?.textContent).toBe('STC');
+    expect(screen.getAllByText('Counts toward Safe to spend')).toHaveLength(2);
+    expect(tiles()).toStrictEqual({
+      Cash: 'note',
+      'Sample Everyday Savings': 'SES',
+      'Sample Travel Card': 'STC',
+    });
   });
 });

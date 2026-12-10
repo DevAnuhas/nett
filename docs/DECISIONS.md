@@ -1771,6 +1771,12 @@ Designed and built on 10 December 2026, behind the same off switch as learning; 
 - **Trusting `maxImageSize` alone.** PDF.js removes an over-size picture with only a warning, so a page would look blank and could be left out.
 - **Keeping a locked PDF's password** so later files open by themselves. It is often the person's national ID number; Nett would hold one for every account.
 
+## D-137 TypeScript stays pinned to an exact version: the sheet-test guard reads tests with its unstable API
+
+The guard that every sheet test settles focus (`apps/web/src/lib/guards/sheet-test-focus.ts`) reads each test file's syntax tree from TypeScript's own parser, through `typescript/unstable/*` (in 7.x the parser runs in the native compiler, reached through its sync API). A text reader that blanked strings by hand was tried first and silently skipped files: a quote or a bracket inside a regular expression flipped its reading. Using the parser adds no dependency, but those entry points carry no stability promise, so `typescript` in the root package.json stays an exact version (no `^` or `~`). A TypeScript upgrade is its own change, with the guard's test run on it; if the API moved, that test fails loudly rather than skipping files.
+
+**Engineering call; owner may override (10 Dec 2026).**
+
 ## D-150 Nett launches on nettsavings.com as three apps
 
 **Owner decision (10 Dec 2026).** The website is a new Next.js app, `apps/site`, on `nettsavings.com` (marketing, the blog in MDX, MCP docs, legal pages, support, download; no sign-in; `www` redirects to the apex). The web app moves to `app.nettsavings.com`, with the admin panel at `/admin`, role-checked on the server. MCP moves to `mcp.nettsavings.com` as `apps/mcp`, built with xmcp. The API stays in the Supabase Edge Functions; installed builds and the Shortcut keep working because they talk to Supabase directly. Hosts, cookies and DNS: [domains.md](domains.md).
