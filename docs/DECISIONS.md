@@ -1915,3 +1915,47 @@ Apple's revocation (App Store 5.1.1(v)) needs a refresh token, and Supabase keep
 ## D-187 "Hide my email" is its own account at launch
 
 **Proposed; owner to confirm.** An Apple relay address is a different address, and Supabase links accounts only on the same verified email, so a relay sign-in and a real-address sign-in are two accounts. Manual linking would add an account-merging flow before launch for a rare case; Settings shows which address an account uses instead.
+
+## D-188 The news record: one subscriber per person, every consent kept, and a footer address only until Resend holds it
+
+D-176 makes Nett's database the consent record. It keeps two tables: `nett.news_subscribers`, one row per subscriber (an account, or an address that subscribed in the website's footer and has no confirmed account) with its state now, Resend's contact id and what the sync still owes; and `nett.news_consents`, every subscribe and withdrawal, append-only: when, where, which wording, and Resend's reason. A person reads both through RLS; only security-definer functions write them. Contract: [email.md](email.md#news-who-gets-it-and-where-each-step-runs-d-176).
+
+Engineering calls inside it:
+
+- **One person is one record.** A footer confirmation for an address an account has confirmed is recorded on the account, and when an account confirms an address that subscribed in the footer, that subscription joins the account (a trigger on `auth.users` that only warns on failure, so it can never stop a sign-in). Settings then shows the truth, and Resend holds one contact per address.
+- **Addresses are matched by a plain SHA-256** of the lowercase address, so the database can match an account's confirmed address itself. It hides the address from a casual reader of the table, not from someone guessing addresses; the address itself is kept only until Resend holds the contact (a footer signup's until it is confirmed). IP addresses are keyed with `NEWS_TOKEN_SECRET` instead, because every IPv4 address can be tried.
+- **Which consent wins** is one rule in `@nett/core` `news.ts`, mirrored in SQL and tested together: a late event (a webhook out of order) never undoes a newer choice, and at the same instant the withdrawal wins. An opt-in counts only for an address Auth has confirmed and never from the demo workspace; a withdrawal is always recorded.
+- **A withdrawn contact stays in Resend, unsubscribed,** so a Broadcast can never reach it; it is deleted only with the account (D-191).
+- **The news system path lives in `packages/server/src/news/system.ts`**, beside `system.ts` rather than in it, only because `system.ts` is at its size limit; it calls security-definer functions and nothing else.
+
+Cost: a hash of every footer address that ever subscribed stays in the database, and a person who withdrew stays a contact in Resend until their account is deleted.
+
+## D-189 The footer does the same work for every address, inside limits by address, by IP and by day
+
+The footer must not reveal which addresses Nett knows, nor be usable to spam anyone or spend the day's budget (email.md, D-176).
+
+- **Every valid address is treated alike:** a pending signup and one confirmation email, whether it is new, already subscribed or an account's. The answer and the work are the same, so neither the answer nor its timing tells anyone anything. Confirming again re-records consent with the wording shown.
+- **Limits:** an address gets at most 3 confirmations an hour (after that the same "check your email", and no email); an IP at most 10 signups an hour (then "try tomorrow", honestly, since nothing was sent). The IP limit is the looser one because Sri Lankan mobile networks put many people behind one address.
+- **The day's cap is reserved before Resend is asked**, atomically, so two signups at the edge cannot both pass. Confirmations, welcomes and tips share it, counted in UTC days as Resend counts its quota. A send Resend refused (a 4xx) is given back; one whose answer was lost stays counted. Over the cap the footer says try tomorrow, and welcomes wait for the next UTC day.
+- **A browser post from another origin is refused,** and CORS allows `https://nettsavings.com` only, so another site cannot make its visitors sign addresses up from their own IPs. Mail providers' one-click POSTs and Resend send no `Origin`.
+- **Tokens** are 32 random bytes, stored hashed, single-use and 7 days long. A second tap on a spent link says "confirmed" while the person is still subscribed, else "link expired". The confirmation email carries no unsubscribe link: it subscribes nobody, and ignoring it is the way to say no.
+- **The welcome goes after an onboarding opt-in only**, once per subscriber; footer subscribers see the confirmed page instead.
+
+Cost: a known address can be sent a confirmation it does not need (at most 3 an hour), and one lost answer from Resend costs a send from the day's budget.
+
+## D-190 Unsubscribing is a signed link with no stored row, one click is never redirected, and Resend can only withdraw
+
+- **The unsubscribe token** is the subscriber's id with an HMAC under `NEWS_TOKEN_SECRET`: nothing is stored, and a link works for as long as the subscriber exists. Changing the secret breaks every link already sent, so it is rotated only with that in mind.
+- **One click** follows RFC 8058: every news email carries `List-Unsubscribe` pointing at the `news` function and `List-Unsubscribe-Post`, and the function answers a provider's POST with a plain 200, never a redirect. The visible link opens the website's page, whose button posts the same token. The withdrawal is synced to Resend at once; the hourly job finishes what that could not.
+- **Resend's webhook** is checked by Svix's scheme over the raw body (5 minutes of tolerance) and applied once per delivery id. An unsubscribe in Resend, a permanent bounce and a complaint record a withdrawal; a temporary bounce is only counted. `unsubscribed: false` is ignored: an operator in Resend's dashboard is not the person, and consent comes only through Nett.
+
+Cost: an unsubscribe link cannot be revoked on its own; a webhook delivered after 3 days could be applied twice (only its counters would double).
+
+## D-191 A deleted account's Resend contact is queued as the account goes, named by account and contact
+
+The deletion queues what it leaves at Resend (D-180) from a trigger: deleting an account's subscriber row, which only the cascade from `auth.users` does, queues a `resend_contact` follow-up in the same transaction as Auth's delete. A failure to queue stops the deletion with the account still there, as D-165 asks, and no contact can slip through: a sync that made a contact while the account went queues it itself when it finds the row gone.
+
+- **The subject is `<owner id>:<contact id>`**, so the hourly job can confirm the account is gone before it deletes the contact (D-180's rule for every kind); a subject it cannot read is given up at once.
+- **The follow-up rules** (wait for the account to go, back off 1 to 16 hours then daily, give up after 7 days, stop without a failure when the job's budget runs out) are one module, `jobs/followups.ts`. Billing's RevenueCat job keeps its own copy, written first, until it moves onto it.
+
+Cost: a Resend contact can outlive its account by up to an hour, or by 7 days and an operator's step when Resend keeps failing.

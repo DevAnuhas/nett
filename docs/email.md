@@ -199,7 +199,7 @@ Nett's own domain is `nettsavings.com`, and mail is sent through Resend on the o
 | Confirmation           | The website's `/news/confirm` page → `news` function `POST /news/confirm` | The GET shows a button and reveals nothing; the POST subscribes: records consent, creates the Resend contact                                    |
 | Onboarding's save step | The use-case that saves the account (web and app API)                     | Records consent with the account (box ticked by default, `NEWS_OPT_IN_DEFAULT`); no confirmation email, because sign-in just proved the address |
 | Settings switch        | The same use-cases                                                        | Records consent or its withdrawal                                                                                                               |
-| Sync to Resend         | The hourly jobs (`jobs` function, D-180)                                  | Creates or updates contacts from the consent records: the address, bank codes, setup progress                                                   |
+| Sync to Resend         | The hourly jobs (`jobs` function, D-180)                                  | Creates or updates contacts from the consent records: the address, bank codes, setup progress (codes of the steps done)                         |
 | Welcome and tips       | `news` function                                                           | Welcome after the save step, then tips by bank picks and what is left to set up                                                                 |
 | Unsubscribe in Resend  | Resend webhook → `news` function (signature checked)                      | Records the withdrawal, so Settings never shows a stale switch                                                                                  |
 
@@ -211,17 +211,37 @@ Nett's own domain is `nettsavings.com`, and mail is sent through Resend on the o
 
 ### The `news` function's public endpoints
 
-| Call                                     | Body (form or JSON)                         | Form post answers (303 to nettsavings.com)                         | JSON answers (`Accept: application/json`)     |
-| ---------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------- |
-| `POST /functions/v1/news/subscribe`      | `email`, `source=footer`, `consent_version` | `/news/check-your-email`, `/news/try-tomorrow`, `/news/form-error` | `202 sent`, `429 try_tomorrow`, `400 invalid` |
-| `POST /functions/v1/news/confirm`        | `t` (the token from the email)              | `/news/confirmed`, `/news/link-expired`                            | `200 confirmed`, `410 expired`                |
-| `POST /functions/v1/news/resend-webhook` | Resend's event, signature checked           | n/a                                                                | `200`, or `401` for a bad signature           |
+| Call                                     | Body (form or JSON)                                 | Form post answers (303 to nettsavings.com)                         | JSON answers (`Accept: application/json`)                        |
+| ---------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| `POST /functions/v1/news/subscribe`      | `email`, `source=footer`, `consent_version`         | `/news/check-your-email`, `/news/try-tomorrow`, `/news/form-error` | `202 sent`, `429 try_tomorrow`, `400 invalid`, `503 unavailable` |
+| `POST /functions/v1/news/confirm`        | `t` (the token from the email)                      | `/news/confirmed`, `/news/link-expired`, `/news/form-error`        | `200 confirmed`, `410 expired`, `503 unavailable`                |
+| `POST /functions/v1/news/unsubscribe`    | `u` (in the query or the body)                      | `/news/unsubscribed`, `/news/form-error`                           | `200 unsubscribed`, `400 invalid`, `503 unavailable`             |
+| `POST /functions/v1/news/resend-webhook` | Resend's event, signature checked over the raw body | n/a                                                                | `200` (`applied`, `duplicate`, `ignored`), `400 invalid`, `401`  |
 
-The answers are the same for a new and an already-subscribed address. CORS allows `https://nettsavings.com` only. Tokens are single-use, expire after 7 days, and are stored hashed.
+The answers are the same for a new and an already-subscribed address: both get a pending signup and one confirmation email. CORS allows `https://nettsavings.com` only, and a browser post from any other origin is refused. Tokens are single-use, expire after 7 days, and are stored hashed; a second tap on a spent link says "confirmed" while the person is still subscribed. Bodies are at most 8 KiB (the webhook's 64 KiB). `503 unavailable` means the database or Resend could not be reached: nothing was recorded, and the person can try again.
+
+- **The one-click unsubscribe** (RFC 8058): every news email carries `List-Unsubscribe: <…/functions/v1/news/unsubscribe?u=…>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, and a visible link to the website's `/news/unsubscribe?u=…`, whose button posts the same token. A mail provider's one-click POST is always answered `200`, never redirected. The token is the subscriber's id signed with `NEWS_TOKEN_SECRET` (D-190).
+- **The website's pages** the answers name: `/news/check-your-email`, `/news/try-tomorrow`, `/news/form-error`, `/news/confirm` (the GET shows a button that posts `t`), `/news/confirmed`, `/news/link-expired`, `/news/unsubscribe` (the GET shows a button that posts `u`) and `/news/unsubscribed`. The forms post from the browser straight to the function, so the per-IP limit sees the visitor's address.
+- **Resend's webhook** sends `contact.updated`, `email.bounced` and `email.complained`. An unsubscribe in Resend, a permanent bounce and a complaint record a withdrawal; a temporary bounce is only counted. Resend can never subscribe anyone: consent comes from the person, through Nett.
+
+### The jobs it registers
+
+The hourly `jobs` function (D-180) runs news's jobs with the same key, each in its own 30-second budget:
+
+| Job                     | Does                                                                                                                                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `news.sync_contacts`    | Creates, updates or unsubscribes each subscriber's contact whose state Resend has not heard yet; a new address on an account replaces its contact. A confirmation and an unsubscribe also sync at once. |
+| `news.welcome`          | Sends the welcome after an onboarding opt-in, inside the day's cap; over it, the rest wait for the next UTC day.                                                                                        |
+| `news.resend_deletions` | Deletes the contact a deleted account left, once the account is confirmed gone (`resend_contact` follow-ups, D-191).                                                                                    |
+| `news.prune`            | Deletes expired pending signups, webhook ids older than 3 days and counters older than 90 days.                                                                                                         |
+
+Tips by bank are not written yet: their copy comes first.
 
 ### One daily budget
 
 Resend's free plan allows 100 transactional emails a day, sign-in mail and the news function's confirmations, welcome and tips included (Broadcasts are counted separately); that, not Supabase's hourly limit (30 an hour, so up to 720 a day), is the real ceiling. So the `news` function counts its own sends and stops at 40 a day (`NEWS_DAILY_CAP`), leaving at least 60 for sign-in. Over the cap, the footer says to try again tomorrow and welcome and tip emails wait for the next day. A paid Resend plan (D-177) lifts both.
+
+Days are UTC days, as Resend counts its quota. A send is counted when it is reserved, before Resend is asked; one Resend refused is given back, one whose answer was lost stays counted (D-189).
 
 ### DNS
 
