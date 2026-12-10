@@ -173,7 +173,10 @@ export function isNumberShapedSender(sender: string): boolean {
   return NUMBER_SHAPED.test(sender.trim());
 }
 
-/** A text two or more of the person's banks read the opening of: no bank is guessed (D-139). */
+/**
+ * A text two or more of the person's banks claim: by their openings, or, when none opens it, by
+ * alert signatures it starts with. No bank is guessed (D-139, D-140).
+ */
 interface Unclaimed {
   unclaimed: true;
 }
@@ -187,9 +190,11 @@ const UNCLAIMED: Unclaimed = { unclaimed: true };
  *   - its sender is a number (a stranger, a short code): dropped;
  *   - no sender, or a contact's name (as some Message automations pass): the one bank the user
  *     has whose parser reads the text as an alert, stored under that bank's sender id. More than
- *     one, and it is dropped: a guess is never stored. None: the one bank whose alert the text
- *     opens like (`readSmsOpening`), held masked under its id (D-139); two or more, and it is
- *     unclaimed, stored masked and unread under no sender; none, and it is dropped.
+ *     one, and it is dropped: a guess is never stored. None: the banks whose alert the text opens
+ *     like (`readSmsOpening`, D-139) claim it first; only when none does, the banks one of whose
+ *     alert signatures it starts with (past ComBank's greeting; a decline or a cancel has no
+ *     opening, D-140). One claim: held, asked or counted, masked, under that bank's id; two or
+ *     more: unclaimed, stored masked and unread under no sender; none: dropped.
  */
 function routeByContent(input: IngestSmsInput, places: Places, timeZone: string): Route | Unclaimed | null {
   const { sender } = input;

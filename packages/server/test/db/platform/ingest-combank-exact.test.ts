@@ -7,7 +7,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { maskedSmsBody } from '@nett/core/formats/stored-sms.ts';
 import { readComBankOpening } from '@nett/core/parsers/banks/combank/sms.ts';
-import { deleteTestUsers } from '../helpers.ts';
+import { setSmsStatus } from '../../../src/engine/sms-write.ts';
+import { asUser, deleteTestUsers } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import {
   RECEIVED_AT,
@@ -23,6 +24,8 @@ import {
   transactionsOf,
   send,
   storedBy,
+  onlyStoredCancel,
+  storedCancels,
 } from './sampath-kit.ts';
 
 /** A documented ComBank purchase on card 1234, read whole, two days before the cancel. */
@@ -167,5 +170,14 @@ describe('ingest: ComBank alerts are read whole, else held masked', () => {
       { sender: 'COMBANK', status: 'ignored', masked: 'digits', result: 'unrecognised' },
     ]);
     await expect(questions(p)).resolves.toStrictEqual([]);
+  });
+
+  it('keeps an unread cancel’s card in its record through a later status', async () => {
+    const p = await phone(users);
+    await send(p, UNREAD_CANCEL, 'COMBANK');
+    const cancel = await onlyStoredCancel(p);
+    expect(cancel.cancelCard).toBe('1234');
+    await asUser(p.user, async (ctx) => setSmsStatus(ctx, cancel.id, 'ignored', { answered: 'later' }));
+    await expect(storedCancels(p)).resolves.toStrictEqual([{ id: cancel.id, cancelCard: '1234' }]);
   });
 });

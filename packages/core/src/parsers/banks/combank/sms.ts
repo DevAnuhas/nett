@@ -63,7 +63,7 @@ const DECLINE = new RegExp(
   'iu',
 );
 const CANCEL = new RegExp(
-  String.raw`^your\s+transaction\s+at\s+(?<merchant>.+?)\s+on\s+your\s+${CARD}\s+has\s+been\s+cancell?ed\s*\.?$`,
+  String.raw`${GREETING}your\s+transaction\s+at\s+(?<merchant>.+?)\s+on\s+your\s+${CARD}\s+has\s+been\s+cancell?ed\s*\.?$`,
   'iu',
 );
 const ATM = new RegExp(
@@ -220,7 +220,7 @@ const CREDITED_WHOLE = new RegExp(String.raw`^(?:${CREDITED})$`, 'iu');
 const CREDIT_TIME = new RegExp(String.raw`^\s*at\s+(?<time>${TIME})${MERIDIEM}`, 'iu');
 /** How a cancellation opens, its card named: read even when the merchant is not. */
 const CANCEL_OPENING = new RegExp(
-  String.raw`^your\s+transaction\s+at\s+.{1,120}?\s+on\s+your\s+${CARD}\s+has\s+been\s+cancell?ed`,
+  String.raw`${GREETING}your\s+transaction\s+at\s+.{1,120}?\s+on\s+your\s+${CARD}\s+has\s+been\s+cancell?ed`,
   'iu',
 );
 /** The figure in the raw text, where it sits ('… for LKR 850.00', 'Credit for Rs. 5,000.00'). */

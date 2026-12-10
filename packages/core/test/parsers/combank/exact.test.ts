@@ -249,3 +249,17 @@ describe('combank sms: a held alert’s stamp is the first after its figure', ()
     expect(readComBankOpening(sms(text))?.occurredAt).toBeNull();
   });
 });
+
+describe('combank sms: a cancel after ComBank’s greeting', () => {
+  it('reads a greeted cancel whole', () => {
+    expect(parseComBankSms(sms(`Dear Cardholder, ${COMBANK_SAMPLES.cancelled}`))).toMatchObject({
+      type: 'cancelled',
+    });
+  });
+
+  it('gives a greeted unread cancel’s card, as the signature that claims it does', () => {
+    const text =
+      'Dear Cardholder, YOUR TRANSACTION AT SAMPLE 482913 ON YOUR CARD ENDING WITH 1234 HAS BEEN CANCELLED.';
+    expect(readComBankUnreadCancel(sms(text))).toStrictEqual({ kind: 'card_last4', value: '1234' });
+  });
+});

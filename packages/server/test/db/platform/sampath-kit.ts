@@ -195,3 +195,20 @@ export async function transactionsOf(p: Phone): Promise<{ id: string; state: str
     select id, state::text as state from nett.transactions where owner_id = ${p.user.userId}`;
   return [...rows];
 }
+
+/** Each stored message's id and the cancel card its record keeps, if any. */
+export async function storedCancels(p: Phone): Promise<{ id: string; cancelCard: string | null }[]> {
+  const rows = await testSql()<{ id: string; cancelCard: string | null }[]>`
+    select id, parse->>'cancelCard' as "cancelCard" from nett.originals
+    where owner_id = ${p.user.userId} and kind = 'sms'`;
+  return [...rows];
+}
+
+/** The one stored message's id and cancel card; throws unless there is exactly one. */
+export async function onlyStoredCancel(p: Phone): Promise<{ id: string; cancelCard: string | null }> {
+  const [row, ...more] = await storedCancels(p);
+  if (row === undefined || more.length > 0) {
+    throw new Error('expected one stored message');
+  }
+  return row;
+}
