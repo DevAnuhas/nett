@@ -5,19 +5,32 @@
  * of any length is read without throwing. The same cases run under `deno test` (pdf-scan.deno.ts).
  */
 import { describe, expect, it } from 'vitest';
-import { scanPictures } from '../../src/formats/pdf-scan.ts';
+import { keptOf, scanPictures } from '../../src/formats/pdf-scan.ts';
 import {
   bytes,
+  LONG_DICTIONARIES,
   readLongName,
   readWithThrowingScan,
   readWorkerKiller,
   SCAN_CASES,
+  SHAPE_SIZE,
 } from './support/pdf-scan-cases.ts';
 
 describe('scanPictures', () => {
   it.each(SCAN_CASES)('%s', (_, text, expected) => {
     expect(scanPictures(bytes(text))).toBe(expected);
   });
+
+  it.each(LONG_DICTIONARIES)(
+    'keeps only what it judges of %s, however long, and answers',
+    (_, build, kept, verdict) => {
+      // Memory stays constant inside one dictionary: only the keys judge() reads, two tokens of each
+      // value at most. pdf-scan-memory.deno.ts scans 5.25 MB and 10 MiB of them under a heap cap.
+      const file = build(SHAPE_SIZE);
+      const retained = Object.fromEntries([...keptOf(file)].map(([key, tokens]) => [key, tokens.length]));
+      expect([retained, scanPictures(file)]).toStrictEqual([kept, verdict]);
+    },
+  );
 
   it('ignores dictionaries inside strings and stream data', () => {
     const text =

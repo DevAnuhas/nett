@@ -1,18 +1,24 @@
 /**
  * The pictures a PDF declares, read from its raw bytes before PDF.js opens it
  * (docs/learned-formats.md §7.1). PDF.js removes a picture whose size is missing or not a number
- * with only a warning, whatever the options, so it must be refused here. An image is a stream,
+ * with only a warning, whatever the options, so the scan refuses one; it refuses a picture over the
+ * limit too, and a file whose pictures declare more than a budget in all. An image is a stream,
  * whose dictionary a conforming file writes in the raw bytes, where the scan reads it, even in a
- * locked file (only strings and stream data are encrypted). The whole file's pictures are held to
- * a budget too, so many pictures each within the limit can't use up the reader. A `stream`
- * keyword that doesn't follow its dictionary is refused: junk ones would hide the objects after
- * them from the scan while PDF.js, reading by offset, still finds them. Nesting is held to
- * MAX_DEPTH dictionaries, so the scan itself can't be made to use up memory.
+ * locked file (only strings and stream data are encrypted).
  *
- * The budget is advisory. What the scan can't see: inline pictures inside a page's content, and a
- * picture inside an object stream (a crafted file can put one there, and PDF.js reads it), which
- * is compressed data the scan never opens. PDF.js refuses any one picture over `maxImageSize`
- * with `stopAtErrors`, and the PDF function's own worker is the backstop for the rest (§7.1). Pure,
+ * Every verdict is advisory, the no-size refusal included: a scan from start to end can't follow a
+ * file desynchronised on purpose while PDF.js reads by offset. A `stream` keyword counts only after
+ * a `>>`, yet a `>>` that closes nothing, or an empty dictionary, still hides what follows from the
+ * scan up to the next `endstream`; a picture inside an object stream is compressed data it never
+ * opens; inline pictures in a page's content are out of its reach. What stands behind it: PDF.js
+ * refuses any one picture over `maxImageSize` with `stopAtErrors`; a page that loses its only
+ * picture reads as blank, which the page rules refuse or report (§7.2); a picture is never read as
+ * rows, so a page with text reads the same without it, though a short page in the middle that
+ * would be refused as a scan is then read as text; and the PDF function's own worker is the
+ * backstop for time and memory.
+ *
+ * The scan's own memory doesn't grow with the file: a dictionary keeps only the keys judge() reads,
+ * two tokens of each value at most, and at most MAX_DEPTH dictionaries are open at once. Pure,
  * never throws: a token of any length is read without building it as one string.
  */
 
@@ -41,7 +47,8 @@ export type PictureScan =
   /** Dictionaries nested deeper than MAX_DEPTH. */
   | 'too_deep';
 
-type Token =
+/** One token of the raw bytes, as the scan reads it. */
+export type Token =
   | { kind: 'open' }
   | { kind: 'close' }
   | { kind: 'name'; value: string }
@@ -180,9 +187,27 @@ function* tokens(bytes: Uint8Array): Generator<Token> {
   }
 }
 
+/** The keys judge() reads: the only ones a dictionary keeps. */
+const JUDGED_KEYS: ReadonlySet<string> = new Set(['Subtype', 'Width', 'W', 'Height', 'H']);
+
+/** The most tokens kept of one value: a size is one number, so a second shows it isn't one. */
+const KEPT_TOKENS = 2;
+
+/**
+ * What the scan keeps of one dictionary while reading it: the values of JUDGED_KEYS only, at most
+ * KEPT_TOKENS tokens each, whatever else the dictionary holds. Constant in size, so with at most
+ * MAX_DEPTH of them open the scan's memory doesn't grow with the file.
+ */
 interface Dict {
   entries: Map<string, Token[]>;
+  /** The key whose value is being read; null between entries. */
   key: string | null;
+  /** Whether that value has had a token yet. */
+  started: boolean;
+}
+
+function openDict(): Dict {
+  return { entries: new Map(), key: null, started: false };
 }
 
 function value(dict: Dict, ...keys: string[]): number | null {
@@ -206,23 +231,44 @@ function judge(dict: Dict): number | Exclude<PictureScan, 'ok' | 'too_many_pixel
   return pixels > MAX_PICTURE_PIXELS ? 'too_large' : pixels;
 }
 
+/** Keeps `token` as part of `key`'s value when judge() reads that key and the value has room. */
+function keep(dict: Dict, key: string, token: Token): void {
+  if (!JUDGED_KEYS.has(key)) return;
+  const kept = dict.entries.get(key) ?? [];
+  if (kept.length < KEPT_TOKENS) kept.push(token);
+  dict.entries.set(key, kept);
+}
+
 /**
  * One token inside a dictionary: a key, or part of its value. A value is one token, or numbers
- * (`2`, or `12 0 R`): a name after numbers starts the next key.
+ * (`2`, or `12 0 R`): a name after numbers starts the next key. A dictionary inside is one token of
+ * its parent's value (`other`). A key written twice keeps both values together, so a size given
+ * twice is no size.
  */
 function readEntry(dict: Dict, token: Token): void {
-  if (dict.key === null) {
-    if (token.kind === 'name') dict.key = token.value;
+  if (dict.key === null || (token.kind === 'name' && dict.started)) {
+    if (token.kind === 'name') {
+      dict.key = token.value;
+      dict.started = false;
+    }
     return;
   }
-  const current = dict.entries.get(dict.key) ?? [];
-  if (token.kind === 'name' && current.length > 0) {
-    dict.key = token.value;
-    return;
-  }
-  current.push(token);
-  dict.entries.set(dict.key, current);
+  keep(dict, dict.key, token);
+  dict.started = true;
   if (token.kind !== 'number') dict.key = null;
+}
+
+/**
+ * What the scan keeps of one dictionary whose entries are `bytes` (what lies between its `<<` and
+ * `>>`, with no dictionary inside): each key it keeps, with the tokens kept of its value. Exported
+ * for tests: it stays this small however long the dictionary.
+ */
+export function keptOf(bytes: Uint8Array): ReadonlyMap<string, readonly Token[]> {
+  const dict = openDict();
+  for (const token of tokens(bytes)) {
+    if (token.kind !== 'open' && token.kind !== 'close') readEntry(dict, token);
+  }
+  return dict.entries;
 }
 
 /**
@@ -240,9 +286,8 @@ export function scanPictures(bytes: Uint8Array): PictureScan {
     previous = token;
     if (token.kind === 'open') {
       if (stack.length >= MAX_DEPTH) return 'too_deep';
-      if (top?.key !== null && top !== undefined) top.entries.set(top.key, [{ kind: 'other' }]);
-      if (top !== undefined) top.key = null;
-      stack.push({ entries: new Map(), key: null });
+      if (top !== undefined) readEntry(top, { kind: 'other' });
+      stack.push(openDict());
     } else if (token.kind === 'close') {
       const done = stack.pop();
       if (done !== undefined) {

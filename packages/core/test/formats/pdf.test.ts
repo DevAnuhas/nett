@@ -218,6 +218,39 @@ describe('pictures that could vanish, and limits', () => {
     expect(droppedOf(atEnd).at(-1)).toStrictEqual({ page: 1, afterRow: 3, couldHidePayment: true });
   });
 
+  describe('a picture object a crafted file hides from the scan, with no size', () => {
+    // A `>>stream` before a picture hides it from the scan (pdf-scan.test.ts pins that), and PDF.js
+    // drops a picture with no width whatever the options: a scan answering 'ok' stands for both.
+    const unseen = { scan: () => 'ok' as const };
+    const lost: Picture = { ...FULL_PAGE, declaredWidth: null };
+
+    it('leaves a picture-only page blank: refused in the middle, dropped at the end', async () => {
+      const page: PageSpec = { pictures: [lost] };
+      const middle = await readPdfTable(
+        writePdf({ pages: [statementPage(), page, statementPage()] }),
+        unseen,
+      );
+      const atEnd = await readPdfTable(writePdf({ pages: [statementPage(), page] }), unseen);
+      expect([failure(middle), droppedOf(atEnd).at(-1)]).toStrictEqual([
+        'blank_page',
+        { page: 1, afterRow: 3, couldHidePayment: true },
+      ]);
+    });
+
+    it('changes nothing read from a text page: a picture is never read as rows', async () => {
+      const small: Picture = { x: 40, y: 600, width: 50, height: 50, declaredWidth: null };
+      const read = await readPdfTable(writePdf({ pages: [statementPage([], [small])] }), unseen);
+      expect(rows(read)).toStrictEqual(rows(await readPdfTable(writePdf({ pages: [statementPage()] }))));
+    });
+
+    it('reads a short page in the middle as text instead of refusing it as a scan (a known limit)', async () => {
+      // Only the checks on values stand behind such a file (docs/learned-formats.md §7.1).
+      const short: PageSpec = { texts: [t('Closing Balance 23,250.00', 40, 100)], pictures: [lost] };
+      const read = await readPdfTable(writePdf({ pages: [statementPage(), short, statementPage()] }), unseen);
+      expect(failure(read)).toBeNull();
+    });
+  });
+
   it('refuses more pages than the limit before reading any', async () => {
     const bytes = writePdf({ pages: [statementPage(), statementPage(), statementPage()] });
     expect(failure(await readPdfTable(bytes, { maxPages: 2 }))).toBe('too_many_pages');
