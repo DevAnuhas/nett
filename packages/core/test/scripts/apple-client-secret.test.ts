@@ -262,6 +262,17 @@ describe('apple-client-secret with --apply', () => {
     });
   });
 
+  it('never quotes an answer it cannot read', async () => {
+    const key = await keyFile();
+    const api = {
+      fetch: vi.fn<typeof globalThis.fetch>(
+        async () => new Response('secret-in-a-broken-answer {', { status: 200 }),
+      ),
+    };
+    const message = await runWith(key, api, { apply: true }).run().catch(String);
+    expect(message).toBe('Error: GET config/auth: Supabase answered with something that is not JSON');
+  });
+
   it('refuses to set a secret the Apple provider would not use, and writes nothing', async () => {
     const key = await keyFile();
     const api = managementApi({ clientIds: 'com.nettsavings.app' });

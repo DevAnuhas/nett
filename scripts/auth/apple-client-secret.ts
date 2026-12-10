@@ -141,7 +141,10 @@ function managementApi(run: ClientSecretRun): {
     async appleProvider() {
       const response = await run.fetch(`${base}/config/auth`, { method: 'GET', headers });
       if (!response.ok) throw new Error(`GET config/auth: Supabase answered ${response.status}`);
-      const body: unknown = await response.json();
+      // A parse error can quote the answer, which holds the current secret: say only that it was not JSON.
+      const body: unknown = await response.json().catch(() => {
+        throw new Error('GET config/auth: Supabase answered with something that is not JSON');
+      });
       const config =
         typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
       // Only what the plan needs; the rest (the current secret among it) is dropped here.
