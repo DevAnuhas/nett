@@ -40,6 +40,9 @@ const AUTHENTICATED_DEFINERS = new Set([
   'published_merchant_logos',
   // Billing (docs/admin.md): aggregates only, refuses anyone not in nett.admins.
   'admin_billing_snapshot',
+  // Sign in with Apple (docs/sign-in-providers.md §3-4): secret expiries and queue depths only,
+  // refuses anyone not in nett.admins.
+  'admin_sign_in_snapshot',
 ]);
 
 /** Row filter for the copy-insert probe where a trigger would reject the row before RLS sees it. */
@@ -69,7 +72,16 @@ export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   'billing_daily',
   'job_runs',
   'deletion_followups',
+  // Sign in with Apple's secret expiries (auth/apple-schema.test.ts).
+  'key_expiries',
 ]);
+
+/**
+ * Per-owner tables only the system path reaches: an owner_id, RLS forced, no policies and no
+ * privilege for `authenticated`, so the owner can neither read nor write their own rows (each has
+ * its own test). nett.apple_sign_in_tokens: auth/apple-schema.test.ts.
+ */
+export const SYSTEM_OWNER_TABLES: ReadonlySet<string> = new Set(['apple_sign_in_tokens']);
 
 /**
  * Per-owner tables the owner may only read: one select policy, and no insert, update or delete
@@ -88,7 +100,9 @@ export async function catalog(kind: 'BASE TABLE' | 'VIEW'): Promise<string[]> {
   const rows = await testSql()<{ name: string }[]>`
     select table_name as name from information_schema.tables
     where table_schema = 'nett' and table_type = ${kind} order by 1`;
-  return rows.map((r) => r.name).filter((name) => !SYSTEM_TABLES.has(name) && !ADMIN_TABLES.has(name));
+  return rows
+    .map((r) => r.name)
+    .filter((name) => !SYSTEM_TABLES.has(name) && !ADMIN_TABLES.has(name) && !SYSTEM_OWNER_TABLES.has(name));
 }
 
 /** Runs `fn` as the user in its own transaction; returns 'ok' or the error code. */
@@ -125,7 +139,8 @@ export async function rowCounts(owner: TestUser, tables: readonly string[]): Pro
 
 /**
  * Tables without RLS, FORCE RLS, an owner_id column, or select+insert policies. A system table must
- * instead have no owner_id and no policies at all; an owner-read table exactly one policy.
+ * instead have no owner_id and no policies at all; a system-owner table an owner_id and no policies;
+ * an owner-read table exactly one policy.
  */
 export async function rlsFlagViolations(): Promise<string[]> {
   const rows = await testSql()<
@@ -141,6 +156,7 @@ export async function rlsFlagViolations(): Promise<string[]> {
     .filter((r) => {
       if (!r.rls || !r.forced) return true;
       if (SYSTEM_TABLES.has(r.name)) return r.owner_col || r.policies !== 0;
+      if (SYSTEM_OWNER_TABLES.has(r.name)) return !r.owner_col || r.policies !== 0;
       if (ADMIN_TABLES.has(r.name)) return r.owner_col || r.policies !== 1;
       if (OWNER_READ_TABLES.has(r.name)) return !r.owner_col || r.policies !== 1;
       return !r.owner_col || r.policies < 2;

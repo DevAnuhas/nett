@@ -355,7 +355,8 @@ describe('nett.deletion_followups', () => {
 
   it('removes a finished row', async () => {
     const subject = `contact-${crypto.randomUUID()}`;
-    await queued('apple_token', subject, at(0));
+    // Queued in 2099: never due for the Apple job's tests (2002), which claim every due apple_token row.
+    await queued('apple_token', subject, new Date('2099-01-01T00:00:00.000Z'));
     await finishDeletionFollowup(testSql(), 'apple_token', subject);
     await expect(rowOf('apple_token', subject)).resolves.toBeNull();
   });

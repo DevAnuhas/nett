@@ -591,7 +591,7 @@ export async function finishJobRun(
                                ${run.error})`;
 }
 
-/** What a deletion leaves to clean up at a vendor (D-180). Only RevenueCat is built so far. */
+/** What a deletion leaves to clean up at a vendor (D-180). Resend's is not built yet. */
 export type DeletionFollowupKind = 'revenuecat_customer' | 'resend_contact' | 'apple_token';
 
 /** Queues one follow-up (nett.queue_deletion_followup): queuing again starts the row over (created_at, attempts and given_up_at reset). */
@@ -665,4 +665,41 @@ export async function giveUpDeletionFollowup(
   await sql`
     select nett.give_up_deletion_followup(${followup.kind}, ${followup.subject}, ${now}, ${error},
                                           ${followup.createdAt ?? null})`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sign in with Apple (docs/sign-in-providers.md §4, D-186): sealed refresh tokens, written and read
+// on the system path only.
+
+/** A sealed Apple refresh token as kept: whose, for which client id, and the envelope. */
+export interface KeptAppleToken {
+  ownerId: string;
+  clientId: string;
+  envelope: string;
+}
+
+/**
+ * Keeps the owner's sealed Apple refresh token for one client id, replacing the one kept before
+ * (nett.keep_apple_token). Throws for an owner that does not exist (23503).
+ */
+export async function keepAppleToken(sql: Sql, token: KeptAppleToken, now: Date): Promise<void> {
+  if (!isUuid(token.ownerId)) throw new RangeError('keepAppleToken: invalid owner id');
+  await sql`
+    select nett.keep_apple_token(${token.ownerId}, ${token.clientId}, ${token.envelope}, ${now})`;
+}
+
+/**
+ * Before the auth user is deleted: queues an `apple_token` follow-up for every token the owner kept
+ * (nett.queue_apple_token_followups), and returns how many. `signal` withdraws the query.
+ */
+export async function queueAppleTokenFollowups(
+  sql: Sql,
+  ownerId: string,
+  now: Date,
+  opts: { signal?: AbortSignal } = {},
+): Promise<number> {
+  if (!isUuid(ownerId)) throw new RangeError('queueAppleTokenFollowups: invalid owner id');
+  const [row] = await sql<{ queued: number }[]>`
+    select nett.queue_apple_token_followups(${ownerId}, ${now}) as queued`.signal(opts.signal);
+  return row?.queued ?? 0;
 }

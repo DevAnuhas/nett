@@ -175,6 +175,9 @@ export const WORKSPACE_TABLES: Readonly<Record<string, TableReset>> = {
   audit_log: { reset: 'kept', what: 'The activity log' },
   // The subscription as RevenueCat last reported it (docs/billing.md §3): not workspace data.
   entitlements: { reset: 'kept', what: SUBSCRIPTION },
+  // Sealed Sign in with Apple refresh tokens (docs/sign-in-providers.md §4): part of the sign-in,
+  // kept so deleting the account can revoke them; the system path is their only reader and writer.
+  apple_sign_in_tokens: { reset: 'kept', what: SIGN_IN },
 };
 
 /**
@@ -201,6 +204,8 @@ export const WORKSPACE_UNOWNED_TABLES: Readonly<Record<string, string>> = {
   job_runs: 'runs of the hourly jobs: outcome and counts only',
   deletion_followups:
     'what a deleted account left at RevenueCat, Resend or Apple, keyed by its id until cleaned up',
+  // Sign in with Apple (docs/sign-in-providers.md §3, D-185): reached only through security-definer functions.
+  key_expiries: "when Nett's own signing secrets expire: names and dates, no person",
 };
 
 /** What Start over deletes or keeps, in plain words, each once (the confirmation screen's lists). */

@@ -56,6 +56,25 @@ export interface FunctionEnv {
   NETT_BILLING_ENFORCE: boolean;
   /** The `jobs` function's bearer secret, as pg_cron sends it (D-180): 32+ characters. */
   JOBS_SECRET: string | null;
+  /**
+   * The Sign in with Apple key (docs/sign-in-providers.md §5): JSON `{"keyId", "teamId",
+   * "privateKey"}`, the key's 10-character id, the team id and the `.p8` as downloaded. Only the
+   * `jobs` function uses it today (D-180); null when unset or not one.
+   */
+  APPLE_SIGN_IN_KEY: AppleSignInKeyEnv | null;
+  /**
+   * The private keys that open sealed Apple tokens (D-186): JSON `{"<kid>": <P-256 private JWK>}`,
+   * as scripts/auth/apple-seal-keygen.ts writes it. Only the `jobs` function; null when unset or
+   * not one.
+   */
+  APPLE_TOKEN_SEAL_PRIVATE: Readonly<Record<string, JsonWebKey>> | null;
+}
+
+/** APPLE_SIGN_IN_KEY, read (the shape of @nett/server's AppleSignInKey). */
+export interface AppleSignInKeyEnv {
+  keyId: string;
+  teamId: string;
+  privateKeyPem: string;
 }
 
 /** The environment and what is worth one log line at cold start (never a value). */
@@ -125,6 +144,61 @@ function isProjectId(value: string): boolean {
   return /^[A-Za-z0-9_-]{1,40}$/u.test(value);
 }
 
+/** A JSON object's own fields, or null when the text is not one. */
+function jsonObject(value: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+    return Object.fromEntries(Object.entries(parsed));
+  } catch {
+    return null;
+  }
+}
+
+const APPLE_TEN_CHARACTERS = /^[A-Z0-9]{10}$/u;
+const PKCS8_PEM = /-----BEGIN PRIVATE KEY-----[\s\S]+-----END PRIVATE KEY-----/u;
+const BASE64URL = /^[A-Za-z0-9_-]+$/u;
+const SEAL_KID = /^[A-Za-z0-9_-]{1,64}$/u;
+
+/** APPLE_SIGN_IN_KEY: the key id, the team id and a PKCS #8 PEM; the key itself is checked when used. */
+function appleSignInKey(value: string): AppleSignInKeyEnv | null {
+  const fields = jsonObject(value);
+  if (fields === null) return null;
+  const { keyId, teamId, privateKey } = fields;
+  if (typeof keyId !== 'string' || !APPLE_TEN_CHARACTERS.test(keyId)) return null;
+  if (typeof teamId !== 'string' || !APPLE_TEN_CHARACTERS.test(teamId)) return null;
+  if (typeof privateKey !== 'string' || !PKCS8_PEM.test(privateKey)) return null;
+  return { keyId, teamId, privateKeyPem: privateKey };
+}
+
+function isJwkPart(part: unknown): part is string {
+  return typeof part === 'string' && BASE64URL.test(part);
+}
+
+/** One P-256 private JWK, rebuilt with only what opening needs; null when it is not one. */
+function sealPrivateJwk(value: unknown): JsonWebKey | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const fields: Record<string, unknown> = Object.fromEntries(Object.entries(value));
+  if (fields.kty !== 'EC' || fields.crv !== 'P-256') return null;
+  const { x, y, d } = fields;
+  if (!isJwkPart(x) || !isJwkPart(y) || !isJwkPart(d)) return null;
+  return { kty: 'EC', crv: 'P-256', x, y, d };
+}
+
+/** APPLE_TOKEN_SEAL_PRIVATE: at least one key id, each a P-256 private JWK. */
+function sealPrivateKeys(value: string): Readonly<Record<string, JsonWebKey>> | null {
+  const fields = jsonObject(value);
+  if (fields === null) return null;
+  // Entries, not assignments: a key id such as `__proto__` stays a key id, never the prototype.
+  const keys: [string, JsonWebKey][] = [];
+  for (const [kid, field] of Object.entries(fields)) {
+    const jwk = sealPrivateJwk(field);
+    if (!SEAL_KID.test(kid) || jwk === null) return null;
+    keys.push([kid, jwk]);
+  }
+  return keys.length === 0 ? null : Object.fromEntries(keys);
+}
+
 /** One address: something@domain, no spaces. The demo sign-in still checks it is the demo. */
 function isEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value);
@@ -159,12 +233,18 @@ export function parseFunctionEnv(get: (name: string) => string | undefined): Par
     return null;
   }
 
+  /** An optional variable only one function uses, parsed: invalid reads as unset, with one warning. */
+  function optionalParsed<T>(name: string, parse: (v: string) => T | null): T | null {
+    const value = read(name);
+    if (value === null) return null;
+    const parsed = parse(value);
+    if (parsed === null) warnings.push(`${name} is set but is not valid; read as unset`);
+    return parsed;
+  }
+
   /** An optional variable only one function uses: invalid reads as unset, with one warning. */
   function optionalChecked(name: string, valid: (v: string) => boolean): string | null {
-    const value = read(name);
-    if (value === null || valid(value)) return value;
-    warnings.push(`${name} is set but is not valid; read as unset`);
-    return null;
+    return optionalParsed(name, (value) => (valid(value) ? value : null));
   }
 
   function billingEnforced(): boolean {
@@ -190,6 +270,8 @@ export function parseFunctionEnv(get: (name: string) => string | undefined): Par
     REVENUECAT_PROJECT_ID: optionalChecked('REVENUECAT_PROJECT_ID', isProjectId),
     NETT_BILLING_ENFORCE: billingEnforced(),
     JOBS_SECRET: optionalChecked('JOBS_SECRET', isSecret),
+    APPLE_SIGN_IN_KEY: optionalParsed('APPLE_SIGN_IN_KEY', appleSignInKey),
+    APPLE_TOKEN_SEAL_PRIVATE: optionalParsed('APPLE_TOKEN_SEAL_PRIVATE', sealPrivateKeys),
   };
   return { env, warnings };
 }
