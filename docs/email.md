@@ -243,6 +243,15 @@ Resend's free plan allows 100 transactional emails a day, sign-in mail and the n
 
 Days are UTC days, as Resend counts its quota. A send is counted when it is reserved, before Resend is asked; one Resend refused is given back, one whose answer was lost stays counted (D-189).
 
+### Before news goes live
+
+Before `NEWS_SIGNUP_OPEN` or the onboarding box is switched on:
+
+1. **Auth confirms addresses.** `GET https://<project ref>.supabase.co/auth/v1/settings` shows `mailer_autoconfirm: false` (read so on 10 Dec 2026). Consent, the footer merge and confirm-to-account trust `email_confirmed_at` (D-188).
+2. **Resend for real:** one contact created, one email sent and one webhook delivery received, to a test address, with the `banks` and `setup` contact properties created first.
+3. **The welcome and the confirmation** read well in Gmail and Outlook, light and dark.
+4. **The footer form** is behind Turnstile (the site's slice; it needs a Turnstile key).
+
 ### DNS
 
 Each sending subdomain gets the records Resend issues (DKIM on `resend._domainkey.<sub>`, the return path on `send.<sub>`). The apex MX belongs to Cloudflare Email Routing. `_dmarc` starts at `p=none` and tightens once every source passes. Both senders are also registered with Apple (Sign in with Apple for Email Communication), or mail to "Hide my email" addresses is dropped.
