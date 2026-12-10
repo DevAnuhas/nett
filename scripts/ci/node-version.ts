@@ -1,0 +1,104 @@
+/**
+ * The Node that CI runs on. `.nvmrc` pins one exact version, which actions/setup-node installs in
+ * every job that runs Node tooling (.github/actions/setup), and that version must satisfy
+ * package.json's `engines.node`, the floor the code needs (Promise.try, for one). Vitest, Next,
+ * Playwright and TypeScript's tsc start with `#!/usr/bin/env node`: without the pin they run on
+ * whatever Node the runner image ships. nodeProblems is pure; the setup action runs this file.
+ *
+ * Usage: node scripts/ci/node-version.ts (after setup-node). Exits 1 with each problem. Node runs
+ * it as TypeScript from 22.18 and 23.6 on; an older Node refuses the file, which fails the step too.
+ */
+import { readFile } from 'node:fs/promises';
+import { errorAnnotation } from './annotations.ts';
+
+const ANNOTATION_TITLE = 'Node version';
+
+/** What the check reads, each from its one place. */
+export interface NodeFacts {
+  /** package.json's engines.node: ">=24". */
+  readonly engines: string;
+  /** .nvmrc's one exact version: "24.24.0". */
+  readonly pin: string;
+  /** The Node running now: process.versions.node. */
+  readonly running: string;
+  /** In GitHub Actions, where setup-node has installed the pin. */
+  readonly ci: boolean;
+}
+
+/** "24.24.0" → [24, 24, 0]; "24" → [24, 0, 0]. */
+function numbers(version: string): [number, number, number] {
+  const [major = 0, minor = 0, patch = 0] = version.split('.').map(Number);
+  return [major, minor, patch];
+}
+
+/** Whether `version` is at or above `floor`, each as major[.minor[.patch]], compared part by part. */
+function atLeast(version: string, floor: string): boolean {
+  const have = numbers(version);
+  const need = numbers(floor);
+  for (let index = 0; index < 3; index += 1) {
+    if (have[index] !== need[index]) return (have[index] ?? 0) > (need[index] ?? 0);
+  }
+  return true;
+}
+
+/**
+ * What is wrong with this Node, if anything, each in one sentence: the running Node below the
+ * engines floor; the pin not one exact version, or below the floor; and in CI, where setup-node
+ * has run, the running Node not the pin (the image's own Node came through).
+ */
+export function nodeProblems({ engines, pin, running, ci }: NodeFacts): string[] {
+  const floor = /^>=\s*(?<floor>\d+(?:\.\d+){0,2})$/u.exec(engines)?.groups?.floor;
+  if (floor === undefined) return [`engines.node "${engines}" is not ">=<version>", the one form this reads`];
+  const problems: string[] = [];
+  if (!/^\d+\.\d+\.\d+$/u.test(pin)) {
+    problems.push(`.nvmrc "${pin}" is not one exact version (major.minor.patch)`);
+  } else if (!atLeast(pin, floor)) {
+    problems.push(`.nvmrc pins ${pin}, below engines ${engines}`);
+  }
+  if (!atLeast(running, floor)) problems.push(`Node ${running} is below engines ${engines}`);
+  if (ci && running !== pin) problems.push(`CI runs Node ${running}, not the ${pin} that .nvmrc pins`);
+  return problems;
+}
+
+/** package.json's engines.node, or "" when it has none. */
+export function enginesNode(manifest: unknown): string {
+  const engines: unknown =
+    typeof manifest === 'object' && manifest !== null ? Reflect.get(manifest, 'engines') : undefined;
+  const node: unknown =
+    typeof engines === 'object' && engines !== null ? Reflect.get(engines, 'node') : undefined;
+  return typeof node === 'string' ? node : '';
+}
+
+function write(line: string): void {
+  process.stdout.write(`${line}\n`);
+}
+
+async function main(): Promise<number> {
+  const root = new URL('../../', import.meta.url);
+  const manifest: unknown = JSON.parse(await readFile(new URL('package.json', root), 'utf8'));
+  const engines = enginesNode(manifest);
+  const nvmrc = await readFile(new URL('.nvmrc', root), 'utf8');
+  const pin = nvmrc.trim();
+  const running = process.versions.node;
+  write(`Node ${running} (.nvmrc ${pin}, engines ${engines})`);
+  const problems = nodeProblems({ engines, pin, running, ci: process.env.GITHUB_ACTIONS === 'true' });
+  for (const problem of problems) write(errorAnnotation(ANNOTATION_TITLE, problem));
+  return problems.length === 0 ? 0 : 1;
+}
+
+// Every Node that can run this file as TypeScript (22.18 and 23.6 on) has import.meta.main.
+if (import.meta.main) {
+  try {
+    // oxlint-disable-next-line node/no-top-level-await -- a CLI entrypoint, never loaded with require()
+    process.exitCode = await main();
+  } catch (error) {
+    // Fail closed: a check that cannot read its files must not pass.
+    write(
+      errorAnnotation(
+        ANNOTATION_TITLE,
+        `could not check: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+    );
+    process.exitCode = 1;
+  }
+}
