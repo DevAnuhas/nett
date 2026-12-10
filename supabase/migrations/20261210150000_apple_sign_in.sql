@@ -18,8 +18,9 @@
 --
 -- nett.key_expiries: when Nett's own signing secrets expire (today the web's Apple client secret,
 -- `apple.web_client_secret`), for the admin panel's Keys page, which warns 30 and 7 days ahead
--- (D-185). Names and dates only. Written on the system path (the renewal script, through the
--- Management API's SQL endpoint), read by admins through nett.admin_sign_in_snapshot().
+-- (D-185). Names and dates only. Written only by the renewal script, as postgres through the
+-- Management API's SQL endpoint (no runtime role may), read by admins through
+-- nett.admin_sign_in_snapshot().
 
 do $$
 begin
@@ -143,9 +144,12 @@ revoke all on function nett.keep_apple_token(uuid, text, text, timestamptz),
   nett.admin_sign_in_snapshot(timestamptz)
   from public, anon, authenticated;
 grant execute on function nett.keep_apple_token(uuid, text, text, timestamptz),
-  nett.queue_apple_token_followups(uuid, timestamptz),
-  nett.record_key_expiry(text, timestamptz, timestamptz)
+  nett.queue_apple_token_followups(uuid, timestamptz)
   to nett_app, service_role;
+-- Only the renewal script records an expiry, as postgres (the owner) through the Management API's SQL
+-- endpoint: no runtime role may, so nothing running in production can move a warning's date.
+revoke all on function nett.record_key_expiry(text, timestamptz, timestamptz) from nett_app, service_role;
+grant execute on function nett.record_key_expiry(text, timestamptz, timestamptz) to postgres;
 -- Admins call the snapshot as themselves (the web's admin route, through withUser), like billing's.
 grant execute on function nett.admin_sign_in_snapshot(timestamptz) to authenticated, service_role;
 

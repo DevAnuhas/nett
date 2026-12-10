@@ -1937,7 +1937,7 @@ Apple's revocation (App Store 5.1.1(v)) needs a refresh token, and Supabase keep
 - **150 days**, inside Apple's six months, leaving a month between the admin panel's first warning and the end of Apple's limit.
 - **The expiry is recorded through the Management API's SQL endpoint**, in the same `--apply` run, with bound values, after Supabase took the secret. This is the simpler safe choice: the owner's token is already in hand for the secret, and a separate step for the owner would be one that can be forgotten, leaving the admin panel's warning wrong. If the call fails, the script prints the one SQL line to run. The secret is set first, because an expiry recorded for a secret Supabase never took would hide the real one's.
 - **It refuses to set a secret the provider would not use:** when the Apple provider's first client id is not the Services ID (Supabase uses the first for the web flow).
-- **`nett.key_expiries` holds names and dates only.** The admin panel reads it through `nett.admin_sign_in_snapshot()`, which works out each warning (`expired`, `within_7_days`, `within_30_days`) from one clock, and shows the Apple revocation queue's depth beside it.
+- **`nett.key_expiries` holds names and dates only, and only the renewal script writes it** (as postgres, through the Management API): no runtime role may call `nett.record_key_expiry`, so nothing running in production can move a warning's date. The admin panel reads it through `nett.admin_sign_in_snapshot()`, which works out each warning (`expired`, `within_7_days`, `within_30_days`) from one clock, and shows the Apple revocation queue's depth beside it.
 
 ## D-200 The `apple_token` follow-up names its owner, and the tokens stay until the account's cascade
 

@@ -181,10 +181,22 @@ describe('nett.apple_sign_in_tokens', () => {
              has_table_privilege('service_role', 'nett.apple_sign_in_tokens', 'select, insert, update, delete') as service
       from unnest(array[
         'nett.keep_apple_token(uuid, text, text, timestamptz)',
-        'nett.queue_apple_token_followups(uuid, timestamptz)',
-        'nett.record_key_expiry(text, timestamptz, timestamptz)'
+        'nett.queue_apple_token_followups(uuid, timestamptz)'
       ]) f`;
     expect(row).toStrictEqual({ fns: true, table: false, service: false });
+  });
+
+  it('lets no runtime or app role record a key expiry: only the renewal script, as postgres', async () => {
+    const roles = ['nett_app', 'service_role', 'authenticated', 'anon'];
+    const rows = await testSql()<{ role: string; may: boolean }[]>`
+      select r as role, has_function_privilege(r, 'nett.record_key_expiry(text, timestamptz, timestamptz)', 'execute') as may
+      from unnest(${roles}::text[]) r`;
+    const [script] = await testSql()<{ may: boolean }[]>`
+      select has_function_privilege('postgres', 'nett.record_key_expiry(text, timestamptz, timestamptz)', 'execute') as may`;
+    expect({ others: rows.filter((r) => r.may).map((r) => r.role), postgres: script?.may }).toStrictEqual({
+      others: [],
+      postgres: true,
+    });
   });
 
   it('survives Start over, which says the sign-in is kept', async () => {
