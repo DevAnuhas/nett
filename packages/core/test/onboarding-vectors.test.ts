@@ -8,7 +8,6 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import {
   ONBOARDING_VECTORS_FILE,
-  oxfmtJson,
   renderOnboardingVectors,
   wrongVectors,
 } from '../../../scripts/export-onboarding-vectors.ts';
@@ -73,36 +72,6 @@ describe('the export script', () => {
     for (const today of ['2027-02-28T12:00:00', '2027-02-28', '2027-02-28T06:30:00Z', 'soon']) {
       expect(wrongVectors([{ ...first(), today }])).toStrictEqual([expect.stringContaining('today must be')]);
     }
-  });
-});
-
-/** One list of `n` x's under key `k`: a line of 2 + 5 + 2 + n + 2 columns, plus a comma when not last. */
-const xs = (n: number) => ['x'.repeat(n)];
-
-/** Each layout was checked against oxfmt 0.81.0 itself: the fixture must pass `bun run fmt:check` as written. */
-describe('oxfmtJson: JSON laid out as oxfmt lays it out', () => {
-  it('opens every object over several lines, as JSON.stringify does', () => {
-    expect(oxfmtJson({ a: { b: 1, c: 'two', d: null } })).toBe(
-      JSON.stringify({ a: { b: 1, c: 'two', d: null } }, null, 2),
-    );
-  });
-
-  it('writes empty lists and objects closed', () => {
-    expect(oxfmtJson({ list: [], object: {} })).toBe('{\n  "list": [],\n  "object": {}\n}');
-  });
-
-  it('keeps a list of plain values on one line up to 110 columns, its comma included', () => {
-    expect(oxfmtJson({ k: xs(98), z: 1 })).toBe(`{\n  "k": ["${'x'.repeat(98)}"],\n  "z": 1\n}`);
-    expect(oxfmtJson({ k: xs(99) })).toBe(`{\n  "k": ["${'x'.repeat(99)}"]\n}`);
-  });
-
-  it('opens a list of plain values that would run past 110 columns', () => {
-    expect(oxfmtJson({ k: xs(99), z: 1 })).toBe(`{\n  "k": [\n    "${'x'.repeat(99)}"\n  ],\n  "z": 1\n}`);
-    expect(oxfmtJson({ k: xs(100) })).toBe(`{\n  "k": [\n    "${'x'.repeat(100)}"\n  ]\n}`);
-  });
-
-  it('opens a list that holds an object, even a short one', () => {
-    expect(oxfmtJson({ k: [1, { a: 1 }] })).toBe('{\n  "k": [\n    1,\n    {\n      "a": 1\n    }\n  ]\n}');
   });
 });
 

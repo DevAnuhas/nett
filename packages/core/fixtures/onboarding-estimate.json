@@ -4,7 +4,10 @@
       "why": "payday 29 in a common February is the 28th, and today is that payday",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 29,
         "salary": {
           "minor": 15000000,
@@ -60,7 +63,10 @@
       "why": "payday 30 in a common February is the 28th: the day before it",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 30,
         "salary": {
           "minor": 15000000,
@@ -116,7 +122,10 @@
       "why": "payday 31 in a common February is the 28th: mid-month it is the next payday",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 31,
         "salary": {
           "minor": 15000000,
@@ -172,7 +181,10 @@
       "why": "payday 31 the day after a common February’s: the cycle runs from the 28th",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 31,
         "salary": {
           "minor": 15000000,
@@ -228,7 +240,10 @@
       "why": "payday 29 in a leap February is the 29th itself: the 28th is the day before it",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 29,
         "salary": {
           "minor": 15000000,
@@ -284,7 +299,10 @@
       "why": "payday 30 in a leap February is the 29th: the day after it",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 30,
         "salary": {
           "minor": 15000000,
@@ -340,7 +358,10 @@
       "why": "payday 31 in a leap February is the 29th, and today is that payday",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 31,
         "salary": {
           "minor": 15000000,
@@ -396,7 +417,10 @@
       "why": "payday 31 in a 30-day month is the 30th: it is the next payday",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 31,
         "salary": {
           "minor": 15000000,
@@ -452,7 +476,10 @@
       "why": "payday 31 in a 30-day month: today is the 30th, that payday",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 31,
         "salary": {
           "minor": 15000000,
@@ -508,7 +535,10 @@
       "why": "today is payday: only the rounding is assumed spent",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -564,7 +594,10 @@
       "why": "the day before payday",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -620,7 +653,10 @@
       "why": "the day after payday",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -676,7 +712,10 @@
       "why": "mid-cycle the share is the whole cycle’s, not the days left’s",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -732,7 +771,10 @@
       "why": "payday 1 on the last day of a month",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 1,
         "salary": {
           "minor": 15000000,
@@ -788,7 +830,10 @@
       "why": "across the end of a year",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -844,7 +889,9 @@
       "why": "payments more than the salary: a negative leftover shows 0",
       "picture": {
         "version": 1,
-        "institutions": ["hnb"],
+        "institutions": [
+          "hnb"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -895,7 +942,9 @@
       "why": "payments and savings that take the whole salary leave nothing",
       "picture": {
         "version": 1,
-        "institutions": ["hnb"],
+        "institutions": [
+          "hnb"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -946,7 +995,9 @@
       "why": "savings at 100 % of a salary in whole rupees leave nothing",
       "picture": {
         "version": 1,
-        "institutions": ["hnb"],
+        "institutions": [
+          "hnb"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -986,7 +1037,9 @@
       "why": "savings at 100 % round down to the rupee, so a salary’s cents are left, too few for a rupee a day",
       "picture": {
         "version": 1,
-        "institutions": ["hnb"],
+        "institutions": [
+          "hnb"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000050,
@@ -1026,7 +1079,9 @@
       "why": "savings fixed at the whole salary, with a bill on top",
       "picture": {
         "version": 1,
-        "institutions": ["hnb"],
+        "institutions": [
+          "hnb"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -1077,7 +1132,9 @@
       "why": "a percent of a salary with cents rounds down to the rupee",
       "picture": {
         "version": 1,
-        "institutions": ["hnb"],
+        "institutions": [
+          "hnb"
+        ],
         "payday": 25,
         "salary": {
           "minor": 12345678,
@@ -1125,7 +1182,9 @@
       "why": "a leftover too small for a rupee a day",
       "picture": {
         "version": 1,
-        "institutions": ["hnb"],
+        "institutions": [
+          "hnb"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -1202,7 +1261,9 @@
       "why": "every kind of payment, one kind twice, and fixed savings",
       "picture": {
         "version": 1,
-        "institutions": ["hnb"],
+        "institutions": [
+          "hnb"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -1285,7 +1346,9 @@
       "why": "the largest salary, nothing paid monthly",
       "picture": {
         "version": 1,
-        "institutions": ["boc"],
+        "institutions": [
+          "boc"
+        ],
         "payday": 1,
         "salary": {
           "minor": 10000000000,
@@ -1319,7 +1382,9 @@
       "why": "the largest amounts: twenty monthly items at the largest amount each",
       "picture": {
         "version": 1,
-        "institutions": ["boc"],
+        "institutions": [
+          "boc"
+        ],
         "payday": 1,
         "salary": {
           "minor": 10000000000,
@@ -1514,7 +1579,10 @@
       "why": "midnight in Colombo: Colombo’s date counts, though in UTC it is still the day before",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -1570,7 +1638,10 @@
       "why": "a millisecond before midnight in Colombo is still the day before payday",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -1626,7 +1697,10 @@
       "why": "the same moment read in UTC is the day before payday",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -1682,7 +1756,10 @@
       "why": "a zone behind UTC: still the evening before payday in New York",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -1738,7 +1815,10 @@
       "why": "a zone far ahead of UTC: already payday in Kiritimati",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -1794,7 +1874,10 @@
       "why": "a time zone the device does not know reads as Colombo",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": {
           "minor": 15000000,
@@ -1850,7 +1933,10 @@
       "why": "no salary: no figure",
       "picture": {
         "version": 1,
-        "institutions": ["boc", "frimi"],
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
         "payday": 25,
         "salary": null,
         "monthly": [
