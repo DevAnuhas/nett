@@ -1,6 +1,8 @@
 /**
- * A statement file as a table, whatever its container: spreadsheets and CSV now; PDF text joins
- * here (docs/learned-formats.md §7). Asynchronous because PDF reading is. Never throws.
+ * A statement file as a table, whatever its container (docs/learned-formats.md §7): spreadsheets
+ * and CSV. A PDF is refused here exactly as before: it is opened only by `readPdfStatementTable`
+ * (read-pdf.ts), which only the PDF function imports, so nothing else carries PDF.js (§7.1).
+ * Never throws.
  */
 import type { TableResult } from './table.ts';
 import { isPdf, readSpreadsheetTable } from './table.ts';

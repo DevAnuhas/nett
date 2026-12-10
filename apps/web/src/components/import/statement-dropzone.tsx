@@ -4,6 +4,7 @@ import { useActionState, useCallback, useState, useTransition } from 'react';
 import { ConfirmSheet } from '@/components/nett/confirm/confirm-sheet';
 import { importStatementAction } from '@/lib/actions/imports';
 import { checkStatementFile } from '@/lib/import/statement-file';
+import type { StatementFiles } from '@/lib/import/statement-file';
 import { useFileDrop } from '@/lib/import/use-file-drop';
 import { cn } from '@/lib/utils';
 import { ImportProblem } from './import-problem';
@@ -20,6 +21,8 @@ type Step = Extract<Awaited<ReturnType<ImportAction>>, { ok: true }>['data'];
 
 interface StatementDropzoneProps {
   initialProblem: Problem;
+  /** Whether PDFs are taken: while learning is on, or with a saved PDF layout (the server says). */
+  files: StatementFiles;
   importAction?: ImportAction;
   /** The upload came back with a step: choose the account, or learn the file's layout. */
   onStep?: (file: File, step: Step) => void;
@@ -31,6 +34,7 @@ interface StatementDropzoneProps {
  */
 export function StatementDropzone({
   initialProblem,
+  files,
   importAction = importStatementAction,
   onStep,
 }: StatementDropzoneProps) {
@@ -51,17 +55,20 @@ export function StatementDropzone({
   const [serverProblem, send, uploading] = useActionState(upload, null);
   const [, startTransition] = useTransition();
 
-  const start = useCallback((picked: File) => {
-    const check = checkStatementFile(picked.name, picked.size);
-    if (!check.ok) {
-      setFile(null);
-      setLocalProblem({ title: 'Not a statement export', message: check.message });
-      return;
-    }
-    setLocalProblem(null);
-    setFile(picked);
-    setConfirming(true);
-  }, []);
+  const start = useCallback(
+    (picked: File) => {
+      const check = checkStatementFile(picked.name, picked.size, files);
+      if (!check.ok) {
+        setFile(null);
+        setLocalProblem({ title: 'Not a statement export', message: check.message });
+        return;
+      }
+      setLocalProblem(null);
+      setFile(picked);
+      setConfirming(true);
+    },
+    [files],
+  );
   const handleConfirm = useCallback(async () => {
     if (file === null) return;
     const data = new FormData();
@@ -99,10 +106,12 @@ export function StatementDropzone({
             )}
           </p>
           <p className="text-muted-foreground">
-            ComBank CSV or Sampath XLSX, up to 5 MB. One account per file.
+            {files.pdf
+              ? 'A CSV, XLSX or PDF statement, up to 5 MB. One account per file.'
+              : 'ComBank CSV or Sampath XLSX, up to 5 MB. One account per file.'}
           </p>
         </div>
-        <StatementFileButton dragging={dragging} onFile={start} />
+        <StatementFileButton dragging={dragging} files={files} onFile={start} />
       </div>
       {problem === null ? null : <ImportProblem title={problem.title} message={problem.message} />}
       <ConfirmSheet

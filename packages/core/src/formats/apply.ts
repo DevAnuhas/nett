@@ -1,3 +1,4 @@
+// oxlint-disable import/max-dependencies -- apply ties cells, dates, orientation and the page-break checks together
 /**
  * Apply: a saved template reads a statement file, deterministically, with no model
  * (docs/learned-formats.md §1, §3.2). The output is a `ParsedStatement` exactly as a plug-in returns
@@ -5,32 +6,37 @@
  * what the file prints for its opening, closing, totals and period. Pure, never throws.
  */
 import type { Currency, Minor, ParsedStatement, StatementRow } from '../types.ts';
-import { parseStatementDate } from '../parsers/shared/dates.ts';
 import { cellText } from '../parsers/shared/sheet.ts';
 import { derivedClosing, derivedOpening, periodOf } from '../parsers/shared/statement.ts';
 import {
+  balanceOf,
+  description,
+  hasAmount,
+  printedSums,
   readAccountNumber,
   readCurrencyCode,
   readMarkedAmount,
+  signedAmount,
   signedByMarker,
   startsWithLabel,
   valueForLabel,
 } from './cells.ts';
+import type { BalanceLine } from './breaks.ts';
+import type { Since } from './cells.ts';
+import { checkSkips, linesOf, markedAsTotal } from './breaks.ts';
 import { failure } from './checks.ts';
 import type { FormatFailure } from './checks.ts';
-import { inferDateFormat, onlyFormatReading, readDate } from './dates.ts';
+import { inferDateFormat, onlyFormatReading, PERIOD_SPLIT, readDate, readPeriod } from './dates.ts';
 import { cardDirectionQuestion, decideOrientation } from './orientation.ts';
 import type { PrintedBalance, PrintedBalances, StatementAccountKind } from './orientation.ts';
 import type { DateFormat, DateOrder } from './dates.ts';
-import type { StatementTemplate, TemplateAmount, TemplateDraft } from './statement-template.ts';
+import type { StatementTemplate, TemplateDraft } from './statement-template.ts';
 import type { Cell, StatementTable } from './table.ts';
-import { isBlankRow, rowLabels } from './table.ts';
+import { isBlankRow, locateHeader, rowLabels } from './table.ts';
 
-/** A template's header must be among the first rows of a sheet. */
-export const HEADER_SEARCH_ROWS = 60;
+export { HEADER_SEARCH_ROWS, locateHeader } from './table.ts';
 
 const HAS_DIGIT = /\p{Nd}/u;
-const PERIOD_SPLIT = /\s+(?:to|until|-|–|—)\s+/iu;
 
 export interface ApplyFacts {
   /** Rows of the table that carry an amount: the file's own count. */
@@ -92,27 +98,6 @@ function sameLabels(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
-/** The first row equal to the header, within the first HEADER_SEARCH_ROWS rows of any sheet. */
-export function locateHeader(
-  header: readonly string[],
-  table: StatementTable,
-): { sheet: number; row: number } | null {
-  for (const [sheet, rows] of table.sheets.entries()) {
-    const at = rows.slice(0, HEADER_SEARCH_ROWS).findIndex((r) => sameLabels(rowLabels(r), header));
-    if (at !== -1) return { sheet, row: at };
-  }
-  return null;
-}
-
-function amountColumns(amount: TemplateAmount): number[] {
-  if (amount.style === 'debit_credit') return [amount.out, amount.in];
-  return [amount.column];
-}
-
-function hasAmount(cells: readonly Cell[], draft: TemplateDraft): boolean {
-  return amountColumns(draft.amount).some((c) => cellText(cells[c]) !== '');
-}
-
 /** A row that ends the table: it starts with an end marker and has no date in the date column. */
 function isEnd(cells: readonly Cell[], draft: TemplateDraft): boolean {
   const first = cells.find((c) => cellText(c) !== '');
@@ -121,10 +106,22 @@ function isEnd(cells: readonly Cell[], draft: TemplateDraft): boolean {
   return !dated && draft.endMarkers.some((m) => startsWithLabel(first, m));
 }
 
+/** A row with an amount and something in its date column: what a payment after an end marker looks like. */
+function looksDatedPayment(cells: readonly Cell[], draft: TemplateDraft): boolean {
+  const date = cells[draft.columns.date];
+  return (typeof date === 'number' || HAS_DIGIT.test(cellText(date))) && hasAmount(cells, draft);
+}
+
+/**
+ * The table's rows: from the header to the first end marker no dated payment follows. An end
+ * marker with payments after it ('Total for page 1') stays inside, a page total to check (§4).
+ */
 function regionOf(draft: TemplateDraft, table: StatementTable, at: { sheet: number; row: number }): Region {
   const all = table.sheets[at.sheet] ?? [];
   const after = all.slice(at.row + 1);
-  const end = after.findIndex((cells) => isEnd(cells, draft));
+  const end = after.findIndex(
+    (cells, i) => isEnd(cells, draft) && !after.slice(i + 1).some((later) => looksDatedPayment(later, draft)),
+  );
   const body = end === -1 ? after : after.slice(0, end);
   return {
     sheet: at.sheet,
@@ -231,10 +228,16 @@ function valueFormatOf(
 function inferFormats(
   draft: TemplateDraft,
   region: Region,
-  read: { date1904: boolean; dateOrder: DateOrder | null },
+  read: { date1904: boolean; dateOrder: DateOrder | null; pageTotals: ReadonlySet<number> },
 ): { dateFormat: DateFormat; valueDateFormat: DateFormat | null } {
   const { date1904 } = read;
-  const moving = region.rows.filter((r) => hasAmount(r.cells, draft) && !isSummaryRow(r.cells, draft));
+  // A page total (nothing like a date, and a total's label or the PDF reader's mark) can't tell
+  // the format; any other row is read, and a date column without dates fails here.
+  const pageTotalLike = (r: TableRow) =>
+    !looksDatedPayment(r.cells, draft) && markedAsTotal(r, draft, read.pageTotals);
+  const moving = region.rows.filter(
+    (r) => hasAmount(r.cells, draft) && !isSummaryRow(r.cells, draft) && !pageTotalLike(r),
+  );
   const { valueDate } = draft.columns;
   const values =
     valueDate === null ? [] : moving.map((r) => r.cells[valueDate] ?? null).filter((c) => cellText(c) !== '');
@@ -255,77 +258,6 @@ function currencyOf(
   const code = label === null ? null : valueForLabel(around, label, readCurrencyCode);
   if (code === null) fail(failure('currency', 'Nett couldn’t find which currency this statement is in.'));
   return code;
-}
-
-function debitCredit(
-  cells: readonly Cell[],
-  amount: Extract<TemplateAmount, { style: 'debit_credit' }>,
-  currency: Currency,
-): Minor | null {
-  const side = (column: number): number | null => {
-    if (cellText(cells[column]) === '') return 0;
-    const read = readMarkedAmount(cells[column], currency);
-    return read === null ? null : Math.abs(read.value);
-  };
-  if (cellText(cells[amount.out]) === '' && cellText(cells[amount.in]) === '') return null;
-  const out = side(amount.out);
-  const into = side(amount.in);
-  return out === null || into === null ? null : into - out;
-}
-
-function typed(
-  cells: readonly Cell[],
-  amount: Extract<TemplateAmount, { style: 'typed' }>,
-  currency: Currency,
-): Minor | null {
-  const read = readMarkedAmount(cells[amount.column], currency);
-  if (read === null) return null;
-  const type = cellText(cells[amount.type]).toUpperCase().replace(/\.$/u, '');
-  if (type === '') return signedByMarker(read);
-  if (amount.outMarkers.includes(type)) return -Math.abs(read.value);
-  if (amount.inMarkers.includes(type)) return Math.abs(read.value);
-  return null;
-}
-
-/** The row's money for the place, by the template's amount style: + in, - out. */
-function signedAmount(cells: readonly Cell[], amount: TemplateAmount, currency: Currency): Minor | null {
-  switch (amount.style) {
-    case 'signed': {
-      const read = readMarkedAmount(cells[amount.column], currency);
-      if (read === null) return null;
-      const value = signedByMarker(read);
-      return read.marker === null && amount.negativeMeans === 'in' ? -value : value;
-    }
-    case 'debit_credit': {
-      return debitCredit(cells, amount, currency);
-    }
-    case 'typed': {
-      return typed(cells, amount, currency);
-    }
-    default: {
-      throw new TypeError('unknown amount style');
-    }
-  }
-}
-
-function balanceOf(
-  cells: readonly Cell[],
-  template: StatementTemplate,
-  currency: Currency,
-): Minor | null | 'bad' {
-  const { balance } = template.columns;
-  if (balance === null || cellText(cells[balance]) === '') return null;
-  const read = readMarkedAmount(cells[balance], currency);
-  if (read === null) return 'bad';
-  if (read.marker !== null) return signedByMarker(read);
-  return template.balanceIsOwed ? -read.value : read.value;
-}
-
-function description(cells: readonly Cell[], template: StatementTemplate): string {
-  return template.columns.description
-    .map((c) => cellText(cells[c]))
-    .filter((t) => t !== '')
-    .join(' ');
 }
 
 function rowText(cells: readonly Cell[]): string {
@@ -349,6 +281,17 @@ interface ReadRows {
   summaryRows: number;
   openingRow: Minor | null;
   closingRow: Minor | null;
+  balanceLines: BalanceLine[];
+  /** Lines skipped (balance lines, page totals, summary lines), each by payments read before it. */
+  skippedBefore: number[];
+}
+
+interface ReadContext {
+  currency: Currency;
+  date1904: boolean;
+  /** PDF only: 1-based lines the reader couldn't cut cleanly, and lines it marked page totals. */
+  unclear: ReadonlySet<number>;
+  pageTotals: ReadonlySet<number>;
 }
 
 /**
@@ -416,24 +359,83 @@ function transaction(
  * A row with no amount: words only continue the description of the row above; an empty row is
  * nothing; anything else (a date or a balance without an amount) is held, never skipped.
  */
-function quietRow(
-  row: TableRow,
-  template: StatementTemplate,
-  ctx: { currency: Currency; date1904: boolean },
-  last: StatementRow | undefined,
-): void {
+/**
+ * A row with no amount: words only continue the description of the row above; an empty row is
+ * nothing; a balance is a balance line, checked later against the running balance (§4); anything
+ * else (a date without an amount) is held, never skipped.
+ */
+function quietRow(row: TableRow, template: StatementTemplate, ctx: ReadContext, out: ReadRows): void {
+  const balance = balanceOf(row.cells, template, ctx.currency);
+  if (balance === 'bad') unread(row, 'has a balance Nett can’t read');
+  if (balance !== null) {
+    out.balanceLines.push({ line: row.line, balance, before: out.rows.length });
+    out.skippedBefore.push(out.rows.length);
+    return;
+  }
   const dated = readDate(row.cells[template.columns.date], template.dateFormat, ctx.date1904) !== null;
-  const balanced = balanceOf(row.cells, template, ctx.currency) !== null;
   const text = description(row.cells, template);
-  if (dated || balanced || (text !== '' && last === undefined)) unread(row, 'has no amount Nett can read');
+  const last = out.rows.at(-1);
+  if (dated || (text !== '' && last === undefined)) unread(row, 'has no amount Nett can read');
   if (text !== '' && last !== undefined) last.description = `${last.description} ${text}`.trim();
 }
 
-function readRows(
-  region: Region,
+/**
+ * A page total (§4): no date, a total's label or an end marker (or a line the PDF reader marked),
+ * and exactly the sums of two or more payments since the last, or of one when it prints the
+ * running balance (checked with the balance lines). True when it was one, and skipped.
+ */
+function pageTotal(
+  row: TableRow,
   template: StatementTemplate,
-  ctx: { currency: Currency; date1904: boolean },
-): ReadRows {
+  ctx: ReadContext,
+  at: { out: ReadRows; since: Since; rest: readonly TableRow[] },
+): boolean {
+  if (readDate(row.cells[template.columns.date], template.dateFormat, ctx.date1904) !== null) return false;
+  if (!markedAsTotal(row, template, ctx.pageTotals)) return false;
+  const { out, since } = at;
+  const sums = printedSums(row.cells, template, ctx.currency);
+  const balance = balanceOf(row.cells, template, ctx.currency);
+  if (sums === null || balance === 'bad') return false;
+  const matches =
+    template.amount.style === 'debit_credit'
+      ? sums.out === since.out && sums.in === since.in
+      : sums.net === since.net;
+  const enough = since.count >= 2 || (since.count === 1 && balance !== null);
+  if (!matches || !enough) {
+    // An end marker that isn't a page total ends the table: what follows it is held, as before.
+    const next = isEnd(row.cells, template)
+      ? at.rest.find((r) => looksDatedPayment(r.cells, template))
+      : undefined;
+    if (next !== undefined) unread(next, 'is a payment after the end of the table');
+    unread(row, 'is a total that doesn’t add up to the payments above it');
+  }
+  if (balance !== null) out.balanceLines.push({ line: row.line, balance, before: out.rows.length });
+  out.skippedBefore.push(out.rows.length);
+  Object.assign(since, { out: 0, in: 0, net: 0, count: 0 });
+  return true;
+}
+
+/** An opening line after the first payment, or a closing line with payments after it: a balance line. */
+function summaryRow(
+  row: TableRow,
+  label: string,
+  at: { template: StatementTemplate; ctx: ReadContext; out: ReadRows },
+): number | null {
+  const { template, ctx, out } = at;
+  const value = summaryValue(row, label, { template, currency: ctx.currency });
+  if (label === template.labels.opening && out.rows.length === 0) {
+    out.openingRow ??= value;
+    return null;
+  }
+  if (label === template.labels.opening) {
+    out.balanceLines.push({ line: row.line, balance: value, before: out.rows.length });
+    out.skippedBefore.push(out.rows.length);
+    return null;
+  }
+  return value;
+}
+
+function readRows(region: Region, template: StatementTemplate, ctx: ReadContext): ReadRows {
   const out: ReadRows = {
     rows: [],
     lines: [],
@@ -441,38 +443,49 @@ function readRows(
     summaryRows: 0,
     openingRow: null,
     closingRow: null,
+    balanceLines: [],
+    skippedBefore: [],
   };
-  for (const row of region.rows) {
+  const since: Since = { out: 0, in: 0, net: 0, count: 0 };
+  let closing: BalanceLine | null = null;
+  for (const [i, row] of region.rows.entries()) {
+    if (ctx.unclear.has(row.line)) unread(row, 'has text across two columns');
     const moves = hasAmount(row.cells, template);
     if (moves) out.amountRows += 1;
-    const summary = summaryLabel(row.cells, template.labels);
-    if (summary !== null) {
-      const value = summaryValue(row, summary, { template, currency: ctx.currency });
-      if (summary === template.labels.opening) out.openingRow ??= value;
-      else out.closingRow = value;
+    const label = summaryLabel(row.cells, template.labels);
+    if (label !== null) {
       if (moves) out.summaryRows += 1;
-    } else if (moves) {
-      out.rows.push(transaction(row, template, ctx));
+      const value = summaryRow(row, label, { template, ctx, out });
+      if (value !== null) {
+        // A closing line is the closing only when no payment follows it.
+        if (closing !== null) out.balanceLines.push(closing);
+        closing = { line: row.line, balance: value, before: out.rows.length };
+      }
+      continue;
+    }
+    if (moves && pageTotal(row, template, ctx, { out, since, rest: region.rows.slice(i + 1) })) {
+      out.amountRows -= 1;
+      continue;
+    }
+    if (moves) {
+      if (closing !== null) {
+        out.balanceLines.push(closing);
+        out.skippedBefore.push(closing.before);
+        closing = null;
+      }
+      const read = transaction(row, template, ctx);
+      out.rows.push(read);
       out.lines.push(row.line);
+      since.out += read.amount < 0 ? -read.amount : 0;
+      since.in += read.amount > 0 ? read.amount : 0;
+      since.net += read.amount;
+      since.count += 1;
     } else {
-      quietRow(row, template, ctx, out.rows.at(-1));
+      quietRow(row, template, ctx, out);
     }
   }
+  out.closingRow = closing?.balance ?? null;
   return out;
-}
-
-function readPeriod(
-  cell: Cell | undefined,
-  template: StatementTemplate,
-  date1904: boolean,
-): { start: string; end: string } | null {
-  const parts = cellText(cell).split(PERIOD_SPLIT);
-  if (parts.length !== 2) return null;
-  const read = (t: string): string | null =>
-    readDate(t, template.dateFormat, date1904) ?? parseStatementDate(t);
-  const start = read(parts[0] ?? '');
-  const end = read(parts[1] ?? '');
-  return start === null || end === null || end < start ? null : { start, end };
 }
 
 interface Printed {
@@ -506,7 +519,7 @@ function printedAround(
   const period =
     labels.period === null
       ? null
-      : valueForLabel(region.around, labels.period, (c) => readPeriod(c, template, ctx.date1904));
+      : valueForLabel(region.around, labels.period, (c) => readPeriod(c, template.dateFormat, ctx.date1904));
   if (labels.period !== null && period === null && region.around.some((r) => isSummary(r, labels.period))) {
     fail(failure('bad_date', 'The statement period this file prints doesn’t read as two dates.'));
   }
@@ -580,7 +593,12 @@ function run(
 ): ApplyResult {
   const region = regionOf(template, table, at);
   const currency = currencyOf(template, region.around, opts.accountCurrency);
-  const ctx = { currency, date1904: table.date1904 };
+  const ctx: ReadContext = {
+    currency,
+    date1904: table.date1904,
+    unclear: linesOf(table.pdf?.unclearRows),
+    pageTotals: linesOf(table.pdf?.pageTotalRows),
+  };
   checkAfterEnd(region, template, table.date1904);
   const read = readRows(region, template, ctx);
   if (read.rows.length === 0) {
@@ -591,7 +609,10 @@ function run(
     };
   }
   const printed = printedAround(template, region, ctx);
-  return { ok: true, ...assemble(template, read, printed, { ...opts, currency }) };
+  const assembled = assemble(template, read, printed, { ...opts, currency });
+  const skipped = checkSkips({ order: template.order, read, statement: assembled.statement, table });
+  if (skipped !== null) fail(skipped);
+  return { ok: true, ...assembled };
 }
 
 function guarded(body: () => ApplyResult): ApplyResult {
@@ -614,8 +635,13 @@ export function applyStatementTemplate(
   table: StatementTable,
   opts: ApplyOptions,
 ): ApplyResult {
-  // A layout is its file type and separator too: an XLSX template never reads the bank's CSV.
-  if (template.container !== table.container || template.delimiter !== table.delimiter) {
+  // A layout is its file type and separator too: an XLSX template never reads the bank's CSV, and
+  // a PDF template only a table made by the same reader.
+  if (
+    template.container !== table.container ||
+    template.delimiter !== table.delimiter ||
+    (template.reader ?? null) !== table.reader
+  ) {
     return { ok: false, reason: 'no_match' };
   }
   const at = locateHeader(template.header, table);
@@ -639,6 +665,7 @@ export function completeAndApply(
     const formats = inferFormats(draft, region, {
       date1904: table.date1904,
       dateOrder: opts.dateOrder ?? null,
+      pageTotals: linesOf(table.pdf?.pageTotalRows),
     });
     const currency = currencyOf(draft, region.around, opts.accountCurrency);
     const decided = decideOrientation(

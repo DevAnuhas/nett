@@ -14,6 +14,7 @@ import {
   resolveTimeZone,
 } from '../../shared/dates.ts';
 import {
+  MAX_CLOCK_SKEW_MS,
   OTP,
   UNRECOGNISED,
   accountRefFromPrinted,
@@ -90,7 +91,7 @@ type ComBankSms =
   | typeof UNRECOGNISED;
 
 /** A credit time more than this far after the receive time belongs to the previous day. */
-const CLOCK_SKEW_SECONDS = 10 * 60;
+const CLOCK_SKEW_SECONDS = MAX_CLOCK_SKEW_MS / 1000;
 
 type Groups = Record<string, string | undefined>;
 

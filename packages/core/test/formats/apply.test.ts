@@ -3,10 +3,7 @@
  * (docs/learned-formats.md §1, §4). A careless or manipulated answer must never pass validation.
  */
 import { describe, expect, it } from 'vitest';
-import { applyStatementTemplate, completeAndApply, locateHeader } from '../../src/formats/apply.ts';
-import type { ApplyFacts, ApplyResult } from '../../src/formats/apply.ts';
-import type { FormatFailure } from '../../src/formats/checks.ts';
-import type { DateOrder } from '../../src/formats/dates.ts';
+import { applyStatementTemplate, locateHeader } from '../../src/formats/apply.ts';
 import {
   bytesOf,
   CARD_TYPED_CSV,
@@ -25,72 +22,15 @@ import {
   SIGNED_NEWEST_FIRST_LAYOUT,
   sampleXlsx,
 } from '../../src/formats/fixtures/statements.ts';
-import { statementSample } from '../../src/formats/sample.ts';
-import { resolveStatementTemplate } from '../../src/formats/statement-template.ts';
 import type { StatementLayoutOutput, StatementTemplate } from '../../src/formats/statement-template.ts';
-import { readSpreadsheetTable } from '../../src/formats/table.ts';
-import type { StatementTable } from '../../src/formats/table.ts';
-import { validateLearnedStatement } from '../../src/formats/validate.ts';
+import { failureOf, learn, OPTS, passed, tableOf } from './support/learn-kit.ts';
 import type { ParsedStatement } from '../../src/types.ts';
-
-const TODAY = '2026-12-09';
-
-type AccountKind = Parameters<typeof completeAndApply>[3]['accountKind'];
-const OPTS = { bankCode: 'samplebank', accountCurrency: 'LKR' };
-
-function tableOf(bytes: Uint8Array): StatementTable {
-  const read = readSpreadsheetTable(bytes);
-  if (!read.ok) throw new Error(`${read.error}: ${read.detail}`);
-  return read.table;
-}
-
-function failureOf(result: ApplyResult): FormatFailure | null {
-  if (result.ok) return validateLearnedStatement(result.statement, result.facts, { today: TODAY });
-  return result.reason === 'failed' ? result.failure : null;
-}
 
 /** A saved template's reading of another file, which must succeed. */
 function readWith(template: StatementTemplate, csv: string): ParsedStatement {
   const read = applyStatementTemplate(template, tableOf(bytesOf(csv)), OPTS);
   if (!read.ok) throw new Error(JSON.stringify(read));
   return read.statement;
-}
-
-interface Learned {
-  template: StatementTemplate | null;
-  result: ApplyResult;
-  failure: FormatFailure | null;
-}
-
-/** The learn path: sample, the recorded answer, resolve, infer and apply, validate. */
-function learn(
-  bytes: Uint8Array,
-  answer: StatementLayoutOutput,
-  opts: { kind?: AccountKind; dateOrder?: DateOrder; cardOwed?: boolean } = {},
-): Learned {
-  const table = tableOf(bytes);
-  const sample = statementSample(table);
-  if (sample === null) throw new Error('no sample');
-  const resolved = resolveStatementTemplate(answer, sample, table);
-  if (!resolved.ok) throw new Error(`${resolved.failure}: ${resolved.detail}`);
-  const { template, result } = completeAndApply(resolved.draft, table, resolved.headerAt, {
-    ...OPTS,
-    accountKind: opts.kind ?? 'bank',
-    ...(opts.dateOrder === undefined ? {} : { dateOrder: opts.dateOrder }),
-    ...(opts.cardOwed === undefined ? {} : { cardOwed: opts.cardOwed }),
-  });
-  return { template, result, failure: failureOf(result) };
-}
-
-function passed(learned: Learned): {
-  statement: ParsedStatement;
-  facts: ApplyFacts;
-  template: StatementTemplate;
-} {
-  if (!learned.result.ok) throw new Error(JSON.stringify(learned.result));
-  if (learned.failure !== null) throw new Error(learned.failure.message);
-  if (learned.template === null) throw new Error('no template');
-  return { statement: learned.result.statement, facts: learned.result.facts, template: learned.template };
 }
 
 describe('the orientation is code’s, never the model’s (the signs must be proven)', () => {
