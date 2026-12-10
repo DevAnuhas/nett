@@ -1,4 +1,4 @@
--- Sign in with Apple's server side (docs/sign-in-providers.md §3-5; D-185, D-186, D-196..D-199).
+-- Sign in with Apple's server side (docs/sign-in-providers.md §3-5; D-185, D-186, D-197..D-200).
 --
 -- nett.apple_sign_in_tokens: one sealed Apple refresh token per owner and client id (the app's
 -- bundle id or the web's Services ID), kept so deleting the account can revoke it (App Store

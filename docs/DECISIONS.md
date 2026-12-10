@@ -1916,15 +1916,6 @@ Apple's revocation (App Store 5.1.1(v)) needs a refresh token, and Supabase keep
 
 **Proposed; owner to confirm.** An Apple relay address is a different address, and Supabase links accounts only on the same verified email, so a relay sign-in and a real-address sign-in are two accounts. Manual linking would add an account-merging flow before launch for a rare case; Settings shows which address an account uses instead.
 
-## D-196 The `apple_token` follow-up names its owner, and the tokens stay until the account's cascade
-
-An `apple_token` follow-up's subject is `<owner id> <client id> <envelope>`. The hourly job needs the owner id twice: to confirm the auth user is gone before it revokes anything (D-186), and to open the envelope, whose associated data names the owner. It is a random UUID, the same thing the RevenueCat follow-up already holds, and nothing else about the person is in it. Contract: [sign-in-providers.md](sign-in-providers.md) §4.
-
-- **Queued beside the RevenueCat customer, then cascaded.** Account deletion calls `nett.queue_apple_token_followups` in the same deadline as the RevenueCat follow-up, after the files and before the auth user. The tokens are copied into the queue, not moved: deleting the auth user removes them. A deletion that stops half way keeps them for its retry, which queues the same subjects again, and a subject queued again starts over (D-165).
-- **No shape check in the table.** The only writer builds the subject from checked columns; the job gives up at once on a subject it cannot read (`malformed_subject`), kept for an operator.
-
-Cost: a sign-in with Apple that lands between the queue and the auth user's deletion (another device, in that second) keeps a token the cascade removes unrevoked. Revoking the token queued earlier for that client id ends the person's authorization ("the tokens and associated user authorizations", in Apple's words), so only someone whose first Apple sign-in lands in that second is left authorized.
-
 ## D-197 How Apple tokens are sealed, read and kept
 
 - **The seal's exact inputs.** Associated data is the UTF-8 bytes of `<owner id, lowercase>\n<client id>`. A token is 1 to 2048 printable ASCII characters, which every Apple token is and which keeps any envelope well inside the follow-up's 4096 characters. Envelope parts are decoded strictly, so no tampered part can decode to the original bytes. A wrong owner, client id, key or a tampered part are one answer (`not_opened`), so a failure says nothing about which.
@@ -1947,3 +1938,12 @@ Cost: a sign-in with Apple that lands between the queue and the auth user's dele
 - **The expiry is recorded through the Management API's SQL endpoint**, in the same `--apply` run, with bound values, after Supabase took the secret. This is the simpler safe choice: the owner's token is already in hand for the secret, and a separate step for the owner would be one that can be forgotten, leaving the admin panel's warning wrong. If the call fails, the script prints the one SQL line to run. The secret is set first, because an expiry recorded for a secret Supabase never took would hide the real one's.
 - **It refuses to set a secret the provider would not use:** when the Apple provider's first client id is not the Services ID (Supabase uses the first for the web flow).
 - **`nett.key_expiries` holds names and dates only.** The admin panel reads it through `nett.admin_sign_in_snapshot()`, which works out each warning (`expired`, `within_7_days`, `within_30_days`) from one clock, and shows the Apple revocation queue's depth beside it.
+
+## D-200 The `apple_token` follow-up names its owner, and the tokens stay until the account's cascade
+
+An `apple_token` follow-up's subject is `<owner id> <client id> <envelope>`. The hourly job needs the owner id twice: to confirm the auth user is gone before it revokes anything (D-186), and to open the envelope, whose associated data names the owner. It is a random UUID, the same thing the RevenueCat follow-up already holds, and nothing else about the person is in it. Contract: [sign-in-providers.md](sign-in-providers.md) §4.
+
+- **Queued beside the RevenueCat customer, then cascaded.** Account deletion calls `nett.queue_apple_token_followups` in the same deadline as the RevenueCat follow-up, after the files and before the auth user. The tokens are copied into the queue, not moved: deleting the auth user removes them. A deletion that stops half way keeps them for its retry, which queues the same subjects again, and a subject queued again starts over (D-165).
+- **No shape check in the table.** The only writer builds the subject from checked columns; the job gives up at once on a subject it cannot read (`malformed_subject`), kept for an operator.
+
+Cost: a sign-in with Apple that lands between the queue and the auth user's deletion (another device, in that second) keeps a token the cascade removes unrevoked. Revoking the token queued earlier for that client id ends the person's authorization ("the tokens and associated user authorizations", in Apple's words), so only someone whose first Apple sign-in lands in that second is left authorized.
