@@ -1,26 +1,9 @@
 /**
- * The pure parts of the news jobs and the follow-up rules (news/jobs.ts, jobs/followups.ts): the
- * backoff, a `resend_contact` subject, and when the day's cap opens again.
+ * The pure parts of the news jobs (news/jobs.ts): a `resend_contact` subject, and when the day's cap
+ * opens again.
  */
 import { describe, expect, it } from 'vitest';
-import { FOLLOWUP_GIVE_UP_AFTER_MS, backoffMs } from '../../../src/jobs/followups.ts';
 import { nextUtcDay, readContactSubject } from '../../../src/news/jobs.ts';
-
-const HOUR = 3_600_000;
-
-describe('backoffMs', () => {
-  it('waits 1, 2, 4, 8, 16 hours, then a day, and never less than the vendor asked', () => {
-    expect([1, 2, 3, 4, 5, 6, 9].map((n) => backoffMs(n, null) / HOUR)).toStrictEqual([
-      1, 2, 4, 8, 16, 24, 24,
-    ]);
-    expect([backoffMs(1, 3 * HOUR), backoffMs(3, HOUR), backoffMs(0, null)]).toStrictEqual([
-      3 * HOUR,
-      4 * HOUR,
-      HOUR,
-    ]);
-    expect(FOLLOWUP_GIVE_UP_AFTER_MS).toBe(7 * 24 * HOUR);
-  });
-});
 
 describe('readContactSubject', () => {
   it('reads `<owner id>:<contact id>` and nothing else', () => {

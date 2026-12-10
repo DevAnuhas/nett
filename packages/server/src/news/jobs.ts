@@ -14,7 +14,7 @@
  * key. The job's own budget running out mid-call is not a failure: what was left waits an hour.
  */
 import type { Job, JobContext, JobResult } from '../jobs/runner.ts';
-import { FOLLOWUP_GIVE_UP_AFTER_MS, backoffMs, runFollowups } from '../jobs/followups.ts';
+import { FOLLOWUP_GIVE_UP_AFTER_MS, followupRetryWaitMs, runFollowups } from '../jobs/followups.ts';
 import {
   claimNewsContacts,
   markNewsPropertyChanges,
@@ -106,7 +106,7 @@ async function welcomeOne(ctx: JobContext, deps: NewsJobDeps, row: NewsWelcomeRo
       await finishNewsWelcome(ctx.sql, row.id, false, ctx.now);
       return 'given_up';
     }
-    const wait = backoffMs(row.attempts + 1, resendWaitMs(error));
+    const wait = followupRetryWaitMs(row.attempts + 1, resendWaitMs(error) ?? 0);
     await deferNewsWelcome(ctx.sql, row.id, new Date(ctx.now.getTime() + wait), true);
     return isResendRateLimited(error) ? 'rate_limited' : 'failed';
   }
@@ -150,6 +150,7 @@ async function contactDeletions(ctx: JobContext, deps: NewsJobDeps): Promise<Job
       const parsed = readContactSubject(subject);
       if (parsed === null) throw new RangeError('news: not a resend_contact subject');
       await deps.resend.deleteContact(parsed.contactId, { signal });
+      return 'done';
     },
     isStop: isResendStop,
     askedWaitMs: resendWaitMs,

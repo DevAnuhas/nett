@@ -358,7 +358,7 @@ describe('news jobs', () => {
         counts: { claimed: 3, done: 1, skipped: 1, failed: 0, given_up: 1 },
         staying: [{ subject: `${staying.userId}:${kept.id}`, attempts: 0, given_up: false }],
         leaving: [],
-        odd: { given_up: true, last_error: 'unreadable_subject' },
+        odd: { given_up: true, last_error: 'malformed_subject' },
         contacts: [true, false],
       });
     });

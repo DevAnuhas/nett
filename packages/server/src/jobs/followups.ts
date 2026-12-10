@@ -1,21 +1,24 @@
 /**
- * Working through one kind of `nett.deletion_followups` (D-180) in an hourly job: what an account
- * deletion left at a vendor. The rules every kind keeps (D-165, D-186):
+ * The rules every deletion follow-up job shares (D-165, D-180, D-186, D-191), for the jobs that
+ * clean up what a deleted account left at a vendor (`nett.deletion_followups`):
  *
- * - A row is acted on only once its account is confirmed gone (nett.auth_user_exists): a deletion
- *   that stopped half way leaves a live person, whose vendor data must never be removed. Such a row
- *   is skipped (not a failure) and looked at again an hour later.
- * - A vendor failure is retried after 1, 2, 4, 8 and 16 hours, then daily, never sooner than the
- *   vendor asked; a rate limit ends the run. A row not done within 7 days of being queued is given
- *   up: kept with its last error, for an operator.
+ * - A row is acted on only once the auth user is confirmed gone; while the user still exists (a
+ *   deletion that stopped half way) it is skipped, not failed, and looked at again an hour later.
+ * - A failure is retried after 1, 2, 4, 8 and 16 hours, then daily, never sooner than the vendor
+ *   asks; a rate limit ends the run.
+ * - A row that has not succeeded within 7 days of being queued is given up: kept with its last error
+ *   and counted by the admin panel, for an operator. A subject the kind cannot read is given up at
+ *   once (`malformed_subject`): nothing could ever act on it.
  * - The job's own budget running out mid-call is not a failure: the row stays leased and is due
- *   again when the lease ends. A subject the kind cannot read is given up at once.
+ *   again when the lease ends.
  * - Deferring and giving up touch only the row as claimed (its created_at): one queued again
- *   meanwhile starts over.
+ *   meanwhile (the person deleted again) starts its own 7 days.
  *
- * TODO(owner): billing's revenuecat_customer job (billing/jobs.ts) keeps its own copy of these rules,
- * written first; it can move onto this once its pull request has landed.
+ * One module for every kind: `runFollowups` works through a kind with these rules (billing's
+ * `revenuecat_customer`, news's `resend_contact`); `followupNotYet` and `followupRetryWaitMs` are the
+ * same rules for a job that keeps its own loop.
  */
+import type { ClaimedFollowup, DeletionFollowupKind } from '../system.ts';
 import {
   authUserExists,
   claimDeletionFollowups,
@@ -23,89 +26,114 @@ import {
   finishDeletionFollowup,
   giveUpDeletionFollowup,
 } from '../system.ts';
-import type { ClaimedFollowup, DeletionFollowupKind } from '../system.ts';
 import { errorCode } from './runner.ts';
 import type { JobContext, JobResult } from './runner.ts';
 
 const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 
-/** A follow-up not done within this of being queued is given up (kept, counted). */
-export const FOLLOWUP_GIVE_UP_AFTER_MS = 7 * 24 * HOUR_MS;
+/** A follow-up that has not succeeded within this of being queued is given up (kept, counted). */
+export const FOLLOWUP_GIVE_UP_AFTER_MS = 7 * DAY_MS;
+/** How long a row whose user still exists waits before it is looked at again. */
+export const FOLLOWUP_SKIP_WAIT_MS = HOUR_MS;
 
-/** The wait before try `attempts + 1`: 1, 2, 4, 8, 16 hours, then a day; never shorter than asked. */
-export function backoffMs(attempts: number, askedMs: number | null): number {
+/**
+ * The wait before try `attempts + 1`, after `attempts` failures: 1, 2, 4, 8, 16 hours, then a day;
+ * never shorter than the vendor asked (`askedMs`).
+ */
+export function followupRetryWaitMs(attempts: number, askedMs = 0): number {
   const backoff = Math.min(2 ** Math.max(0, attempts - 1), 24) * HOUR_MS;
-  return Math.max(backoff, askedMs ?? 0);
+  return Math.max(backoff, askedMs);
 }
 
-/** One kind of follow-up, as a job works through it. */
-export interface FollowupWork {
+/** Why a claimed row was not done this time: a code (never a message), and the vendor's own wait. */
+export interface FollowupFailure {
+  code: string;
+  askedMs?: number;
+}
+
+/**
+ * A claimed row not done this time. `failure` null: the user still exists (a skip, not a failure).
+ * Due again later, or given up once 7 days have passed since it was queued.
+ */
+export async function followupNotYet(
+  ctx: JobContext,
+  kind: DeletionFollowupKind,
+  row: ClaimedFollowup,
+  failure: FollowupFailure | null,
+): Promise<'skipped' | 'failed' | 'given_up'> {
+  const followup = { kind, subject: row.subject, createdAt: row.createdAt };
+  if (ctx.now.getTime() - row.createdAt.getTime() >= FOLLOWUP_GIVE_UP_AFTER_MS) {
+    await giveUpDeletionFollowup(ctx.sql, followup, ctx.now, failure?.code ?? 'user_present');
+    return 'given_up';
+  }
+  if (failure === null) {
+    await deferDeletionFollowup(ctx.sql, followup, new Date(ctx.now.getTime() + FOLLOWUP_SKIP_WAIT_MS), null);
+    return 'skipped';
+  }
+  const wait = followupRetryWaitMs(row.attempts + 1, failure.askedMs);
+  await deferDeletionFollowup(ctx.sql, followup, new Date(ctx.now.getTime() + wait), failure.code);
+  return 'failed';
+}
+
+/** One kind of follow-up, as `runFollowups` works through it. `Done` names its successes. */
+export interface FollowupWork<Done extends string = 'done'> {
   kind: DeletionFollowupKind;
   /** Rows claimed per run. */
   perRun: number;
-  /** The account whose deletion the subject follows, or null when the subject is not one this kind reads. */
+  /** Every success `act` can answer, counted from 0 each run (default `['done']`). */
+  outcomes?: readonly Done[];
+  /** The account whose deletion the subject follows, or null when it is not a subject this kind reads. */
   ownerOf: (subject: string) => string | null;
-  /** Removes it at the vendor ("not there" is done too). Throws on failure. */
-  act: (subject: string, signal: AbortSignal) => Promise<void>;
+  /**
+   * Removes it at the vendor ("not there" is done too): which success it was. Throws on failure:
+   * the error's code is recorded, never its message.
+   */
+  act: (subject: string, signal: AbortSignal) => Promise<Done>;
   /** The job's own budget ran out mid-call: not a failure. */
   isStop: (error: unknown) => boolean;
-  /** How long the vendor asked to wait, from its error. */
+  /** How long the vendor asked to wait, from its error (null: it did not say). */
   askedWaitMs: (error: unknown) => number | null;
   /** A rate limit: this run stops after deferring the row. */
   isRateLimited: (error: unknown) => boolean;
 }
 
-type Outcome = 'done' | 'skipped' | 'failed' | 'given_up' | 'rate_limited' | 'stopped';
+type Outcome<Done extends string> = Done | 'skipped' | 'failed' | 'given_up' | 'rate_limited' | 'stopped';
 
-async function notYet(
+async function one<Done extends string>(
   ctx: JobContext,
-  work: FollowupWork,
+  work: FollowupWork<Done>,
   row: ClaimedFollowup,
-  failure: { error: unknown } | null,
-): Promise<'skipped' | 'failed' | 'given_up'> {
-  const followup = { kind: work.kind, subject: row.subject, createdAt: row.createdAt };
-  const code = failure === null ? 'user_present' : errorCode(failure.error);
-  if (ctx.now.getTime() - row.createdAt.getTime() >= FOLLOWUP_GIVE_UP_AFTER_MS) {
-    await giveUpDeletionFollowup(ctx.sql, followup, ctx.now, code);
-    return 'given_up';
-  }
-  if (failure === null) {
-    await deferDeletionFollowup(ctx.sql, followup, new Date(ctx.now.getTime() + HOUR_MS), null);
-    return 'skipped';
-  }
-  const wait = backoffMs(row.attempts + 1, work.askedWaitMs(failure.error));
-  await deferDeletionFollowup(ctx.sql, followup, new Date(ctx.now.getTime() + wait), code);
-  return 'failed';
-}
-
-async function one(ctx: JobContext, work: FollowupWork, row: ClaimedFollowup): Promise<Outcome> {
+): Promise<Outcome<Done>> {
   const owner = work.ownerOf(row.subject);
   if (owner === null) {
-    await giveUpDeletionFollowup(
-      ctx.sql,
-      { kind: work.kind, subject: row.subject, createdAt: row.createdAt },
-      ctx.now,
-      'unreadable_subject',
-    );
+    const followup = { kind: work.kind, subject: row.subject, createdAt: row.createdAt };
+    await giveUpDeletionFollowup(ctx.sql, followup, ctx.now, 'malformed_subject');
     return 'given_up';
   }
   // Only once the account is confirmed gone: a deletion that stopped half way leaves a live person.
-  if (await authUserExists(ctx.sql, owner)) return notYet(ctx, work, row, null);
+  if (await authUserExists(ctx.sql, owner)) return followupNotYet(ctx, work.kind, row, null);
   try {
-    await work.act(row.subject, ctx.signal);
+    const done = await work.act(row.subject, ctx.signal);
+    await finishDeletionFollowup(ctx.sql, work.kind, row.subject);
+    return done;
   } catch (error) {
     if (work.isStop(error)) return 'stopped';
-    const outcome = await notYet(ctx, work, row, { error });
+    const failure = { code: errorCode(error), askedMs: work.askedWaitMs(error) ?? 0 };
+    const outcome = await followupNotYet(ctx, work.kind, row, failure);
     return work.isRateLimited(error) && outcome === 'failed' ? 'rate_limited' : outcome;
   }
-  await finishDeletionFollowup(ctx.sql, work.kind, row.subject);
-  return 'done';
 }
 
 /** Claims due rows of the kind and works through them inside the job's budget. Counts only. */
-export async function runFollowups(ctx: JobContext, work: FollowupWork): Promise<JobResult> {
+export async function runFollowups<Done extends string = 'done'>(
+  ctx: JobContext,
+  work: FollowupWork<Done>,
+): Promise<JobResult> {
   const rows = await claimDeletionFollowups(ctx.sql, work.kind, ctx.now, work.perRun);
-  const counts = { claimed: rows.length, done: 0, skipped: 0, failed: 0, given_up: 0 };
+  const counts: Record<string, number> = { claimed: rows.length };
+  for (const name of work.outcomes ?? ['done']) counts[name] = 0;
+  Object.assign(counts, { skipped: 0, failed: 0, given_up: 0 });
   // A claimed row left untouched (out of time, stopped, rate limited) is due again when its lease ends.
   for (const row of rows) {
     if (!ctx.hasTime()) break;
@@ -113,10 +141,10 @@ export async function runFollowups(ctx: JobContext, work: FollowupWork): Promise
     const outcome = await one(ctx, work, row);
     if (outcome === 'stopped') break;
     if (outcome === 'rate_limited') {
-      counts.failed += 1;
+      counts.failed = (counts.failed ?? 0) + 1;
       break;
     }
-    counts[outcome] += 1;
+    counts[outcome] = (counts[outcome] ?? 0) + 1;
   }
   return { counts };
 }

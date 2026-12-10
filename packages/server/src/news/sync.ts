@@ -13,7 +13,7 @@
  */
 import { contactAction, contactFields, contactProperties } from '@nett/core/news.ts';
 import { errorCode } from '../jobs/runner.ts';
-import { backoffMs } from '../jobs/followups.ts';
+import { followupRetryWaitMs } from '../jobs/followups.ts';
 import { claimNewsContacts, failNewsContact, finishNewsContact, recordResendUnsubscribed } from './system.ts';
 import type { NewsContactRow, NewsProperties } from './system.ts';
 import { clockOf } from './deps.ts';
@@ -169,7 +169,9 @@ export async function syncSubscriber(
   if ('error' in held) {
     if (isResendStop(held.error)) return 'stopped';
     deps.onError?.('news sync', held.error);
-    const next = new Date(run.now.getTime() + backoffMs(row.attempts + 1, resendWaitMs(held.error)));
+    const next = new Date(
+      run.now.getTime() + followupRetryWaitMs(row.attempts + 1, resendWaitMs(held.error) ?? 0),
+    );
     await failNewsContact(deps.sql, row.id, next, errorCode(held.error));
     return 'failed';
   }
