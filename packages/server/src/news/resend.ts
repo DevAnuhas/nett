@@ -14,7 +14,9 @@
  * - POST   /emails  { from, to[], reply_to, subject, html, text, headers, tags }: { id }. An
  *   Idempotency-Key (at most 256 characters) is kept 24 hours, so a retry never sends twice.
  * - Errors are { statusCode, name, message }: 4xx names include validation_error, not_found,
- *   rate_limit_exceeded and daily_quota_exceeded (429), concurrent_idempotent_requests (409).
+ *   rate_limit_exceeded and daily_quota_exceeded (429), concurrent_idempotent_requests (409). The
+ *   names are listed at resend.com/docs/api-reference/errors; the body's shape is resend-node's
+ *   ErrorResponse (github.com/resend/resend-node, src/interfaces.ts), both read 10 Dec 2026.
  * - Webhooks are signed by Svix (resend.com/docs/webhooks/verify-webhooks-requests and
  *   docs.svix.com/receiving/verifying-payloads/how-manual, read 10 Dec 2026): headers svix-id,
  *   svix-timestamp (seconds) and svix-signature (space-separated `v1,<base64>`); the signature is
@@ -222,7 +224,11 @@ export function resendPort(config: ResendConfig): ResendPort {
   const doFetch = config.fetch ?? globalThis.fetch;
   const auth = { authorization: `Bearer ${config.apiKey}`, accept: 'application/json' };
 
-  /** One request within the timeout; null for a 404. */
+  /**
+   * One request within the timeout; null only when Resend answers 404 with its own error naming
+   * `not_found` (the contact does not exist). Any other 404 (no body, another name, a proxy's page)
+   * is a failure to retry: it must never clear a contact id or finish a deletion.
+   */
   async function request(
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     path: string,
@@ -251,11 +257,11 @@ export function resendPort(config: ResendConfig): ResendPort {
       timeoutMs,
       () => new ResendError('timeout'),
     );
-    if (response.status === 404) {
-      await response.body?.cancel().catch(() => null);
-      return null;
+    if (!response.ok) {
+      const failure = await failureOf(response);
+      if (failure.status === 404 && failure.resendName === 'not_found') return null;
+      throw failure;
     }
-    if (!response.ok) throw await failureOf(response);
     return response;
   }
 

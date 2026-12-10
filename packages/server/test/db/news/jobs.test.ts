@@ -363,6 +363,22 @@ describe('news jobs', () => {
       });
     });
 
+    it('retries a 404 that is not Resend saying not_found, never counting it done', async () => {
+      const user = await person('news-del-404');
+      const resend = fakeResend();
+      resend.failNext('delete', new ResendError('http', { status: 404, resendName: null }));
+      const outcome = await rolledBack(async (tx) => {
+        await tx`delete from auth.users where id = ${user.userId}`;
+        await tx`select nett.queue_deletion_followup('resend_contact', ${`${user.userId}:contact-c`}, ${ERA})`;
+        const result = await runJob(tx, jobDeps(resend), 'news.resend_deletions', at(HOUR));
+        return { counts: result.counts, left: await followupsOf(tx, user.userId) };
+      });
+      expect(outcome).toStrictEqual({
+        counts: { claimed: 1, done: 0, skipped: 0, failed: 1, given_up: 0 },
+        left: [{ subject: `${user.userId}:contact-c`, attempts: 1, given_up: false }],
+      });
+    });
+
     it('retries after Resend fails, and counts a contact Resend no longer has as done', async () => {
       const [failing, missing] = await Promise.all([person('news-del-fail'), person('news-del-missing')]);
       const resend = fakeResend();

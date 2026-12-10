@@ -88,10 +88,10 @@ function settledNames(settled: PromiseSettledResult<unknown>[]): string[] {
   });
 }
 
-/** Each settled call's ResendError: [code, definite, retryAfterMs], or its outcome. */
+/** Each settled call's ResendError: [code, definite, retryAfterMs], or the value it answered. */
 function resendFailures(settled: PromiseSettledResult<unknown>[]): unknown[] {
   return settled.map((s) => {
-    if (s.status === 'fulfilled') return 'ok';
+    if (s.status === 'fulfilled') return s.value;
     const error: unknown = s.reason;
     return error instanceof ResendError
       ? [error.code, error.definite, error.retryAfterMs]
@@ -176,6 +176,31 @@ describe('resendPort: contacts', () => {
       ['PATCH', `${RESEND_API}/contacts/contact-2`, { unsubscribed: true }],
       ['DELETE', `${RESEND_API}/contacts/contact-1`, null],
       ['DELETE', `${RESEND_API}/contacts/contact-2`, null],
+    ]);
+  });
+
+  it('counts a 404 as absent only when Resend names it not_found; any other 404 is a failure to retry', async () => {
+    const { fetch } = stubFetch([
+      new Response('<html>Not Found</html>', { status: 404, headers: { 'content-type': 'text/html' } }),
+      json({ statusCode: 404, name: 'invalid_access', message: 'Nope' }, 404),
+      new Response(null, { status: 404 }),
+      json({ statusCode: 404, name: 'not_found', message: 'Contact not found' }, 404),
+      new Response(null, { status: 404 }),
+    ]);
+    const port = resendPort({ apiKey: KEY, fetch });
+    const settled = await Promise.allSettled([
+      port.deleteContact('contact-1'),
+      port.updateContact('contact-1', { unsubscribed: true }),
+      port.getContact('contact-1'),
+      port.deleteContact('contact-2'),
+      port.upsertContact(FIELDS),
+    ]);
+    expect(resendFailures(settled)).toStrictEqual([
+      ['http_404', true, null],
+      ['invalid_access', true, null],
+      ['http_404', true, null],
+      'absent',
+      ['http_404', true, null],
     ]);
   });
 
