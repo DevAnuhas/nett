@@ -164,6 +164,7 @@ describe('news: reading and writing the record', () => {
           'nett.news_account_properties(uuid)',
           'nett.news_mark_unsettled(uuid, text, text, timestamptz)',
           'nett.news_keep_contact(text)',
+          'nett.news_account_for(text)',
           'nett.news_record_my_consent(boolean, text, text, timestamptz)'
         ]) f) as internal`;
     expect(row).toStrictEqual({ fns: true, tables: false, internal: false });

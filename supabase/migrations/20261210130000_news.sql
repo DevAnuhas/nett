@@ -327,8 +327,11 @@ end $$;
 
 -- A footer subscription for the account's confirmed address joins the account (D-188): the footer
 -- row becomes the account's, or, when the account already has one, its consent rows move to it, the
--- later state wins (a withdrawal on a tie) and the footer row goes. Serialized with the footer's
--- confirmation by locks on the owner, then the address's hash (the one order every path takes).
+-- later state wins (a withdrawal on a tie) and the footer row goes, its welcome with it: sent by
+-- either row means sent, else due at the earlier of the two, so a person is welcomed exactly once.
+-- Serialized with the footer's confirmation by locks on the owner, then the address's hash (the one
+-- order every path takes); the two rows are then locked in id order, as every path that locks
+-- more than one subscriber row takes them.
 --
 -- Two different contacts: the account's was made for an older address (Resend keeps one contact per
 -- address, and the footer's is for the account's address now). The account keeps its contact and
@@ -342,6 +345,8 @@ declare
   v_hash text;
   v_footer nett.news_subscribers;
   v_account nett.news_subscribers;
+  v_state text;
+  v_sent timestamptz;
 begin
   select lower(u.email) into v_email from auth.users u
   where u.id = p_owner and u.email_confirmed_at is not null and u.email is not null;
@@ -352,11 +357,12 @@ begin
   -- One lock order everywhere: the owner first, then the address (no 40P01 between paths).
   perform pg_advisory_xact_lock(hashtextextended('nett.news.owner:' || p_owner::text, 0));
   perform pg_advisory_xact_lock(hashtextextended('nett.news:' || v_hash, 0));
-  select * into v_footer from nett.news_subscribers where email_hash = v_hash for update;
+  perform 1 from nett.news_subscribers where email_hash = v_hash or owner_id = p_owner order by id for update;
+  select * into v_footer from nett.news_subscribers where email_hash = v_hash;
   if not found then
     return false;
   end if;
-  select * into v_account from nett.news_subscribers where owner_id = p_owner for update;
+  select * into v_account from nett.news_subscribers where owner_id = p_owner;
   if not found then
     update nett.news_subscribers set
       owner_id = p_owner, email_hash = null, email = null,
@@ -365,13 +371,21 @@ begin
     update nett.news_consents set owner_id = p_owner where subscriber_id = v_footer.id;
     return true;
   end if;
+  v_state := case when nett.news_change_applies(v_account.state, v_account.state_at, v_footer.state, v_footer.state_at)
+                 then v_footer.state else v_account.state end;
+  v_sent := least(v_account.welcome_sent_at, v_footer.welcome_sent_at);
   update nett.news_consents set subscriber_id = v_account.id, owner_id = p_owner
   where subscriber_id = v_footer.id;
   delete from nett.news_subscribers where id = v_footer.id;
   update nett.news_subscribers set
-    state = case when nett.news_change_applies(v_account.state, v_account.state_at, v_footer.state, v_footer.state_at)
-                 then v_footer.state else state end,
+    state = v_state,
     state_at = greatest(state_at, v_footer.state_at),
+    welcome_sent_at = v_sent,
+    welcome_due_at = case when v_sent is not null or v_state = 'withdrawn' then null
+                          else least(welcome_due_at, v_footer.welcome_due_at) end,
+    welcome_first_due_at = case when v_sent is not null then welcome_first_due_at
+                                else least(welcome_first_due_at, v_footer.welcome_first_due_at) end,
+    welcome_attempts = greatest(welcome_attempts, v_footer.welcome_attempts),
     resend_contact_id = coalesce(resend_contact_id, v_footer.resend_contact_id),
     contact_email_hash = case when resend_contact_id is null then v_footer.contact_email_hash
                               else contact_email_hash end,
@@ -539,6 +553,16 @@ end $$;
 --   'confirmed' also for a token already used whose subscriber is still subscribed (a second tap);
 --   'expired'   unknown, past its 7 days, or used by someone no longer subscribed.
 -- Returns the outcome and the subscriber to sync (null unless confirmed).
+-- The account whose confirmed address this is (the oldest, should Auth ever hold two), or null.
+-- PL/pgSQL so the bare image's older auth.users (no email_confirmed_at) can still load the migration.
+create function nett.news_account_for(p_email text) returns uuid
+language plpgsql stable set search_path = '' as $$
+begin
+  return (select u.id from auth.users u
+          where lower(u.email) = lower(p_email) and u.email_confirmed_at is not null
+          order by u.created_at limit 1);
+end $$;
+
 create function nett.news_confirm(p_token_hash text, p_now timestamptz)
 returns table (outcome text, subscriber_id uuid)
 language plpgsql security definer set search_path = '' as $$
@@ -565,14 +589,18 @@ begin
     return query select 'expired'::text, null::uuid;
     return;
   end if;
-  select u.id into v_owner from auth.users u
-  where lower(u.email) = lower(v_pending.email) and u.email_confirmed_at is not null
-  order by u.created_at limit 1;
-  -- One lock order everywhere: the owner first, then the address.
+  -- One lock order everywhere: the owner first, then the address. The owner is read before its lock
+  -- can be taken, so it is read again under the address lock: an account that confirmed this address
+  -- meanwhile (or let it go) makes the first read stale, and the confirmation is refused as retryable
+  -- (40001) rather than recorded on the wrong subscriber. The next tap reads the owner afresh.
+  v_owner := nett.news_account_for(v_pending.email);
   if v_owner is not null then
     perform pg_advisory_xact_lock(hashtextextended('nett.news.owner:' || v_owner::text, 0));
   end if;
   perform pg_advisory_xact_lock(hashtextextended('nett.news:' || v_pending.email_hash, 0));
+  if nett.news_account_for(v_pending.email) is distinct from v_owner then
+    raise exception 'nett.news_confirm: the address''s account changed meanwhile' using errcode = '40001';
+  end if;
   if v_owner is not null then
     perform nett.news_adopt_footer(v_owner);
     select s.id into v_sub from nett.news_subscribers s where s.owner_id = v_owner;
@@ -656,6 +684,8 @@ begin
        or s.owner_id in (select u.id from auth.users u where lower(u.email) = any (v_emails));
   end if;
   v_reason := case p_kind when 'bounced' then 'bounced' when 'complained' then 'complained' else 'unsubscribed' end;
+  -- The rows in id order, as every path that locks more than one subscriber row takes them.
+  perform 1 from nett.news_subscribers where id = any (coalesce(v_ids, '{}')) order by id for update;
   foreach v_sub in array coalesce(v_ids, '{}') loop
     perform nett.news_record(v_sub, 'withdrawn', 'resend', null, v_reason, p_at, false);
   end loop;
@@ -982,6 +1012,7 @@ begin
 end $$;
 
 revoke all on function nett.news_email_hash(text), nett.news_mark_unsettled(uuid, text, text, timestamptz),
+  nett.news_account_for(text),
   nett.news_keep_contact(text), nett.news_contact_held(text), nett.news_contact_deleted(text, timestamptz),
   nett.news_change_applies(text, timestamptz, text, timestamptz),
   nett.news_day(timestamptz), nett.news_reserve_send(text, timestamptz, integer),
