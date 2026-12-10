@@ -54,6 +54,7 @@ packages/server/              Use-cases over Postgres (postgres.js). Node + Deno
   src/accounts.ts planning.ts goals.ts                            [planning]
   src/access.ts notify.ts system.ts account-deletion.ts          [platform]
   src/billing.ts billing/** contracts-billing.ts jobs/**          billing (docs/billing.md), the hourly jobs' runner (D-180)
+  src/news/** contracts-news.ts                                   news (docs/email.md): consent, the news function, its jobs; src/news/system.ts is its system path
 packages/mcp/                 MCP tool definitions + handlers (runtime-agnostic)   [platform]
 supabase/migrations/          SQL. 0001 is [orchestrator]; later migrations: whoever needs them, numbered by timestamp, one concern each.
 supabase/functions/ingest     SMS ingest endpoint (Deno)   [platform]
@@ -359,7 +360,7 @@ A long history import raises a question per payment; most of them are the same f
 
 `withUser(sql, actor, fn)` (db.ts) is the only door to user data: it opens a transaction, `set local role authenticated`, sets `request.jwt.claims.sub`, and for read-scoped agents `set transaction read only`. Use-cases receive `Ctx { tx, actor, userId, now, blobs }` and never see the raw pool. `audited(sql, actor, call, fn)` wraps every MCP tool call, ingest call and web mutation with an audit row (outcome ok/denied/error) written in its own transaction.
 
-`system.ts` is the only module using the raw connection: token resolution (`nett.resolve_*_token`, security definer) and job enumeration.
+`system.ts` modules are the only ones using the raw connection: `src/system.ts` (token resolution through `nett.resolve_*_token`, security definer, job enumeration, the deletion follow-ups) and an area's own `src/<area>/system.ts` (today `news/`, D-188), each calling security-definer functions only. `db.ts` opens every user's transaction from it. A unit test (`packages/server/test/unit/raw-pool.test.ts`) fails when any other package module runs a query on the pool.
 
 Connections: Next.js on Vercel → Supavisor **transaction pooler** (`DATABASE_URL`, port 6543, `prepare: false`). Two pools per instance (D-061): page reads (`getReadSql`, 4) and writes (`getSql`, 3: Server Actions, route handlers), each giving up on a busy pool in time (reads 8 s, writes 15 s, `acquireTimeoutMs`) before anything runs. `nett_app` statements, lock waits included, stop at 15 s; reads also have a 20 s client limit for a silent connection (writes do not: a `COMMIT` cut short has an unknown outcome). Edge Functions → `NETT_DB_URL` (the `nett_app` role, never the injected `SUPABASE_DB_URL`, which is `postgres` and bypasses RLS). In the web app every promise that opens a transaction (`withUser`, `audited`, route handlers) goes through `keepAlive` (`apps/web/src/lib/server/db.ts`), which registers it with Next's `after()`, so Vercel never suspends an instance mid-transaction. Backstop: `nett_app` has `idle_in_transaction_session_timeout = 30s` (D-035).
 
@@ -444,23 +445,28 @@ Private bucket `originals`, no storage policies: only server code (service key) 
 
 ### 8.7 Environment
 
-| Var                                                                | Where                        | Notes                                          |
-| ------------------------------------------------------------------ | ---------------------------- | ---------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | web                          | public                                         |
-| `DATABASE_URL`                                                     | web (server)                 | Supavisor transaction pooler                   |
-| `SUPABASE_SECRET_KEY`                                              | web (server), functions      | storage + admin; never shipped to the browser  |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`           | web                          | push                                           |
-| `CRON_SECRET`                                                      | web + DB vault               | cron/dispatch auth                             |
-| `NETT_STORAGE_SWEEP`                                               | web (server)                 | `delete` (Production only): clean-up removes   |
-| `DEMO_USER_EMAIL`                                                  | web (server), functions      | turns the demo on; session minted server-side  |
-| `NETT_DB_URL`                                                      | functions                    | `nett_app` role; never `SUPABASE_DB_URL`       |
-| `SUPABASE_URL`                                                     | functions (auto)             |                                                |
-| `NETT_APP_URL`                                                     | functions                    | links in tool results                          |
-| `OPENAI_API_KEY`                                                   | web (server), functions      | AI (D-117); server secret, never a client      |
-| `REVENUECAT_WEBHOOK_AUTH`                                          | functions (`billing`)        | the webhook's Authorization value (billing.md) |
-| `REVENUECAT_SECRET_KEY`, `REVENUECAT_PROJECT_ID`                   | functions                    | RevenueCat v2; `billing`, `jobs` only          |
-| `NETT_BILLING_ENFORCE`                                             | functions (`mcp` today)      | `on`: subscription check and AI pause; off     |
-| `JOBS_SECRET`                                                      | functions (`jobs`), DB vault | pg_cron's bearer for `/jobs/hourly` (D-180)    |
+| Var                                                                | Where                        | Notes                                                   |
+| ------------------------------------------------------------------ | ---------------------------- | ------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | web                          | public                                                  |
+| `DATABASE_URL`                                                     | web (server)                 | Supavisor transaction pooler                            |
+| `SUPABASE_SECRET_KEY`                                              | web (server), functions      | storage + admin; never shipped to the browser           |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`           | web                          | push                                                    |
+| `CRON_SECRET`                                                      | web + DB vault               | cron/dispatch auth                                      |
+| `NETT_STORAGE_SWEEP`                                               | web (server)                 | `delete` (Production only): clean-up removes            |
+| `DEMO_USER_EMAIL`                                                  | web (server), functions      | turns the demo on; session minted server-side           |
+| `NETT_DB_URL`                                                      | functions                    | `nett_app` role; never `SUPABASE_DB_URL`                |
+| `SUPABASE_URL`                                                     | functions (auto)             |                                                         |
+| `NETT_APP_URL`                                                     | functions                    | links in tool results                                   |
+| `OPENAI_API_KEY`                                                   | web (server), functions      | AI (D-117); server secret, never a client               |
+| `REVENUECAT_WEBHOOK_AUTH`                                          | functions (`billing`)        | the webhook's Authorization value (billing.md)          |
+| `REVENUECAT_SECRET_KEY`, `REVENUECAT_PROJECT_ID`                   | functions                    | RevenueCat v2; `billing`, `jobs` only                   |
+| `NETT_BILLING_ENFORCE`                                             | functions (`mcp` today)      | `on`: subscription check and AI pause; off              |
+| `JOBS_SECRET`                                                      | functions (`jobs`), DB vault | pg_cron's bearer for `/jobs/hourly` (D-180)             |
+| `RESEND_NEWS_API_KEY`                                              | functions (`news`, `jobs`)   | Resend's full-access key; required for `news`           |
+| `RESEND_WEBHOOK_SECRET`                                            | functions (`news`)           | Resend webhook's `whsec_…`; unset: 401s                 |
+| `NEWS_TOKEN_SECRET`                                                | functions (`news`, `jobs`)   | unsubscribe links, IP keys; required for `news`         |
+| `NEWS_DAILY_CAP`                                                   | functions (`news`, `jobs`)   | sends a UTC day; optional, default 40                   |
+| `NEWS_SITE_URL`                                                    | functions (`news`, `jobs`)   | the website's origin; optional, default nettsavings.com |
 
 Env is read in exactly one module per runtime (`apps/web/src/env.ts`, `supabase/functions/_shared/env.ts`) and validated at startup.
 
