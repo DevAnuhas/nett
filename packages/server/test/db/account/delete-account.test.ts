@@ -127,9 +127,10 @@ describe('delete account', () => {
         authLogRemoved: 3,
       },
       left: [],
-      // Only the RevenueCat follow-up, holding the id and nothing else, until the hourly jobs delete
-      // the customer and the row (D-155, D-180).
-      mentions: { deletion_followups: 1 },
+      // Only the follow-ups, until the hourly jobs clean up and remove them (D-155, D-180, D-186):
+      // the RevenueCat customer (the id and nothing else) and the sealed Apple token (the id, its
+      // client id and the envelope).
+      mentions: { deletion_followups: 2 },
       aFiles: [],
       aWorks: { phone: false, agent: false, session: false },
       aAudit: 0,

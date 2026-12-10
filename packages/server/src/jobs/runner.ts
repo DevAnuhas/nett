@@ -1,7 +1,7 @@
 /**
  * The hourly jobs' runner (D-180): the work that needs a vendor's key, run by the `jobs` Edge
  * Function, which pg_cron calls hourly through pg_net (nett.call_function). It is only a runner:
- * each job's logic lives with its area (billing today; news and sign-in register theirs later).
+ * each job's logic lives with its area (billing and sign-in today; news registers its own later).
  *
  * Every job runs in its own try with its own record in nett.job_runs (outcome, counts, an error
  * code, never a message), for the admin panel's Jobs page. One job's failure never stops the next.
@@ -56,8 +56,8 @@ export interface RunJobsOptions {
 }
 
 /**
- * Each job's share of a run. A hosted Edge Function may run for 150 s; with three jobs today this
- * leaves room, and a job that needs longer finishes next hour.
+ * Each job's share of a run. A hosted Edge Function may run for 150 s; four jobs today (billing's
+ * three and sign-in's one) take at most 120 s, and a job that needs longer finishes next hour.
  */
 export const JOB_BUDGET_MS = 30_000;
 

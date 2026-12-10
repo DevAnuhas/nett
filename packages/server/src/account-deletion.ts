@@ -14,10 +14,12 @@
  * 2. **Remove the stored files** under `<userId>/` (statements, receipt photos), through the Storage
  *    API with the secret key. Before the account goes, so a failure leaves the account signed-in-able
  *    and a retry removes the rest: never files nobody can reach or ask about.
- * 3. **Queue what the account leaves at vendors** (D-155, D-180): a `revenuecat_customer` follow-up
- *    holding the lowercase user id, on the system path, before the account goes (after it, nothing
- *    is left to say it existed). The hourly jobs delete the RevenueCat customer once the auth user is
- *    confirmed gone. A queue that fails stops the deletion here, with the account still there.
+ * 3. **Queue what the account leaves at vendors** (D-155, D-180, D-186): a `revenuecat_customer`
+ *    follow-up holding the lowercase user id, and an `apple_token` follow-up for every Sign in with
+ *    Apple refresh token kept for the person (sealed, with its client id), on the system path, before
+ *    the account goes (after it, nothing is left to say it existed). The hourly jobs delete the
+ *    RevenueCat customer and revoke the Apple tokens once the auth user is confirmed gone. A queue
+ *    that fails stops the deletion here, with the account still there.
  *    **Delete the auth user** through the Auth Admin API (the system path). Postgres cascades every
  *    row that references it in one transaction: sessions, identities, passkeys, and every `nett` table
  *    (all `on delete cascade`), the owner's own activity log included. Every session ends here, so
@@ -49,7 +51,12 @@ import { NettError } from './errors.ts';
 import type { AuthAdmin } from './platform/auth-admin.ts';
 import { removeOwnerObjects } from './platform/demo-storage.ts';
 import type { StorageConfig } from './platform/demo-storage.ts';
-import { authUserExists, purgeAuthAuditLog, queueDeletionFollowup } from './system.ts';
+import {
+  authUserExists,
+  purgeAuthAuditLog,
+  queueAppleTokenFollowups,
+  queueDeletionFollowup,
+} from './system.ts';
 import { WORKSPACE_TABLES } from './workspace.ts';
 
 /**
@@ -247,8 +254,10 @@ async function afterAccountGone(
 }
 
 /**
- * Before step 3: queues the RevenueCat customer's deletion (D-155), within the database deadline.
- * False when it failed or did not answer in time (reported): the account must then stay.
+ * Before step 3: queues the RevenueCat customer's deletion (D-155) and every kept Apple token's
+ * revocation (D-186), within the database deadline. False when either failed or did not answer in
+ * time (reported): the account must then stay, so nothing is ever left without a way to clean it up.
+ * The Apple tokens themselves stay until step 3's cascade, so a stop here leaves them for a retry.
  */
 async function queueFollowups(
   sql: Sql,
@@ -257,16 +266,13 @@ async function queueFollowups(
   opts: DeleteAccountRequest,
 ): Promise<boolean> {
   try {
-    await withinDeadline(
-      async (signal) =>
-        queueDeletionFollowup(
-          sql,
-          { kind: 'revenuecat_customer', subject: userId.toLowerCase() },
-          opts.now ?? new Date(),
-          { signal },
-        ),
-      opts.acquireTimeoutMs,
-    );
+    const now = opts.now ?? new Date();
+    await withinDeadline(async (signal) => {
+      await queueDeletionFollowup(sql, { kind: 'revenuecat_customer', subject: userId.toLowerCase() }, now, {
+        signal,
+      });
+      await queueAppleTokenFollowups(sql, userId, now, { signal });
+    }, opts.acquireTimeoutMs);
     return true;
   } catch (error) {
     ports.onStepError('followups', error);

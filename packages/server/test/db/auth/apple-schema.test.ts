@@ -13,9 +13,8 @@ import { inRollback } from '../billing/kit.ts';
 import { asUser, createTestUser, deleteTestUsers, supabaseAdminSql, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { outcomes } from '../platform/outcomes.ts';
+import { APP, WEB, cleanUp, followupsOf, tokensOf } from './kit.ts';
 
-const APP = 'com.nettsavings.app';
-const WEB = 'com.nettsavings.app.web';
 const DAY = 86_400_000;
 /** Far from every job test's clock and from now: these follow-ups are never due for a claim. */
 const QUEUED_AT = new Date('2098-05-01T00:00:00.000Z');
@@ -23,39 +22,6 @@ const QUEUED_AT = new Date('2098-05-01T00:00:00.000Z');
 /** A synthetic envelope in the v1 shape: a 65-byte point, a 12-byte IV, a sealed token. */
 function envelope(tag = crypto.randomUUID().replaceAll('-', '')): string {
   return `v1.20261210-0a1b2c3d.B${'A'.repeat(86)}.${'C'.repeat(16)}.${tag}`;
-}
-
-interface TokenRow {
-  client_id: string;
-  envelope: string;
-  created_at: Date;
-}
-
-async function tokensOf(user: TestUser): Promise<TokenRow[]> {
-  return [
-    ...(await testSql()<TokenRow[]>`
-      select client_id, envelope, created_at from nett.apple_sign_in_tokens
-      where owner_id = ${user.userId} order by client_id`),
-  ];
-}
-
-interface FollowupRow {
-  subject: string;
-  attempts: number;
-  created_at: Date;
-}
-
-/** Removes the users' `apple_token` follow-ups (as supabase_admin: the queue is system-only), then the users. */
-async function cleanUp(users: readonly TestUser[]): Promise<void> {
-  const admin = supabaseAdminSql();
-  try {
-    const prefixes = users.map((u) => `${u.userId} %`);
-    await admin`
-      delete from nett.deletion_followups where kind = 'apple_token' and subject like any(${prefixes}::text[])`;
-  } finally {
-    await admin.end({ timeout: 5 });
-  }
-  await deleteTestUsers(...users);
 }
 
 async function keep(ownerId: string, clientId: string, sealed: string): Promise<void> {
@@ -91,7 +57,7 @@ async function recordAll(tx: TxSql, expiries: readonly [string, Date][], recorde
 
 /** The one follow-up subject of the user, or a failure: the test needs one to go on. */
 async function onlySubject(user: TestUser): Promise<string> {
-  const rows = await followupsOf(user);
+  const rows = await followupsOf(user.userId);
   const [row] = rows;
   if (rows.length !== 1 || row === undefined) throw new Error(`expected one follow-up, found ${rows.length}`);
   return row.subject;
@@ -121,14 +87,6 @@ async function userIn(tx: TxSql, label: string): Promise<string> {
     values (${id}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
             ${`${label}-${id.slice(0, 8)}@nett.test`}, '{}', '{}', now(), now())`;
   return id;
-}
-
-async function followupsOf(user: TestUser): Promise<FollowupRow[]> {
-  return [
-    ...(await testSql()<FollowupRow[]>`
-      select subject, attempts, created_at from nett.deletion_followups
-      where kind = 'apple_token' and subject like ${`${user.userId} %`} order by subject`),
-  ];
 }
 
 describe('nett.apple_sign_in_tokens', () => {
@@ -261,9 +219,9 @@ describe('nett.queue_apple_token_followups', () => {
     await keepAppleToken(testSql(), { ownerId: user.userId, clientId: APP, envelope: app }, new Date(0));
     await keepAppleToken(testSql(), { ownerId: user.userId, clientId: WEB, envelope: web }, new Date(0));
     await expect(queueAppleTokenFollowups(testSql(), user.userId, QUEUED_AT)).resolves.toBe(2);
-    await expect(followupsOf(user)).resolves.toStrictEqual([
-      { subject: `${user.userId} ${APP} ${app}`, attempts: 0, created_at: QUEUED_AT },
-      { subject: `${user.userId} ${WEB} ${web}`, attempts: 0, created_at: QUEUED_AT },
+    await expect(followupsOf(user.userId)).resolves.toMatchObject([
+      { subject: `${user.userId} ${APP} ${app}`, attempts: 0, created_at: QUEUED_AT, given_up_at: null },
+      { subject: `${user.userId} ${WEB} ${web}`, attempts: 0, created_at: QUEUED_AT, given_up_at: null },
     ]);
     await expect(tokensOf(user)).resolves.toHaveLength(2);
   });
@@ -271,7 +229,7 @@ describe('nett.queue_apple_token_followups', () => {
   it('queues nothing for an owner who kept no token', async () => {
     const user = await person('apple-queue-none');
     await expect(queueAppleTokenFollowups(testSql(), user.userId, QUEUED_AT)).resolves.toBe(0);
-    await expect(followupsOf(user)).resolves.toStrictEqual([]);
+    await expect(followupsOf(user.userId)).resolves.toStrictEqual([]);
   });
 
   it('starts a follow-up over when the same token is queued again (a second deletion)', async () => {
@@ -284,10 +242,10 @@ describe('nett.queue_apple_token_followups', () => {
     await queueAppleTokenFollowups(testSql(), user.userId, QUEUED_AT);
     const failedTry = { kind: 'apple_token' as const, subject: await onlySubject(user) };
     await deferDeletionFollowup(testSql(), failedTry, QUEUED_AT, 'http_503');
-    await expect(followupsOf(user)).resolves.toMatchObject([{ attempts: 1 }]);
+    await expect(followupsOf(user.userId)).resolves.toMatchObject([{ attempts: 1 }]);
     const later = new Date(QUEUED_AT.getTime() + DAY);
     await expect(queueAppleTokenFollowups(testSql(), user.userId, later)).resolves.toBe(1);
-    await expect(followupsOf(user)).resolves.toMatchObject([{ attempts: 0, created_at: later }]);
+    await expect(followupsOf(user.userId)).resolves.toMatchObject([{ attempts: 0, created_at: later }]);
   });
 
   it('refuses an owner id that is not one before asking the database', async () => {

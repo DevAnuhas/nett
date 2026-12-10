@@ -4,9 +4,12 @@
  * Node. pg_cron calls POST /functions/v1/jobs/hourly through pg_net with JOBS_SECRET; requests
  * arrive as /jobs/hourly. `verify_jwt` is off (config.jsonc): pg_cron has no Supabase JWT.
  *
- * Registered: billing's three jobs. News and sign-in add theirs here with their slices.
+ * Registered: billing's three jobs, then sign-in's Apple revocations (auth/jobs.ts). News adds its
+ * own here with its slice.
  */
 import { createDb } from '@nett/server/db.ts';
+import { appleSignInPort } from '@nett/server/auth/apple.ts';
+import { signInJobs } from '@nett/server/auth/jobs.ts';
 import { billingJobs } from '@nett/server/billing/jobs.ts';
 import { revenueCatPort } from '@nett/server/billing/revenuecat.ts';
 import { createJobsHandler } from '@nett/server/jobs/http.ts';
@@ -18,12 +21,14 @@ if (env.JOBS_SECRET === null) throw new Error('jobs: JOBS_SECRET is required');
 const { REVENUECAT_SECRET_KEY: secretKey, REVENUECAT_PROJECT_ID: projectId } = env;
 // Without a RevenueCat key, billing's RevenueCat jobs record themselves as skipped.
 const revenueCat = secretKey === null || projectId === null ? null : revenueCatPort({ secretKey, projectId });
+// Without the Sign in with Apple key or the seal keys, the Apple revocations record themselves as skipped.
+const apple = env.APPLE_SIGN_IN_KEY === null ? null : appleSignInPort({ key: env.APPLE_SIGN_IN_KEY });
 
 Deno.serve(
   createJobsHandler({
     sql: createDb(env.NETT_DB_URL, { max: 2 }),
     secret: env.JOBS_SECRET,
-    jobs: [...billingJobs(revenueCat)],
+    jobs: [...billingJobs(revenueCat), ...signInJobs({ apple, sealKeys: env.APPLE_TOKEN_SEAL_PRIVATE })],
     onError: (job, error) => {
       // Never data: the job and what failed. The platform collects stderr.
       // oxlint-disable-next-line no-console -- the one log sink of this function
