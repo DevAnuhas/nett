@@ -9,9 +9,16 @@ import SwiftUI
 /// A field that needs its own modifiers (a keyboard type, focus, an identifier) is passed in whole,
 /// so they sit on the `TextField` itself: on the row they would land on its container and never
 /// reach the field (9 Dec 2026, Add account's number pads).
+///
+/// A tap on the label focuses the field too. At accessibility sizes the label goes above the field
+/// in a plain stack, not `LabeledContent`: there `LabeledContent` reported label and field as one
+/// element, whose middle falls between the two, so a tap there and VoiceOver's activation focused
+/// nothing (review of #117, 10 Dec 2026). In the stack the field's frame is its own.
 public struct LabeledFieldRow<Field: View>: View {
   let label: String
   let field: Field
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @FocusState private var focused: Bool
 
   /// `label` is shown; `field` is the editable field, titled with the same words for VoiceOver.
   public init(_ label: String, @ViewBuilder field: () -> Field) {
@@ -20,11 +27,26 @@ public struct LabeledFieldRow<Field: View>: View {
   }
 
   public var body: some View {
-    LabeledContent {
-      field.multilineTextAlignment(.trailing)
-    } label: {
-      Text(label).accessibilityHidden(true)
+    if typeSize.isAccessibilitySize {
+      VStack(alignment: .leading, spacing: 4) {
+        labelText
+        field.focused($focused).multilineTextAlignment(.leading)
+      }
+    } else {
+      LabeledContent {
+        field.focused($focused).multilineTextAlignment(.trailing)
+      } label: {
+        labelText
+      }
     }
+  }
+
+  /// Shown, and a way into the field; never spoken (the field carries the words).
+  private var labelText: some View {
+    Text(label)
+      .accessibilityHidden(true)
+      .contentShape(.rect)
+      .onTapGesture { focused = true }
   }
 }
 
