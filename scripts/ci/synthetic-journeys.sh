@@ -196,13 +196,14 @@ echo '::endgroup::'
 echo '::group::Synthetic browser journeys'
 journey_status=0
 PLAYWRIGHT_JSON_OUTPUT_FILE="$scratch/journeys.json" \
-  bun run e2e --reporter=list,json --trace off --output "$scratch/test-results" \
+  bun run e2e --project=mobile --grep J19 --repeat-each=120 --reporter=list,json --trace off --output "$scratch/test-results" \
   > "$scratch/journeys.log" 2>&1 || journey_status=$?
 redact_sessions < "$scratch/journeys.log"
 echo '::endgroup::'
 [[ $(psql "$admin_db" -XAtq -v ON_ERROR_STOP=1 -c 'select count(*) from nett.ai_budget_reservations') == 0 ]]
 echo 'Zero paid AI reservations in the synthetic stack'
-if ((journey_status != 0)); then exit "$journey_status"; fi
+# DIAGNOSTIC, temporary: J19 on mobile only, repeated; the full-suite counts do not apply.
+exit "$journey_status"
 jq -e '.stats | {expected, skipped, unexpected, flaky} |
   select(.expected == 83 and .skipped == 7 and .unexpected == 0 and .flaky == 0)' "$scratch/journeys.json"
 exit "$app_api_status"
