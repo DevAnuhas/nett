@@ -175,7 +175,7 @@ jobs:
 
   synthetic-journeys:
     runs-on: ubuntu-24.04
-    # DIAGNOSTIC, temporary: 150 repeats of J16's limit test on mobile take about 20 minutes.
+    # DIAGNOSTIC, temporary: 40 repeats of J16's limit test on mobile take a few minutes.
     timeout-minutes: 50
     env:
       NEXT_TELEMETRY_DISABLED: '1'

@@ -80,12 +80,14 @@ test('J16 start over empties the ledger and keeps the phone, the agent and the l
 // DIAGNOSTIC, temporary (J16 mobile race), reverted before review. Page-scoped: each page keeps its
 // own log, on the page's clock, of its overlays (name, data-state, hidden by aria-hidden or inert),
 // body pointer-events, how many switches are on (the AI switch turns off when a refresh lands), clicks,
-// focus, Escape, numbered server actions and RSC fetches, and history changes (pathname only). No
-// headers, cookies, query strings or field values.
+// focus, Escape, numbered server actions, RSC fetches and passkey list fetches, history changes
+// (pathname only), every section's height change, and the Start over button's place at each press and
+// release. No headers, cookies, query strings or field values.
 const RECORD = `(() => {
   const log = [];
   let actions = 0;
   let rscs = 0;
+  let lists = 0;
   let last = '';
   const now = () => Math.round(performance.now());
   const note = (type, detail) => { log.push({ t: now(), type, detail }); };
@@ -111,15 +113,46 @@ const RECORD = `(() => {
     if (snap !== last) { last = snap; note('ui', snap); }
   };
   new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state', 'aria-hidden', 'inert', 'style', 'role', 'aria-checked'] });
-  for (const type of ['pointerdown', 'click', 'focusin']) {
-    document.addEventListener(type, (e) => { note(type, describe(e.target)); }, true);
+  // Where the Start over button is on screen, and the pointer, at each press, release and click.
+  const startOver = () => {
+    const section = document.getElementById('start-over');
+    const button = section && [...section.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'Start over');
+    if (!button) return 'button none';
+    const box = button.getBoundingClientRect();
+    return 'button y=' + Math.round(box.top) + '..' + Math.round(box.bottom) + ' scroll=' + Math.round(scrollY);
+  };
+  for (const type of ['pointerdown', 'pointerup', 'click', 'focusin']) {
+    document.addEventListener(type, (e) => {
+      const at = type === 'focusin' ? '' : ' at y=' + Math.round(e.clientY) + ', ' + startOver();
+      note(type, describe(e.target) + at);
+    }, true);
   }
+  // Every section's height: a change after the first measure is logged with where the button went.
+  const heights = new Map();
+  const watched = new WeakSet();
+  const resize = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const id = entry.target.id;
+      const height = Math.round(entry.contentRect.height);
+      const before = heights.get(id);
+      heights.set(id, height);
+      if (before !== undefined && before !== height) note('resize', id + ' ' + before + '->' + height + ', ' + startOver());
+    }
+  });
+  const watch = () => {
+    for (const section of document.querySelectorAll('section[id]')) {
+      if (!watched.has(section)) { watched.add(section); resize.observe(section); }
+    }
+  };
+  new MutationObserver(watch).observe(document, { subtree: true, childList: true });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') note('escape', describe(e.target)); }, true);
   const fetch0 = window.fetch;
   window.fetch = function (input, init) {
     const headers = init && init.headers;
     const get = (key) => !headers ? null : typeof headers.get === 'function' ? headers.get(key) : headers[key];
-    const kind = get('next-action') || get('Next-Action') ? 'action#' + ++actions : get('rsc') || get('RSC') ? 'rsc#' + ++rscs : null;
+    let path = '';
+    try { path = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href).pathname; } catch {}
+    const kind = get('next-action') || get('Next-Action') ? 'action#' + ++actions : get('rsc') || get('RSC') ? 'rsc#' + ++rscs : path.endsWith('/passkeys') ? 'passkeys#' + ++lists : null;
     if (!kind) return fetch0.apply(this, arguments);
     note(kind, 'start');
     return fetch0.apply(this, arguments).then(

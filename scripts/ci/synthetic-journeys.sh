@@ -196,7 +196,7 @@ echo '::endgroup::'
 echo '::group::Synthetic browser journeys'
 journey_status=0
 PLAYWRIGHT_JSON_OUTPUT_FILE="$scratch/journeys.json" \
-  bun run e2e --project=mobile --grep 'J16 refuses' --repeat-each=150 --reporter=list,json --trace off --output "$scratch/test-results" \
+  bun run e2e --project=mobile --grep 'J16 refuses' --repeat-each=40 --reporter=list,json --trace off --output "$scratch/test-results" \
   > "$scratch/journeys.log" 2>&1 || journey_status=$?
 redact_sessions < "$scratch/journeys.log"
 echo '::endgroup::'
