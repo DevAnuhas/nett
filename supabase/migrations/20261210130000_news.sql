@@ -172,6 +172,14 @@ alter table nett.news_resend_events enable row level security;
 alter table nett.news_resend_events force row level security;
 revoke all on nett.news_resend_events from public, anon, authenticated, service_role;
 
+-- A `resend_contact` follow-up names the account and the contact, `<owner id>:<contact id>` (the
+-- owner id lowercase, as the database writes it), so the hourly job can confirm the account is gone
+-- before it deletes the contact (D-180, D-191). Any other subject could never be acted on.
+alter table nett.deletion_followups add constraint deletion_followups_resend_contact check (
+  kind <> 'resend_contact'
+  or subject ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[A-Za-z0-9-]{1,64}$'
+);
+
 -- ---------------------------------------------------------------------------------------------
 -- Rules, mirrored from @nett/core news.ts (a DB test holds each pair together, case by case).
 

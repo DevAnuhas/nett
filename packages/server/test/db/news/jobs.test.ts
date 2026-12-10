@@ -349,7 +349,7 @@ describe('news jobs', () => {
   });
 
   describe('news.resend_deletions', () => {
-    it('waits while the account exists, deletes the contact once it is gone, and gives up an unreadable row', async () => {
+    it('waits while the account exists, and deletes the contact once it is gone', async () => {
       const [staying, leaving] = await Promise.all([person('news-del-stay'), person('news-del-leave')]);
       const resend = fakeResend();
       const kept = await resend.upsertContact({
@@ -362,35 +362,28 @@ describe('news jobs', () => {
         unsubscribed: true,
         properties: { banks: '', setup: '' },
       });
-      const unreadable = `not-an-owner:${hex64().slice(0, 12)}`;
       const outcome = await rolledBack(async (tx) => {
         await tx`delete from auth.users where id = ${leaving.userId}`;
-        for (const subject of [`${staying.userId}:${kept.id}`, `${leaving.userId}:${gone.id}`, unreadable]) {
+        for (const subject of [`${staying.userId}:${kept.id}`, `${leaving.userId}:${gone.id}`]) {
           // oxlint-disable-next-line no-await-in-loop -- three rows, queued in order
           await tx`select nett.queue_deletion_followup('resend_contact', ${subject}, ${ERA})`;
         }
         const result = await runJob(tx, jobDeps(resend), 'news.resend_deletions', at(HOUR));
-        const [odd] = await tx<{ given_up: boolean; last_error: string | null }[]>`
-          select given_up_at is not null as given_up, last_error from nett.deletion_followups
-          where kind = 'resend_contact' and subject = ${unreadable}`;
         return {
           result,
           staying: await followupsOf(tx, staying.userId),
           leaving: await followupsOf(tx, leaving.userId),
-          odd,
         };
       });
       expect({
         counts: outcome.result.counts,
         staying: outcome.staying,
         leaving: outcome.leaving,
-        odd: outcome.odd,
         contacts: [resend.contacts.has(kept.id), resend.contacts.has(gone.id)],
       }).toStrictEqual({
-        counts: { claimed: 3, done: 1, skipped: 1, failed: 0, given_up: 1 },
+        counts: { claimed: 2, done: 1, skipped: 1, failed: 0, given_up: 0 },
         staying: [{ subject: `${staying.userId}:${kept.id}`, attempts: 0, given_up: false }],
         leaving: [],
-        odd: { given_up: true, last_error: 'malformed_subject' },
         contacts: [true, false],
       });
     });

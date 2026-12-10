@@ -29,6 +29,11 @@ function at(ms: number): Date {
   return new Date(ERA.getTime() + ms);
 }
 
+/** A `resend_contact` subject as the deletion writes it: `<owner id>:<contact id>` (D-191). */
+function contactSubject(): string {
+  return `${crypto.randomUUID()}:contact-${crypto.randomUUID().slice(0, 8)}`;
+}
+
 function jobName(): string {
   return `test.run_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`;
 }
@@ -226,7 +231,7 @@ describe('nett.deletion_followups', () => {
   }
 
   it('claims a due row once (a 15-minute lease), and nothing that is not due', async () => {
-    const [due, later] = [`contact-${crypto.randomUUID()}`, `contact-${crypto.randomUUID()}`];
+    const [due, later] = [contactSubject(), contactSubject()];
     try {
       await queued('resend_contact', due, at(0));
       await queued('resend_contact', later, at(2 * HOUR));
@@ -252,7 +257,7 @@ describe('nett.deletion_followups', () => {
   });
 
   it('counts a failed try with its error, and a skip without one', async () => {
-    const subject = `contact-${crypto.randomUUID()}`;
+    const subject = contactSubject();
     try {
       await queued('resend_contact', subject, at(0));
       await deferDeletionFollowup(testSql(), { kind: 'resend_contact', subject }, at(HOUR), 'http_503');
@@ -273,7 +278,7 @@ describe('nett.deletion_followups', () => {
   });
 
   it('never claims a given-up row, and starts it over when it is queued again', async () => {
-    const subject = `contact-${crypto.randomUUID()}`;
+    const subject = contactSubject();
     try {
       await queued('resend_contact', subject, at(0));
       await deferDeletionFollowup(testSql(), { kind: 'resend_contact', subject }, at(HOUR), 'timeout');
@@ -298,7 +303,7 @@ describe('nett.deletion_followups', () => {
   });
 
   it('starts a waiting row over when it is queued again: its 7 days count from the new deletion', async () => {
-    const subject = `contact-${crypto.randomUUID()}`;
+    const subject = contactSubject();
     try {
       await queued('resend_contact', subject, at(0));
       await deferDeletionFollowup(testSql(), { kind: 'resend_contact', subject }, at(3 * HOUR), 'http_500');
@@ -316,7 +321,7 @@ describe('nett.deletion_followups', () => {
   });
 
   it('gives up or defers only the row a job claimed: one queued again meanwhile is left alone', async () => {
-    const subject = `contact-${crypto.randomUUID()}`;
+    const subject = contactSubject();
     try {
       await queued('resend_contact', subject, at(0));
       const [claimed] = claimedOf(await claimDeletionFollowups(testSql(), 'resend_contact', at(HOUR), 500), [
@@ -340,7 +345,7 @@ describe('nett.deletion_followups', () => {
   });
 
   it('gives up the claimed row when it is still the one queued', async () => {
-    const subject = `contact-${crypto.randomUUID()}`;
+    const subject = contactSubject();
     try {
       await queued('resend_contact', subject, at(0));
       const ref = { kind: 'resend_contact' as const, subject, createdAt: at(0) };

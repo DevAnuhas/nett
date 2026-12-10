@@ -459,6 +459,19 @@ describe('news: what an account deletion leaves', () => {
   });
 });
 
+describe('news: the resend_contact follow-up', () => {
+  it('holds only `<owner id>:<contact id>`, which the job can act on', async () => {
+    const owner = crypto.randomUUID();
+    await expect(
+      outcomes([
+        testSql()`select nett.queue_deletion_followup('resend_contact', 'only-a-contact', ${NOW})`,
+        testSql()`select nett.queue_deletion_followup('resend_contact', ${`${owner}:bad id`}, ${NOW})`,
+        testSql()`select nett.queue_deletion_followup('resend_contact', ${`${owner.toUpperCase()}:contact-1`}, ${NOW})`,
+      ]),
+    ).resolves.toStrictEqual(['23514', '23514', '23514']);
+  });
+});
+
 describe('news: the daily budget', () => {
   const days = newsDays();
 
