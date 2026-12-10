@@ -38,6 +38,8 @@ const AUTHENTICATED_DEFINERS = new Set([
   'admin_ai_settings',
   'admin_capture_formats',
   'published_merchant_logos',
+  // Billing (docs/admin.md): aggregates only, refuses anyone not in nett.admins.
+  'admin_billing_snapshot',
 ]);
 
 /** Row filter for the copy-insert probe where a trigger would reject the row before RLS sees it. */
@@ -62,7 +64,19 @@ export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   'ai_budget_reservations',
   'ai_spend_daily',
   'ai_daily_stats',
+  // Billing and the hourly jobs (billing/schema.test.ts, jobs/schema.test.ts).
+  'billing_events',
+  'billing_daily',
+  'job_runs',
+  'deletion_followups',
 ]);
+
+/**
+ * Per-owner tables the owner may only read: one select policy, and no insert, update or delete
+ * privilege for `authenticated` (a security-definer function on the system path writes them).
+ * nett.entitlements: docs/billing.md §3.
+ */
+const OWNER_READ_TABLES = new Set(['entitlements']);
 
 const ADMIN_TABLES = new Set(['merchant_logo_sources', 'merchant_logo_assets']);
 
@@ -111,7 +125,7 @@ export async function rowCounts(owner: TestUser, tables: readonly string[]): Pro
 
 /**
  * Tables without RLS, FORCE RLS, an owner_id column, or select+insert policies. A system table must
- * instead have no owner_id and no policies at all.
+ * instead have no owner_id and no policies at all; an owner-read table exactly one policy.
  */
 export async function rlsFlagViolations(): Promise<string[]> {
   const rows = await testSql()<
@@ -128,6 +142,7 @@ export async function rlsFlagViolations(): Promise<string[]> {
       if (!r.rls || !r.forced) return true;
       if (SYSTEM_TABLES.has(r.name)) return r.owner_col || r.policies !== 0;
       if (ADMIN_TABLES.has(r.name)) return r.owner_col || r.policies !== 1;
+      if (OWNER_READ_TABLES.has(r.name)) return !r.owner_col || r.policies !== 1;
       return !r.owner_col || r.policies < 2;
     })
     .map((r) => r.name);

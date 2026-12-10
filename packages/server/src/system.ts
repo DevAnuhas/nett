@@ -8,8 +8,10 @@ import type { CategoryLease } from './ai/category-queue.ts';
 import type { Sql, TxSql } from './db.ts';
 import type { TokenScope } from '@nett/core/types.ts';
 import { isTokenShape, sha256Hex } from './platform/tokens.ts';
+import { sqlState } from './access.ts';
 import { isUuid } from './platform/validate.ts';
 import type { LogoResolution, MerchantLogoSource } from './merchant-logos/resolve.ts';
+import type { StoreEntitlement } from '@nett/core/billing.ts';
 
 /**
  * Hash of a value that is never a real token's hash. Malformed tokens still run one hash and one
@@ -421,4 +423,246 @@ export async function sweepAiProposals(
     select expired, orphaned, cleared
     from nett.ai_sweep_proposals(${run.now}, ${run.clearAfterDays}, ${owners}::uuid[])`;
   return rows[0] ?? { expired: 0, orphaned: 0, cleared: 0 };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Billing (docs/billing.md): the webhook's once-per-event record, the entitlement writers, and the
+// hourly jobs' queries. Ids and RevenueCat's answer only; never a payload.
+
+/** What an event id is when a delivery starts on it (nett.billing_event_begin, billing.md §5 step 3). */
+export type BillingEventStart = 'new' | 'duplicate' | 'busy';
+
+/** The parts of a webhook event Nett keeps: the id, the type and the environment. */
+export interface BillingEventRecord {
+  eventId: string;
+  type: string;
+  environment: 'production' | 'sandbox' | 'unknown';
+}
+
+/** Why an event was ignored: no id it names is a person, or the only one is the demo workspace. */
+export type BillingIgnoreReason = 'not_a_person' | 'demo';
+
+export async function beginBillingEvent(
+  sql: Sql,
+  event: BillingEventRecord,
+  now: Date,
+): Promise<BillingEventStart> {
+  const [row] = await sql<{ start: BillingEventStart }[]>`
+    select nett.billing_event_begin(${event.eventId}, ${event.type}, ${event.environment}, ${now}) as start`;
+  const start = row?.start;
+  if (start !== 'new' && start !== 'duplicate' && start !== 'busy') {
+    throw new TypeError('beginBillingEvent: unexpected answer');
+  }
+  return start;
+}
+
+/**
+ * A delivery's hold on an event: its id and, when known, when this delivery claimed it (the `now` it
+ * passed to beginBillingEvent). With `claimedAt`, finishing or forgetting touches the event only
+ * while it is still this delivery's: never a takeover's.
+ */
+export interface BillingEventClaim {
+  eventId: string;
+  claimedAt?: Date;
+}
+
+/** Finishes an event as applied, or ignored with a reason. False when it is no longer this delivery's. */
+export async function finishBillingEvent(
+  sql: Sql,
+  claim: BillingEventClaim,
+  outcome: { state: 'applied' } | { state: 'ignored'; reason: BillingIgnoreReason },
+  now: Date,
+): Promise<boolean> {
+  const reason = outcome.state === 'ignored' ? outcome.reason : null;
+  const [row] = await sql<{ finished: boolean }[]>`
+    select nett.billing_event_finish(${claim.eventId}, ${outcome.state}, ${reason}, ${now},
+                                     ${claim.claimedAt ?? null}) as finished`;
+  return row?.finished === true;
+}
+
+/** Forgets an event still processing (and still this delivery's), so RevenueCat's retry does the work again. */
+export async function forgetBillingEvent(sql: Sql, claim: BillingEventClaim): Promise<boolean> {
+  const [row] = await sql<{ forgotten: boolean }[]>`
+    select nett.billing_event_forget(${claim.eventId}, ${claim.claimedAt ?? null}) as forgotten`;
+  return row?.forgotten === true;
+}
+
+/** Counts one failed RevenueCat read for the admin panel (nett.billing_daily). */
+export async function recordBillingReadError(sql: Sql, at: Date): Promise<void> {
+  await sql`select nett.billing_record_read_error(${at})`;
+}
+
+/** Of these lowercase user ids, the ones an auth user has, with whether each is the demo workspace. */
+export async function billingSubjects(
+  sql: Sql,
+  ids: readonly string[],
+): Promise<{ ownerId: string; isDemo: boolean }[]> {
+  if (ids.length > 20) throw new RangeError('billingSubjects: at most 20 ids');
+  if (!ids.every((id) => isUuid(id))) throw new RangeError('billingSubjects: invalid user id');
+  if (ids.length === 0) return [];
+  const rows = await sql<{ owner_id: string; is_demo: boolean }[]>`
+    select owner_id, is_demo from nett.billing_subjects(${[...ids]}::uuid[])`;
+  return rows.map((r) => ({ ownerId: r.owner_id, isDemo: r.is_demo }));
+}
+
+/**
+ * What writing an entitlement did: `changed`; `unchanged` (the same row, or a read older than the
+ * stored one, D-164); `gone` (no such owner any more, or the demo workspace: nobody Nett writes for).
+ */
+export type EntitlementWrite = 'changed' | 'unchanged' | 'gone';
+
+async function entitlementChanged(
+  sql: Sql,
+  ownerId: string,
+  entitlement: StoreEntitlement | null,
+  refreshedAt: Date,
+): Promise<boolean> {
+  if (entitlement === null) {
+    const [row] = await sql<{ changed: boolean }[]>`
+      select nett.billing_entitlement_absent(${ownerId}, ${refreshedAt}) as changed`;
+    return row?.changed === true;
+  }
+  const e = entitlement;
+  const [row] = await sql<{ changed: boolean }[]>`
+    select nett.billing_replace_entitlement(${ownerId}, ${e.active}, ${e.periodType}, ${e.store},
+      ${e.environment}, ${e.productId}, ${e.expiresAt}, ${e.willRenew}, ${e.billingIssue},
+      ${refreshedAt}) as changed`;
+  return row?.changed === true;
+}
+
+/**
+ * Replaces the owner's `nett` row from RevenueCat's answer read at `refreshedAt`
+ * (nett.billing_replace_entitlement), or, when RevenueCat knows no `nett` entitlement for them
+ * (null), marks a row they have inactive (nett.billing_entitlement_absent).
+ */
+export async function writeEntitlement(
+  sql: Sql,
+  ownerId: string,
+  entitlement: StoreEntitlement | null,
+  refreshedAt: Date,
+): Promise<EntitlementWrite> {
+  if (!isUuid(ownerId)) throw new RangeError('writeEntitlement: invalid owner id');
+  try {
+    return (await entitlementChanged(sql, ownerId, entitlement, refreshedAt)) ? 'changed' : 'unchanged';
+  } catch (error) {
+    const state = sqlState(error);
+    // The account went (23503) or is the demo workspace (42501) since the caller looked.
+    if (state === '23503' || state === '42501') return 'gone';
+    throw error;
+  }
+}
+
+/** Owners whose row says active and renewing but whose expiry has passed (nett.billing_missed_renewals). */
+export async function listMissedRenewals(sql: Sql, now: Date, limit: number): Promise<string[]> {
+  const rows = await sql<{ owner_id: string }[]>`
+    select owner_id from nett.billing_missed_renewals(${now}, ${limit}) as owner_id`;
+  return rows.map((r) => r.owner_id);
+}
+
+/** Deletes webhook events and daily counters from before `before`. How many events went. */
+export async function pruneBilling(sql: Sql, before: Date): Promise<number> {
+  const [row] = await sql<{ pruned: number }[]>`select nett.billing_prune(${before}) as pruned`;
+  return row?.pruned ?? 0;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The hourly jobs (D-180): a run record per job, and the deletion follow-up queue.
+
+/** Starts a run of one job: its id, or null while a run of the same job is still going. */
+export async function beginJobRun(sql: Sql, job: string, startedAt: Date): Promise<string | null> {
+  const [row] = await sql<{ id: string | null }[]>`select nett.begin_job_run(${job}, ${startedAt}) as id`;
+  return row?.id ?? null;
+}
+
+/** Finishes a run's record: outcome, counts (numbers only) and an error code. */
+export async function finishJobRun(
+  sql: Sql,
+  runId: string,
+  run: {
+    finishedAt: Date;
+    outcome: 'ok' | 'error' | 'skipped';
+    counts: Record<string, number>;
+    error: string | null;
+  },
+): Promise<void> {
+  if (!isUuid(runId)) throw new RangeError('finishJobRun: invalid run id');
+  await sql`
+    select nett.finish_job_run(${runId}, ${run.finishedAt}, ${run.outcome}, ${sql.json(run.counts)},
+                               ${run.error})`;
+}
+
+/** What a deletion leaves to clean up at a vendor (D-180). Only RevenueCat is built so far. */
+export type DeletionFollowupKind = 'revenuecat_customer' | 'resend_contact' | 'apple_token';
+
+/** Queues one follow-up (nett.queue_deletion_followup): queuing again starts the row over (created_at, attempts and given_up_at reset). */
+export async function queueDeletionFollowup(
+  sql: Sql,
+  followup: { kind: DeletionFollowupKind; subject: string },
+  now: Date,
+  opts: { signal?: AbortSignal } = {},
+): Promise<void> {
+  await sql`
+    select nett.queue_deletion_followup(${followup.kind}, ${followup.subject}, ${now})`.signal(opts.signal);
+}
+
+export interface ClaimedFollowup {
+  subject: string;
+  createdAt: Date;
+  /** Failed tries so far. */
+  attempts: number;
+}
+
+/** Claims up to `limit` due follow-ups of one kind, each leased for 15 minutes. */
+export async function claimDeletionFollowups(
+  sql: Sql,
+  kind: DeletionFollowupKind,
+  now: Date,
+  limit: number,
+): Promise<ClaimedFollowup[]> {
+  const rows = await sql<{ subject: string; created_at: Date; attempts: number }[]>`
+    select subject, created_at, attempts from nett.claim_deletion_followups(${kind}, ${now}, ${limit})`;
+  return rows.map((r) => ({ subject: r.subject, createdAt: r.created_at, attempts: r.attempts }));
+}
+
+/** The follow-up is done: the row goes. */
+export async function finishDeletionFollowup(
+  sql: Sql,
+  kind: DeletionFollowupKind,
+  subject: string,
+): Promise<void> {
+  await sql`select nett.finish_deletion_followup(${kind}, ${subject})`;
+}
+
+/**
+ * A follow-up as a job claimed it. With `createdAt` (the claimed row's), deferring or giving up
+ * changes only that row: one queued again meanwhile is left to start over.
+ */
+export interface FollowupRef {
+  kind: DeletionFollowupKind;
+  subject: string;
+  createdAt?: Date;
+}
+
+/** Due again at `nextAttemptAt`: with `error`, a failed try (counted); without, a skip. */
+export async function deferDeletionFollowup(
+  sql: Sql,
+  followup: FollowupRef,
+  nextAttemptAt: Date,
+  error: string | null,
+): Promise<void> {
+  await sql`
+    select nett.defer_deletion_followup(${followup.kind}, ${followup.subject}, ${nextAttemptAt}, ${error},
+                                        ${followup.createdAt ?? null})`;
+}
+
+/** Gives the follow-up up (7 days without success): kept and counted for an operator. */
+export async function giveUpDeletionFollowup(
+  sql: Sql,
+  followup: FollowupRef,
+  now: Date,
+  error: string | null,
+): Promise<void> {
+  await sql`
+    select nett.give_up_deletion_followup(${followup.kind}, ${followup.subject}, ${now}, ${error},
+                                          ${followup.createdAt ?? null})`;
 }

@@ -6,6 +6,7 @@
 import { one } from '../../../src/db.ts';
 import type { Ctx } from '../../../src/db.ts';
 import { seedFeedLineage } from '../../support/bank-feed-fixture.ts';
+import { seedEntitlement } from '../../support/billing-fixture.ts';
 
 async function firstId(query: Promise<readonly { id: string }[]>, what: string): Promise<string> {
   return one(await query, what).id;
@@ -230,4 +231,12 @@ export async function seedEverything(ctx: Ctx): Promise<void> {
       { id: crypto.randomUUID(), date: '2026-11-01' },
       { id: crypto.randomUUID(), date: '2026-12-01' },
     ])}, 'dismissed')`;
+}
+
+/**
+ * Rows the owner cannot write themselves, written the way the server does on the system path:
+ * the subscription's entitlement (docs/billing.md §3). Call after seedEverything.
+ */
+export async function seedSystemWritten(ownerId: string): Promise<void> {
+  await seedEntitlement(ownerId);
 }
