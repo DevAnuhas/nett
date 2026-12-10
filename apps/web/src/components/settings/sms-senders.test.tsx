@@ -5,14 +5,14 @@
  * sender as stored, with its account's name; the form sends what was typed and the chosen account,
  * and shows the server's refusal in its own words. Nothing of it shows in the public demo.
  */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SmsSender } from '@nett/server/formats.ts';
 import type { Loaded } from '@/lib/data/load';
 import type { ActionResult } from '@/lib/data/result';
 import type { SmsSendersView } from '@/lib/settings/sms-senders';
-import { sheetsClosed, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, sheetsClosed, stubViewport } from '@/lib/testing/sheet';
 import { SmsSenders } from './sms-senders';
 
 const SAVINGS = { id: '00000000-0000-4000-8000-000000000001', name: 'Sample savings' };
@@ -99,8 +99,7 @@ function rows(): string[] {
 describe('<SmsSenders> (a bank’s sender, bound to an account, D-132)', () => {
   afterEach(async () => {
     await sheetsClosed();
-    cleanup();
-    vi.unstubAllGlobals();
+    await afterSheetTest();
   });
 
   it('lists each sender as stored with its account’s name, says which account is archived, and offers Remove', () => {

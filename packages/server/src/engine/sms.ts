@@ -10,6 +10,8 @@ import { loadSmsInput } from './sms-load.ts';
 import { accountFor, askUnsure } from './sms-unsure.ts';
 import { readSms, senderReader } from './sms-reading.ts';
 import type { LearnedReading, StoredSms } from './sms-reading.ts';
+import { captureShape, unreadRecord } from './sms-unread.ts';
+import type { UnreadText } from './sms-unread.ts';
 import { setSmsStatus, writeSmsFeedOverlap, writeSmsPlan } from './sms-write.ts';
 import type { SmsWriteResult } from './sms-write.ts';
 
@@ -24,6 +26,8 @@ export {
   senderReader,
 } from './sms-reading.ts';
 export type { LearnedReading, StoredSms } from './sms-reading.ts';
+export { keepUnclaimed, storedSmsText, unclaimedText, unreadByPlugin } from './sms-unread.ts';
+export type { UnreadText } from './sms-unread.ts';
 
 /**
  * The SMS against the account's bank feed: held, joined to a feed posting (planning and memory
@@ -40,15 +44,6 @@ async function feedOverlap(
   return feed;
 }
 
-/** Classify structure without retaining any part of the message. */
-function captureShape(text: string): 'amount' | 'amount_date' | 'date' | 'unlabelled' {
-  const normalized = text.normalize('NFKC');
-  const amount = /\b(?:[A-Z]{3}|Rs\.?)\s*\p{Nd}+(?:[.,]\p{Nd}+)*/iu.test(normalized);
-  const date = /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})\b/u.test(normalized);
-  if (amount) return date ? 'amount_date' : 'amount';
-  return date ? 'date' : 'unlabelled';
-}
-
 const STATUS_OF: Record<SmsWriteResult['outcome'], Parameters<typeof setSmsStatus>[2]> = {
   estimated: 'parsed',
   joined: 'parsed',
@@ -62,13 +57,22 @@ const STATUS_OF: Record<SmsWriteResult['outcome'], Parameters<typeof setSmsStatu
   before_start: 'ignored', // never stored either, like otp
 };
 
-/** What the stored message's parse record says: who read it, how, and by which learned wording. */
+/**
+ * What the stored message's parse record says: who read it, how, by which learned wording, and
+ * whether its text was stored masked (D-139).
+ */
 function parseRecord(
   parser: BankParser,
   parsed: ParsedSms,
   learned: LearnedReading | null,
+  unread: UnreadText | undefined,
 ): Record<string, string> {
-  const base = { parser: parser.bankCode, version: parser.parserVersion, result: parsed.type };
+  const base = {
+    parser: parser.bankCode,
+    version: parser.parserVersion,
+    result: parsed.type,
+    ...(unread === undefined ? {} : unreadRecord(unread)),
+  };
   if (learned === null) return base;
   return { ...base, learned: learned.id, ...(learned.unsure === null ? {} : { unsure: learned.unsure }) };
 }
@@ -88,8 +92,9 @@ function postsHooks(
 
 /**
  * A message that does not go on to routing: a learned wording that matched but could not read it
- * surely is held, never guessed (D-132); a code or a message nothing reads is stored as ignored.
- * Otherwise the reading, narrowed to one that goes on.
+ * surely is held, never guessed (D-132), and so is a plug-in's text that opens like its alert but
+ * does not read exactly (D-139); a code or a message nothing reads is stored as ignored. Otherwise
+ * the reading, narrowed to one that goes on.
  */
 async function notRead(
   ctx: Ctx,
@@ -101,6 +106,7 @@ async function notRead(
     places: Places;
     profile: Profile;
     bankCode: string;
+    unread: UnreadText | undefined;
   },
 ): Promise<{ done: SmsWriteResult } | { parsed: ActionableSms }> {
   if (read.learned !== null && read.learned.unsure !== null) {
@@ -117,7 +123,30 @@ async function notRead(
   }
   const { parsed } = read;
   if (parsed.type !== 'otp' && parsed.type !== 'unrecognised') return { parsed };
-  const shape = parsed.type === 'unrecognised' ? { captureShape: captureShape(sms.text) } : {};
+  if (read.unread?.opening) {
+    const { opening } = read.unread;
+    const asked = await askUnsure(ctx, {
+      sms,
+      places: read.places,
+      timeZone: read.profile.timeZone,
+      bankCode: read.bankCode,
+      parse: read.meta,
+      held: { reason: 'read', detail: 'alert_not_exact' },
+      reading: {
+        facts: {
+          amount: opening.amount,
+          account: opening.account,
+          occurredAt: opening.occurredAt,
+          merchant: null,
+        },
+        direction: opening.direction,
+        smsKind: null,
+      },
+    });
+    return { done: asked };
+  }
+  const shape =
+    parsed.type === 'unrecognised' ? { captureShape: read.unread?.shape ?? captureShape(sms.text) } : {};
   await setSmsStatus(ctx, sms.id, 'ignored', { ...read.meta, ...shape });
   return { done: { outcome: 'ignored', transactionId: null, questionIds: [] } };
 }
@@ -140,6 +169,8 @@ export async function processSms(
     place?: PlaceRow;
     /** The person's answer runs the posting hooks itself, once (review answerRow). */
     deferHooks?: boolean;
+    /** A plug-in's text it could not read, stored masked (ingest, D-139). */
+    unread?: UnreadText;
   },
 ): Promise<SmsWriteResult> {
   const [places, profile] = preloaded
@@ -153,7 +184,8 @@ export async function processSms(
   const reading = preloaded?.parsed
     ? { parsed: preloaded.parsed, learned: preloaded.learned ?? null }
     : await readSms(ctx, parser, { sms, profile });
-  const meta = parseRecord(parser, reading.parsed, reading.learned);
+  const unread = preloaded?.unread;
+  const meta = parseRecord(parser, reading.parsed, reading.learned, unread);
   const read = await notRead(ctx, sms, {
     parsed: reading.parsed,
     learned: reading.learned,
@@ -161,6 +193,7 @@ export async function processSms(
     places,
     profile,
     bankCode: parser.bankCode,
+    unread,
   });
   if ('done' in read) return read.done;
   const { parsed } = read;

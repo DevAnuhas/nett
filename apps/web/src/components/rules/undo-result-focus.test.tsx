@@ -4,12 +4,12 @@
  * the order in which the undo's answer, the sheet's close and the list refresh land. The rule's own
  * button leaves the list with the refresh, which on a slow server lands after the sheet has closed.
  */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useCallback, useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ConfirmSheet } from '@/components/nett/confirm/confirm-sheet';
 import { deferred } from '@/lib/testing/deferred';
-import { sheetsClosed, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, sheetsClosed, stubViewport } from '@/lib/testing/sheet';
 import { UndoResultArea, useUndoReport } from './undo-result';
 
 /**
@@ -61,10 +61,7 @@ async function confirmUndo(): Promise<HTMLElement> {
 }
 
 describe('the undo result row after Undo rule is confirmed', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   // J23 on a slow machine: the sheet closed while the rule's button was still on the page, its close
   // returned focus to that button, and the list refresh then took the button away: focus on <body>.

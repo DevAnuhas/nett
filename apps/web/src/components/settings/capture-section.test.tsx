@@ -4,15 +4,15 @@
  * and, while format learning is on, the messages Nett couldn't read from them (D-131); in the
  * public demo, where Bank SMS capture is off, nothing of either.
  */
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { PURCHASE_SMS } from '@nett/core/formats/fixtures/sms.ts';
 import type { BankSmsCapture } from '@nett/server/contracts-capture.ts';
 import type { Loaded } from '@/lib/data/load';
 import { LEARNING_OFF } from '@/lib/settings/learn-sms';
 import type { UnreadSmsView } from '@/lib/settings/learn-sms';
 import type { SmsSendersView } from '@/lib/settings/sms-senders';
-import { stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { CaptureSection } from './capture-section';
 
 const NO_CAPTURE: BankSmsCapture = { devices: [], lastCaptureAt: null, lastTestAt: null };
@@ -68,10 +68,8 @@ function phoneWithDrops(securityDroppedCount: number): BankSmsCapture {
 }
 
 describe('<CaptureSection> with the senders', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  // Its sender rows carry Remove confirmations: settle focus in case a test opens one.
+  afterEach(afterSheetTest);
 
   it('offers adding a sender under Bank SMS', () => {
     stubViewport(true);
