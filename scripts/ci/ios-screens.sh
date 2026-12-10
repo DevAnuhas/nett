@@ -15,7 +15,8 @@
 #
 # Every simulator call has a time limit (NETT_SIM_CALL_SECONDS, 120 s; tests set it lower). A
 # simulator that stops answering ends the run at once, keeping what was captured: on 9 Dec 2026 a
-# launch hung for 24 minutes and held the job until its time limit.
+# launch hung for 24 minutes and held the job until its time limit. Each interaction test has one
+# too (5 minutes, at most 10), so a hung test fails as itself.
 #
 # Output: <out>/<phone>-<appearance>-<text size>/<screen>.png, and <out>/<phone>.summary. A failing
 # variant is reported with its log tail and fails the script once every variant has run, so one
@@ -41,11 +42,16 @@ call_limit=${NETT_SIM_CALL_SECONDS:-120}
 mkdir -p "$out/results"
 products=apps/ios/build/DerivedData/Build/Products
 app="$products/Debug-iphonesimulator/Nett.app"
-bundle=com.arnoandco.nett
 # The test run build-for-testing wrote.
 testrun=$(ls $products/*.xctestrun 2>/dev/null | head -1)
 if [ -z "$testrun" ] || [ ! -d "$app" ]; then
   echo "::error::No built app or .xctestrun file: did build-for-testing run?"
+  exit 1
+fi
+# The bundle id the build carries, read from the app itself, so a change of id (the launch's new
+# identity) never leaves the tour launching an app that is not installed.
+if ! bundle=$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist") || [ -z "$bundle" ]; then
+  echo "::error::No CFBundleIdentifier in $app/Info.plist"
   exit 1
 fi
 screens=$(grep -v -e '^#' -e '^[[:space:]]*$' apps/ios/NettUITests/screens.txt)
@@ -131,7 +137,7 @@ capture_screens() {
   local captured
   captured=$(find "$out/$variant" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')
   if [ "$captured" != "$screen_count" ]; then
-    echo "::error::$variant: $captured screenshots for $screen_count screens"
+    echo "::error::$variant: $captured of $screen_count screens captured"
     status=1
   fi
   return $status
@@ -166,6 +172,8 @@ run_phone() {
       [ "$variant" = "$tested" ] || continue
       if TEST_RUNNER_NETT_SCREENSHOT_DIR="$out" TEST_RUNNER_NETT_SCREENSHOT_VARIANT="$variant" \
         xcodebuild test-without-building -xctestrun "$testrun" \
+          -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
+          -maximum-test-execution-time-allowance 600 \
           -destination "platform=iOS Simulator,id=$udid" \
           -only-testing:NettUITests -resultBundlePath "$out/results/$variant.xcresult" >"$out/$variant.log" 2>&1; then
         echo "$variant: UI tests passed"

@@ -44,6 +44,13 @@ echo "xcodebuild $* variant=$TEST_RUNNER_NETT_SCREENSHOT_VARIANT" >> "$STUB_LOG"
 /** No waiting: the stand-in simulator is ready at once, and a test needs no settling time. */
 const SLEEP = '#!/bin/bash\nexit 0\n';
 
+/** `plutil -extract CFBundleIdentifier raw -o - <Info.plist>`: the bundle id the stand-in app carries. */
+const PLUTIL = `#!/bin/bash
+[ "$1 $2 $3" = "-extract CFBundleIdentifier raw" ] || exit 64
+[ -n "\${STUB_BUNDLE:-}" ] || exit 1
+echo "$STUB_BUNDLE"
+`;
+
 interface Run {
   status: number | null;
   output: string;
@@ -64,7 +71,7 @@ async function runTour(env: Record<string, string>): Promise<Run> {
     await writeFile(path.join(root, 'apps/ios/NettUITests/screens.txt'), '# the tour\nhome\n\nplan\n');
     const bin = path.join(root, 'bin');
     await mkdir(bin);
-    const tools = { xcrun: XCRUN, xcodebuild: XCODEBUILD, sleep: SLEEP };
+    const tools = { xcrun: XCRUN, xcodebuild: XCODEBUILD, sleep: SLEEP, plutil: PLUTIL };
     await Promise.all(
       Object.entries(tools).map(async ([name, body]) => {
         await writeFile(path.join(bin, name), body);
@@ -83,6 +90,7 @@ async function runTour(env: Record<string, string>): Promise<Run> {
         PATH: `${bin}:${process.env.PATH ?? ''}`,
         STUB_LOG: log,
         STUB_CONTAINER: path.join(root, 'container'),
+        STUB_BUNDLE: 'com.example.nett',
         ...env,
       },
     });
@@ -171,7 +179,7 @@ describe('the screen tour on one phone', () => {
     expect(errors(run)).toStrictEqual(
       expect.arrayContaining([
         '::error::small-dark-largest: plan never became ready',
-        '::error::small-dark-largest: 1 screenshots for 2 screens',
+        '::error::small-dark-largest: 1 of 2 screens captured',
       ]),
     );
     expect(run.pngs).toStrictEqual(
@@ -202,5 +210,26 @@ describe('the screen tour on one phone', () => {
       errors: ['::error::UDID must name the booted small simulator'],
       calls: '',
     });
+  });
+
+  it('launches the bundle id the built app carries, and stops when it carries none', async () => {
+    const run = await runTour({ PHONE: 'small', UDID: 'SIM-SMALL' });
+    const launches = run.log.split('\n').filter((line) => line.startsWith('xcrun simctl launch'));
+    expect(launches.length).toBeGreaterThan(0);
+    expect(launches.filter((line) => !line.includes(' SIM-SMALL com.example.nett '))).toStrictEqual([]);
+    const missing = await runTour({ PHONE: 'small', UDID: 'SIM-SMALL', STUB_BUNDLE: '' });
+    expect({ status: missing.status, errors: errors(missing) }).toStrictEqual({
+      status: 1,
+      errors: [expect.stringMatching(/^::error::No CFBundleIdentifier in .*Nett\.app\/Info\.plist$/u)],
+    });
+  });
+
+  it('gives each interaction test a time limit, so a hung test fails as itself', async () => {
+    const run = await runTour({ PHONE: 'regular', UDID: 'SIM-REGULAR' });
+    expect(testRuns(run)).toStrictEqual([
+      expect.stringMatching(
+        / -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 600 /u,
+      ),
+    ]);
   });
 });

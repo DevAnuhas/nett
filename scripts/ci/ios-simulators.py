@@ -37,14 +37,28 @@ STATUS_BAR = [
 ]
 
 
-def simctl(*args):
-    return subprocess.run(["xcrun", "simctl", *args], check=True, capture_output=True, text=True).stdout
+# How long one simctl call may take (seconds): booting a new phone takes minutes on a hosted
+# runner, everything else seconds. A call past its limit fails the step with what it was doing,
+# instead of holding the job until its own time limit (a hung simulator, 9 Dec 2026).
+CALL_SECONDS = 120
+BOOT_SECONDS = 900
+
+
+def simctl(*args, seconds=CALL_SECONDS):
+    try:
+        return subprocess.run(
+            ["xcrun", "simctl", *args], check=True, capture_output=True, text=True, timeout=seconds
+        ).stdout
+    except subprocess.TimeoutExpired:
+        sys.exit(f"::error::simctl {' '.join(args[:2])} gave no answer in {seconds}s")
 
 
 def try_simctl(*args):
     """Runs simctl and returns its error in words, or None when it worked. Never raises."""
     try:
-        result = subprocess.run(["xcrun", "simctl", *args], capture_output=True, text=True)
+        result = subprocess.run(["xcrun", "simctl", *args], capture_output=True, text=True, timeout=CALL_SECONDS)
+    except subprocess.TimeoutExpired:
+        return f"no answer in {CALL_SECONDS}s"
     except OSError as error:
         return str(error)
     if result.returncode == 0:
@@ -101,8 +115,8 @@ def main():
     if name != names[0]:
         print(f"::notice::{role}: {names[0]} is not available; using {name}", file=sys.stderr)
     udid = simctl("create", f"Nett {role}", iphones(runtime)[name]["identifier"], runtime["identifier"]).strip()
-    simctl("boot", udid)
-    simctl("bootstatus", udid, "-b")
+    simctl("boot", udid, seconds=BOOT_SECONDS)
+    simctl("bootstatus", udid, "-b", seconds=BOOT_SECONDS)
     override_status_bar(role, udid)
     print(f"{role}: {name} on {runtime['name']} {udid}", file=sys.stderr)
     print(f"udid={udid}")
