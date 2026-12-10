@@ -75,6 +75,11 @@ export function isAppleClientId(value: unknown): value is string {
   return typeof value === 'string' && CLIENT_ID.test(value);
 }
 
+/** Whether `value` is a token this module can seal: 1 to 2048 printable ASCII characters, no spaces. */
+export function isSealableToken(value: unknown): value is string {
+  return typeof value === 'string' && TOKEN.test(value);
+}
+
 /** Whether `value` can name a seal key pair (it sits between dots in the envelope). */
 export function isSealKid(value: unknown): value is string {
   return typeof value === 'string' && KID.test(value);
@@ -130,7 +135,7 @@ export async function seal(
   publicKey: JsonWebKey,
   kid: string,
 ): Promise<string> {
-  if (!TOKEN.test(token)) {
+  if (!isSealableToken(token)) {
     throw new RangeError(`apple seal: a token is 1 to ${MAX_TOKEN_LENGTH} printable ASCII characters`);
   }
   if (!isSealKid(kid)) throw new RangeError('apple seal: the key id is 1 to 64 letters, digits, _ or -');

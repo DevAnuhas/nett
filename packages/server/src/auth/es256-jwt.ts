@@ -1,0 +1,49 @@
+/**
+ * ES256 JSON Web Tokens signed with Web Crypto (runtime-agnostic): Sign in with Apple's client
+ * secrets (apple.ts and scripts/auth/apple-client-secret.ts). The key is a `.p8` file's PKCS #8 PEM,
+ * as Apple hands it out. Nothing here logs, and no error quotes a key.
+ */
+import { base64UrlEncode } from './base64url.ts';
+
+const PEM = /-----BEGIN PRIVATE KEY-----(?<body>[\s\S]+?)-----END PRIVATE KEY-----/u;
+
+/** The DER bytes inside a PKCS #8 PEM, whitespace and CRs ignored. RangeError when it is not one. */
+export function pemToPkcs8(pem: string): Uint8Array<ArrayBuffer> {
+  const body = PEM.exec(pem)?.groups?.body?.replaceAll(/\s+/gu, '');
+  if (body === undefined || body === '' || !/^[A-Za-z0-9+/]+=*$/u.test(body)) {
+    throw new RangeError('es256: expected a PKCS #8 private key PEM');
+  }
+  return Uint8Array.from(atob(body), (char) => char.codePointAt(0) ?? 0);
+}
+
+/** A P-256 signing key from a `.p8` PEM. RangeError when it is not one. */
+export async function importEs256Key(pem: string): Promise<CryptoKey> {
+  const der = pemToPkcs8(pem);
+  try {
+    return await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, [
+      'sign',
+    ]);
+  } catch {
+    throw new RangeError('es256: the key is not a P-256 private key');
+  }
+}
+
+function encodedJson(value: unknown): string {
+  return base64UrlEncode(new TextEncoder().encode(JSON.stringify(value)));
+}
+
+/** A compact JWS: header and claims as given, signed ES256 (`alg` is the caller's to set). */
+export async function es256Jwt(
+  header: Readonly<Record<string, unknown>>,
+  claims: Readonly<Record<string, unknown>>,
+  key: CryptoKey,
+): Promise<string> {
+  const signingInput = `${encodedJson(header)}.${encodedJson(claims)}`;
+  // Web Crypto's ECDSA signature is already r || s (IEEE P1363), which is what JWS ES256 wants.
+  const signature = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    key,
+    new TextEncoder().encode(signingInput),
+  );
+  return `${signingInput}.${base64UrlEncode(new Uint8Array(signature))}`;
+}
