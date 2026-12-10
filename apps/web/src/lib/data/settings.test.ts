@@ -36,8 +36,13 @@ describe('readPasskeys', () => {
     vi.useFakeTimers();
     const lines = await logged(async () => {
       const read = readPasskeys(async () => deferred<never>().promise, PASSKEY_READ_TIMEOUT_MS);
-      await vi.advanceTimersByTimeAsync(PASSKEY_READ_TIMEOUT_MS);
+      const stillWaiting = Symbol('still waiting');
+      await vi.advanceTimersByTimeAsync(PASSKEY_READ_TIMEOUT_MS - 1);
+      // An answer already settled wins the race; a read still waiting loses it to the marker.
+      const beforeTheDeadline = await Promise.race([read, Promise.resolve(stillWaiting)]);
+      await vi.advanceTimersByTimeAsync(1);
       await expect(read).resolves.toStrictEqual({ ok: false, error: uiError('unexpected') });
+      expect(beforeTheDeadline).toBe(stillWaiting);
     });
     expect(lines).toStrictEqual([
       `[nett:settings.passkeys] Error: no Supabase Auth answer within ${PASSKEY_READ_TIMEOUT_MS} ms`,

@@ -148,8 +148,8 @@ export async function loadStartOverCounts(): Promise<Loaded<StartOverLineText[]>
 }
 
 /**
- * How long Settings waits for its passkeys: as long as for its database reads, and no longer, so a
- * Supabase Auth that does not answer never holds the whole page.
+ * How long Settings waits for its passkeys: the 8 s its section reads wait for a database
+ * connection, so a Supabase Auth that does not answer never holds the whole page.
  */
 export const PASSKEY_READ_TIMEOUT_MS = READ_ACQUIRE_TIMEOUT_MS;
 

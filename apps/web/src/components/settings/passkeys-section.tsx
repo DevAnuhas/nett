@@ -54,8 +54,9 @@ export function PasskeysSection({ fixture, initial, today, demo }: PasskeysSecti
       {error === null ? null : (
         // Its text arrives once the page is live (ready), on the render that also enables its
         // buttons: a screen reader announces an alert when text arrives in it, not one already there
-        // in the server's HTML (a list the server could not read).
-        <p role="alert" className="text-sm font-medium text-attention">
+        // in the server's HTML (a list the server could not read). It holds one line's height from
+        // the server's HTML on, so the text arriving moves nothing below it.
+        <p role="alert" className="min-h-4.5 text-sm font-medium text-attention">
           {ready ? error : null}
         </p>
       )}

@@ -82,12 +82,14 @@ describe('<PasskeysSection>', () => {
     const container = document.createElement('div');
     container.innerHTML = renderToString(page);
     document.body.append(container);
-    // A screen reader announces an alert when text arrives in it, not one already there at load.
-    const before = within(container).getByRole('alert').textContent;
+    // A screen reader announces an alert when text arrives in it, not one already there at load. It
+    // holds one line's height from the server's HTML on, so its text arriving moves nothing below it.
+    const alert = within(container).getByRole('alert');
+    const before = [alert.textContent, alert.classList.contains('min-h-4.5')];
     const root = await act(async () => hydrateRoot(container, page));
     try {
       expect([before, within(container).getByRole('alert').textContent]).toStrictEqual([
-        '',
+        ['', true],
         'Passkeys could not be loaded.',
       ]);
     } finally {
