@@ -24,13 +24,19 @@ import type {
   SmsInput,
   SmsOpening,
 } from '../../../types.ts';
-import { addDays, dateInZone } from '../../../ledger/dates.ts';
 import { isKnownCurrency } from '../../../money.ts';
 import { normalizeMerchant } from '../../merchant.ts';
 import { isOtp } from '../../otp.ts';
 import { resolveTimeZone } from '../../shared/dates.ts';
 import { holdsCodeRun } from '../../shared/digits.ts';
-import { OTP, UNRECOGNISED, accountRefFromPrinted, positiveMoney, smsTimestamp } from '../../shared/sms.ts';
+import {
+  MAX_CLOCK_SKEW_MS,
+  OTP,
+  UNRECOGNISED,
+  accountRefFromPrinted,
+  positiveMoney,
+  smsTimestamp,
+} from '../../shared/sms.ts';
 import { cleanText, collapseSpaces } from '../../shared/text.ts';
 
 /** The figure and the account every alert opens with: 'LKR 500.00 debited from AC **0001'. */
@@ -51,18 +57,12 @@ const OPENING = new RegExp(
 /** The opening's figure at the very start of the raw text, the one part of it kept unmasked. */
 const RAW_FIGURE = /^(?<ccy>[a-z]{3}|rs\.?)\s*\d[\d,]*\.\d{2}/iu;
 const RUPEES = /^rs\.?$/iu;
-/** A date and time anywhere: the day an alert that does not read was stamped with. */
 /**
- * A date and time standing on their own, as Sampath prints its stamp: never part of a longer run of
- * digits and slashes ('2026/11/25'). Its own four-digit year first; a two-digit year only when no
- * four-digit stamp is printed.
+ * A date and time standing on their own, as Sampath prints its stamp ('26/11/2026 14:14:01', or with
+ * a two-digit year): never part of a longer run of digits and slashes ('2026/11/25').
  */
-const STAMPS = [
-  /(?<![\d/])(?<date>\d{1,2}\/\d{1,2}\/\d{4})(?![\d/])\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)(?![\d:])/u,
-  /(?<![\d/])(?<date>\d{1,2}\/\d{1,2}\/\d{2})(?![\d/])\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)(?![\d:])/u,
-] as const;
-/** An alert arrives soon after its stamp: a stamp older than this before the day it arrived is no day. */
-const OLDEST_STAMP_DAYS = 7;
+const STAMP =
+  /(?<![\d/])(?<date>\d{1,2}\/\d{1,2}\/(?:\d{4}|\d{2}))(?![\d/])\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)(?![\d:])/gu;
 /** Where Sampath stamps its alerts: a stamp's day is its day in Sri Lanka, whoever reads it. */
 const BANK_TIME_ZONE = 'Asia/Colombo';
 /** A merchant's name, then its 8-digit terminal id or reference, if printed. */
@@ -159,20 +159,20 @@ function money(currency: string, amount: string): Money | null {
   return isCurrencyWord(currency) ? positiveMoney(currency, amount) : null;
 }
 
-/** The day an alert stamps, unless it is after the day the text arrived: a stamp from the future is no day. */
 /**
- * The moment an alert stamps, read in Sri Lanka where Sampath stamps it, unless its day is after the
- * day the text arrived or more than a week before it (both days as Sri Lanka counts them): then it
- * is no day, and the question takes the day the text arrived.
+ * The moment an alert stamps, read in Sri Lanka where Sampath stamps it: the last date and time that
+ * reads, since Sampath prints its stamp after the alert (a date in a merchant's name, or one that is
+ * no date, never wins over it). A stamp after the text arrived, beyond a phone clock's skew, is no
+ * moment, and the question takes the day the text arrived. However old a stamp is, it stands: an
+ * old alert shared again is asked for the day it was stamped.
  */
 function stampedAt(text: string, input: SmsInput): string | null {
-  const stamp = STAMPS.map((re) => re.exec(text)?.groups).find((g) => g !== undefined);
-  if (stamp === undefined) return null;
-  const at = smsTimestamp(stamp.date ?? '', stamp.time ?? '', undefined, BANK_TIME_ZONE);
+  const read = [...text.matchAll(STAMP)].map(({ groups }) =>
+    smsTimestamp(groups?.date ?? '', groups?.time ?? '', undefined, BANK_TIME_ZONE),
+  );
+  const at = read.findLast((moment) => moment !== null) ?? null;
   if (at === null) return null;
-  const day = dateInZone(at, BANK_TIME_ZONE);
-  const arrived = dateInZone(input.receivedAt, BANK_TIME_ZONE);
-  return day > arrived || day < addDays(arrived, -OLDEST_STAMP_DAYS) ? null : at;
+  return Date.parse(at) > Date.parse(input.receivedAt) + MAX_CLOCK_SKEW_MS ? null : at;
 }
 
 function parse(input: SmsInput): SampathSms {

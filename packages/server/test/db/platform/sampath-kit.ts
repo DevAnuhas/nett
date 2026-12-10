@@ -15,12 +15,12 @@ import type { TestUser } from '../helpers.ts';
 export const NOW = new Date('2026-11-26T09:00:00Z');
 export const RECEIVED_AT = '2026-11-26T14:15:00+05:30';
 export const STAMP = '26/11/2026 14:14:01';
-/** The moment `STAMP` reads as, in the profile's zone (Asia/Colombo by default). */
+/** The moment `STAMP` reads as: a held alert's stamp is read in Sri Lanka, where Sampath stamps it. */
 export const STAMPED_AT = '2026-11-26T14:14:01+05:30';
 
 /** A POS alert with a code after its time: it opens like an alert and reads no further. */
-export function withCode(amount: string): string {
-  return `LKR ${amount} debited from AC **0001 via POS at SAMPLE CAFE 40000001\n${STAMP} 000000\n${SAMPATH_FOOTER}`;
+export function withCode(amount: string, stamp: string = STAMP): string {
+  return `LKR ${amount} debited from AC **0001 via POS at SAMPLE CAFE 40000001\n${stamp} 000000\n${SAMPATH_FOOTER}`;
 }
 
 export type QuestionOption = QuestionCard['options'][number];

@@ -220,4 +220,23 @@ describe('ingest: Sampath alerts are read exactly, else held masked', () => {
     await answer(p, card, optionOf(card, 'sms_out').id, at);
     await expect(bookedDays(p)).resolves.toStrictEqual(['2026-11-26']);
   });
+
+  it('asks an old alert shared again today for the day it was stamped', async () => {
+    const p = await phone(users);
+    const text = withCode('630.00', '10/11/2026 09:00:00');
+    await expect(send(p, text, 'SAMPATHTXN')).resolves.toStrictEqual({ status: 'accepted' });
+    const { day } = await onlyQuestion(p);
+    expect(day).toBe('2026-11-10');
+  });
+
+  it('asks two old alerts of one amount, shared again minutes apart, as two', async () => {
+    const p = await phone(users);
+    const first = withCode('640.00', '10/11/2026 09:00:00');
+    const second = withCode('640.00', '12/11/2026 18:30:00');
+    await expect(send(p, first, 'SAMPATHTXN')).resolves.toStrictEqual({ status: 'accepted' });
+    await expect(
+      send(p, second, 'SAMPATHTXN', { receivedAt: '2026-11-26T14:20:00+05:30' }),
+    ).resolves.toStrictEqual({ status: 'accepted' });
+    await expect(questions(p)).resolves.toHaveLength(2);
+  });
 });

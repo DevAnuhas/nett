@@ -208,13 +208,45 @@ describe('sampath sms: the stamp an alert it cannot read gives', () => {
     expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:14:01+05:30');
   });
 
-  it('takes the day it arrived for a stamp more than a week before it', () => {
-    const text = `${POS_HEAD}\n18/11/2026 09:00:00 000000`;
+  it('keeps the stamp of an old alert shared again today', () => {
+    const text = `${POS_HEAD}\n10/11/2026 09:00:00 000000`;
+    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-10T09:00:00+05:30');
+  });
+
+  it.each([
+    [
+      'a date and time in the merchant',
+      `LKR 500.00 debited from AC **0001 via POS at SALE 24/11/2026 10:00 SHOP 40000001\n${STAMP} 000000`,
+    ],
+    [
+      'a first stamp that is no date',
+      `LKR 500.00 debited from AC **0001 via POS at SALE 31/02/2026 10:00 SHOP 40000001\n${STAMP} 000000`,
+    ],
+    [
+      'a first stamp that is no time',
+      `LKR 500.00 debited from AC **0001 via POS at SALE 26/11/2026 25:00 SHOP 40000001\n${STAMP} 000000`,
+    ],
+  ])('takes the last stamp, where Sampath prints it, over %s', (_name, text) => {
+    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:14:01+05:30');
+  });
+
+  it('keeps a stamp a minute ahead of the arrival, as a phone clock may run', () => {
+    const text = `${POS_HEAD}\n26/11/2026 14:16:00 000000`;
+    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:16:00+05:30');
+  });
+
+  it('takes the arrival for a stamp more than ten minutes after it', () => {
+    const text = `${POS_HEAD}\n26/11/2026 14:26:00 000000`;
     expect(readSampathOpening(sms(text))?.occurredAt).toBeNull();
   });
 
-  it('keeps a stamp a week before the day it arrived', () => {
-    const text = `${POS_HEAD}\n19/11/2026 09:00:00 000000`;
-    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-19T09:00:00+05:30');
+  it('judges a stamp later the same Colombo day by its moment, not its day', () => {
+    // Arrived at 00:10 on 26/11 in Colombo (13:40 on 25/11 in New York), stamped 23:50 that day.
+    const input = {
+      ...sms(`${POS_HEAD}\n26/11/2026 23:50:00 000000`),
+      timeZone: 'America/New_York',
+      receivedAt: '2026-11-25T18:40:00Z',
+    };
+    expect(readSampathOpening(input)?.occurredAt).toBeNull();
   });
 });
