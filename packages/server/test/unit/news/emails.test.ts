@@ -113,7 +113,7 @@ describe('both emails', () => {
     expect(both.every((e) => e.html.includes('<meta name="color-scheme" content="light dark"'))).toBe(true);
   });
 
-  it('say "Nett" and never "NETT" or "nett" in what a person reads', () => {
+  it('write the product name with a capital N only, in what a person reads', () => {
     for (const e of both) {
       const words = `${e.subject} ${e.text}`.replaceAll(/https?:\/\/\S+/gu, '');
       expect(words).toContain('Nett');

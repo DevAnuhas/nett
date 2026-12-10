@@ -22,7 +22,8 @@
 -- address and per IP an hour. Pruned once expired.
 --
 -- nett.news_daily: per-day counters (UTC days, as Resend's quota): the sends the daily cap counts
--- (confirmations, welcomes, tips) and Resend's bounces and complaints. No address, no person.
+-- (confirmations, welcomes, tips), Resend's bounces and complaints, and footer signups that expired
+-- unconfirmed. No address, no person.
 --
 -- nett.news_resend_events: the Resend webhook deliveries already applied (Svix ids), so a retry is
 -- not counted twice. Pruned after 3 days.
@@ -146,7 +147,9 @@ create table nett.news_daily (
   welcomes integer not null default 0 check (welcomes >= 0),
   tips integer not null default 0 check (tips >= 0),
   bounces integer not null default 0 check (bounces >= 0),
-  complaints integer not null default 0 check (complaints >= 0)
+  complaints integer not null default 0 check (complaints >= 0),
+  -- Footer signups never confirmed, counted on their expiry day when the prune removes them.
+  expired integer not null default 0 check (expired >= 0)
 );
 alter table nett.news_daily enable row level security;
 alter table nett.news_daily force row level security;
@@ -758,13 +761,18 @@ language sql security definer set search_path = '' as $$
   where id = p_id and welcome_sent_at is null and welcome_due_at is not null
 $$;
 
--- Deletes expired pending signups, applied webhook ids older than 3 days and counters older than
--- 90 days. Returns how many pending signups went.
+-- Deletes expired pending signups (counting the unconfirmed ones on their expiry day), applied
+-- webhook ids older than 3 days and counters older than 90 days. Returns how many pending signups went.
 create function nett.news_prune(p_now timestamptz) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
   v_pending integer;
 begin
+  insert into nett.news_daily as d (day, expired)
+  select nett.news_day(p.expires_at), count(*)::integer from nett.news_pending p
+  where p.expires_at <= p_now and p.confirmed_at is null
+  group by 1
+  on conflict (day) do update set expired = d.expired + excluded.expired;
   delete from nett.news_pending where expires_at <= p_now;
   get diagnostics v_pending = row_count;
   delete from nett.news_resend_events where received_at < p_now - interval '3 days';

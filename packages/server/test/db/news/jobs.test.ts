@@ -444,7 +444,7 @@ describe('news jobs', () => {
   });
 
   describe('news.prune and an unconfigured function', () => {
-    it('prunes expired signups only, and skips the Resend jobs without a key', async () => {
+    it('prunes expired signups only, counting the unconfirmed ones, and skips the Resend jobs without a key', async () => {
       const resend: FakeResend = fakeResend();
       const outcome = await rolledBack(async (tx) => {
         for (const expires of [at(HOUR), at(3 * HOUR)]) {
@@ -461,10 +461,13 @@ describe('news jobs', () => {
         );
         const [left] = await tx<{ n: number }[]>`
           select count(*)::int as n from nett.news_pending where created_at = ${ERA}`;
-        return { pruned, skipped, left: left?.n };
+        const [expired] = await tx<{ n: number }[]>`
+          select expired as n from nett.news_daily where day = '1990-03-01'`;
+        return { pruned, skipped, left: left?.n, expired: expired?.n };
       });
       expect(outcome).toStrictEqual({
         pruned: { counts: { pending: 1 } },
+        expired: 1,
         skipped: Array.from({ length: 3 }, () => ({
           outcome: 'skipped',
           counts: {},
