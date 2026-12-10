@@ -84,9 +84,9 @@ export async function start(extra: Record<string, string> = {}): Promise<Running
   return { child, origin: `http://127.0.0.1:${port}`, output: () => chunks.join('') };
 }
 
-/** Stops the function, if it started and is still running. */
+/** Stops the function, if it started and is still running (not exited, nor ended by a signal). */
 export async function stop(running: Running | undefined): Promise<void> {
-  if (running === undefined || running.child.exitCode !== null) return;
+  if (running === undefined || running.child.exitCode !== null || running.child.signalCode !== null) return;
   running.child.kill('SIGTERM');
   await once(running.child, 'exit');
 }

@@ -61,4 +61,15 @@ describe('handlerOptions', () => {
     const options = handlerOptions(parseMcpEnv({ ...BASE, NETT_BILLING_ENFORCE: 'on' }), sql);
     expect(options.requireSubscription).toBe(true);
   });
+
+  it('pauses the AI for a person without a subscription only when the model is set and the switch is on', () => {
+    const KEY = 'synthetic-model-key-0000';
+    const portsWith = (enforce?: string) =>
+      handlerOptions(parseMcpEnv({ ...BASE, OPENAI_API_KEY: KEY, NETT_BILLING_ENFORCE: enforce }), sql)
+        .aiPorts;
+    const noModel = handlerOptions(parseMcpEnv({ ...BASE, NETT_BILLING_ENFORCE: 'on' }), sql).aiPorts;
+    expect(portsWith('on')).toHaveProperty('requireSubscription', true);
+    expect(portsWith()).not.toHaveProperty('requireSubscription', true);
+    expect(noModel).toBeNull();
+  });
 });

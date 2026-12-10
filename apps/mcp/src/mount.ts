@@ -85,13 +85,21 @@ function bodiless(method: string | undefined): boolean {
   return method === 'GET' || method === 'HEAD';
 }
 
+/**
+ * Whether a request's declared length says it carries no body: `0`, or any run of zeros (`00`),
+ * which HTTP reads as the same number. Node has already refused a length that is not digits.
+ */
+export function declaresNoBody(contentLength: string | undefined): boolean {
+  return contentLength !== undefined && /^0+$/u.test(contentLength);
+}
+
 function bodyOf(req: ExpressRequest): Body {
   if (bodiless(req.method)) return { kind: 'none' };
   // Express's JSON parser reads the whole stream and accepts only an object or an array, and reads
   // an empty body as {}: a declared length of 0 was nothing, and goes on as nothing. (An empty body
   // sent in chunks, with no length, cannot be told from {} once parsed: D-168.)
   if (req.readableEnded) {
-    const empty = req.headers['content-length'] === '0';
+    const empty = declaresNoBody(req.headers['content-length']);
     return typeof req.body === 'object' && req.body !== null && !empty
       ? { kind: 'text', text: JSON.stringify(req.body) }
       : { kind: 'text', text: '' };

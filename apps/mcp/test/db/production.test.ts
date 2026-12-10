@@ -145,6 +145,8 @@ describe('apps/mcp production build', () => {
           path,
           status: res.status,
           exposed: res.headers.get('access-control-expose-headers'),
+          // Nett's own answers carry no header Express set first (send() clears them all).
+          poweredBy: res.headers.get('x-powered-by'),
           body: (await res.json()) as unknown,
         };
       }),
@@ -154,6 +156,7 @@ describe('apps/mcp production build', () => {
         path,
         status: 404,
         exposed: CORS['access-control-expose-headers'],
+        poweredBy: null,
         body: { error: 'not_found', error_description: 'Nett serves MCP at /mcp.' },
       })),
     );
@@ -162,13 +165,15 @@ describe('apps/mcp production build', () => {
   it('reads an empty body sent in chunks as {}, the one empty body it cannot tell apart (D-168)', async () => {
     const { token } = await readToken();
     const mcp = { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream' };
-    const [declared, chunked] = await Promise.all([
+    const [declared, zeros, chunked] = await Promise.all([
       rawSend(app().origin, 'POST', { ...mcp, 'content-length': '0' }, ''),
+      rawSend(app().origin, 'POST', { ...mcp, 'content-length': '00' }, ''),
       rawSend(app().origin, 'POST', { ...mcp, 'transfer-encoding': 'chunked' }, ''),
     ]);
-    const codes = [declared, chunked].map(({ text }) => errorCode(text));
-    // Declared empty: today's parse error. Chunked empty: {} after Express, not a JSON-RPC message.
-    expect(codes).toStrictEqual([-32_700, -32_600]);
+    const codes = [declared, zeros, chunked].map(({ text }) => errorCode(text));
+    // Declared empty (any run of zeros): today's parse error. Chunked empty: {} after Express, not
+    // a JSON-RPC message.
+    expect(codes).toStrictEqual([-32_700, -32_700, -32_600]);
   });
 
   it('refuses an upload over the ceiling sent without a declared length, as one with a length', async () => {
