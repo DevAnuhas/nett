@@ -5,14 +5,14 @@
  * only while format learning is on: off, there is no trigger at all. Nothing of it shows in the
  * public demo.
  */
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LEARNING_SENT } from '@nett/core/ai-disclosure.ts';
 import { PURCHASE_SMS, PURCHASE_SMS_AGAIN } from '@nett/core/formats/fixtures/sms.ts';
 import type { Loaded } from '@/lib/data/load';
 import type { UnreadSms, UnreadSmsView } from '@/lib/settings/learn-sms';
-import { stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { UnreadBankSms } from './unread-bank-sms';
 
 const SAVINGS = '00000000-0000-4000-8000-000000000001';
@@ -84,10 +84,7 @@ function testRouter() {
 }
 
 describe('<UnreadBankSms> (the messages Nett couldn’t read, to learn their wording, D-131)', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('lists each message nothing read, newest first: its sender, when it arrived and its text', () => {
     stubViewport(true);

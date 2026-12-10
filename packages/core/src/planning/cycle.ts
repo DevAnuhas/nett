@@ -26,6 +26,12 @@ function monthIndex(date: string): number {
   return Number(g.year) * 12 + Number(g.month) - 1;
 }
 
+function assertExpectedDay(expectedDay: number): void {
+  if (!Number.isInteger(expectedDay) || expectedDay < 1 || expectedDay > 31) {
+    throw new PlanningError(`expected day must be 1-31: ${expectedDay}`);
+  }
+}
+
 function paydayAt(index: number, expectedDay: number): string {
   const year = Math.floor(index / 12);
   return paydayIn(year, index - year * 12 + 1, expectedDay);
@@ -38,9 +44,7 @@ function paydayAt(index: number, expectedDay: number): string {
  * still makes a month-long cycle.
  */
 export function nextPayday(startsOn: string, expectedDay: number): string {
-  if (!Number.isInteger(expectedDay) || expectedDay < 1 || expectedDay > 31) {
-    throw new PlanningError(`expected day must be 1-31: ${expectedDay}`);
-  }
+  assertExpectedDay(expectedDay);
   const here = monthIndex(startsOn);
   let anchor = here - 1;
   let best = Number.POSITIVE_INFINITY;
@@ -52,6 +56,24 @@ export function nextPayday(startsOn: string, expectedDay: number): string {
     }
   }
   return paydayAt(anchor + 1, expectedDay);
+}
+
+/**
+ * The paydays around `today` for a payday on `expectedDay` of every month (clamped to short months):
+ * the most recent on or before today, and the first after it. Unlike nextPayday, which places an
+ * income that may land early or late, this reads the calendar only: onboarding's estimate and its
+ * typed pay cycle (docs/onboarding.md §3-4).
+ */
+export function paydaysAround(
+  today: string,
+  expectedDay: number,
+): { lastPayday: string; nextPayday: string } {
+  assertExpectedDay(expectedDay);
+  const here = monthIndex(today);
+  const thisMonths = paydayAt(here, expectedDay);
+  return thisMonths <= today
+    ? { lastPayday: thisMonths, nextPayday: paydayAt(here + 1, expectedDay) }
+    : { lastPayday: paydayAt(here - 1, expectedDay), nextPayday: thisMonths };
 }
 
 export interface CycleEndInput {

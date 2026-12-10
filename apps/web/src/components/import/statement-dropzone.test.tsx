@@ -1,19 +1,10 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '@/lib/data/result';
 import { deferred } from '@/lib/testing/deferred';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { StatementDropzone } from './statement-dropzone';
-
-/** matchMedia answering the 768 px query: true is the desktop dialog, false the phone sheet. */
-function viewport(wide: boolean): void {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
-    media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
-  }));
-}
 
 function statementFile(): File {
   return new File(['Date,Description,Amount\n'], 'synthetic-nov.csv', { type: 'text/csv' });
@@ -40,13 +31,10 @@ async function pick(file: File): Promise<void> {
 }
 
 describe('<StatementDropzone> (an import asks first, then shows its progress)', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('shows the file and the progress bar, not the picker, while the confirmed import runs', async () => {
-    viewport(true);
+    stubViewport(true);
     const upload = deferred<ActionResult<never>>();
     const importAction = vi.fn<(data: FormData) => Promise<ActionResult<never>>>(async () => upload.promise);
     render(<StatementDropzone initialProblem={null} importAction={importAction} />);
@@ -66,7 +54,7 @@ describe('<StatementDropzone> (an import asks first, then shows its progress)', 
   });
 
   it('brings the picker back with the problem when the import is refused', async () => {
-    viewport(true);
+    stubViewport(true);
     const upload = deferred<ActionResult<never>>();
     const importAction = vi.fn<(data: FormData) => Promise<ActionResult<never>>>(async () => upload.promise);
     render(<StatementDropzone initialProblem={null} importAction={importAction} />);
@@ -80,7 +68,7 @@ describe('<StatementDropzone> (an import asks first, then shows its progress)', 
   });
 
   it('imports nothing when the sheet is cancelled', async () => {
-    viewport(true);
+    stubViewport(true);
     const importAction = vi.fn<(data: FormData) => Promise<ActionResult<never>>>();
     render(<StatementDropzone initialProblem={null} importAction={importAction} />);
     await pick(statementFile());

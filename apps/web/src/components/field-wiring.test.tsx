@@ -5,13 +5,13 @@
  * a person. Plan's fields are in plan/forms/field-wiring.test.tsx; the shared primitives in
  * nett/field-descriptions.test.tsx.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { CodeField } from '@/components/auth/code-field';
 import { EmailField } from '@/components/auth/email-field';
 import { FastAddAmount } from '@/components/fast-add/fast-add-amount';
 import { AddPersonSheet } from '@/components/people/add-person-sheet';
-import { stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 
 const REFUSED = { text: 'That code is not right. Check it and try again.', final: true };
 const UNDERSTOOD = { minor: 85_000, description: 'lunch' };
@@ -29,10 +29,7 @@ function description(control: HTMLElement): string[] {
 }
 
 describe('fields read what they say about themselves', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('sign-in email: its refusal', () => {
     render(

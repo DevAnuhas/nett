@@ -1,19 +1,19 @@
 // @vitest-environment happy-dom
 /**
- * The Add sheet, in both its layouts (the side sheet, and the phone drawer where J19 runs):
+ * The Add sheet, in both its layouts (the side sheet, and the phone drawer where J19 failed):
  * - it reads the typed amount back under the field ("Rs 850.01, j19 market"), which J19 waits for;
  * - once it understands an amount, a spend split in half with a person says "Pick a category for
  *   your share." and holds Add until one is picked;
  * - with no amount yet it says only how to start ("Start with the amount, like 850 lunch."): the
  *   amount is the first thing it needs.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 // oxlint-disable-next-line import/no-namespace -- spy on the already-loaded action without replacing its module
 import * as actions from '@/lib/actions/picker';
 import type { AddFormData } from '@/lib/data/types';
 import { routerStub, withRouter } from '@/lib/testing/router';
-import { finishClosing, focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, finishClosing, stubViewport } from '@/lib/testing/sheet';
 import { FastAddSheet } from './fast-add-sheet';
 
 const SPLIT_HINT = 'Pick a category for your share.';
@@ -83,10 +83,8 @@ function sheetText(): string {
 
 describe.each(LAYOUTS)('the Add sheet in the $layout', ({ wide }) => {
   afterEach(async () => {
-    cleanup();
-    await focusReturned();
+    await afterSheetTest();
     vi.restoreAllMocks();
-    vi.unstubAllGlobals();
   });
 
   it('reads the typed amount back under the field: what J19 waits for before it picks anything', async () => {

@@ -1,18 +1,56 @@
-import { act, fireEvent } from '@testing-library/react';
+import { act, cleanup, fireEvent } from '@testing-library/react';
 import { expect, vi } from 'vitest';
+
+/** What a media query's change event tells its listener: the new answer, and which query it is. */
+type ChangeListener = (event: { matches: boolean; media: string }) => void;
 
 /**
  * Stubs matchMedia so every media query answers `wide`: true is the desktop layout (the 768 px
  * sheet query matches: centred dialogs), false the phone (bottom sheets). Undo with
  * vi.unstubAllGlobals().
+ *
+ * Returns `{ resize }`: when the answer changes, it gives each listener a change event (the new
+ * answer and the listener's own query), as a window crossing the breakpoint does, for a sheet that
+ * switches layout while open; resizing to the same answer tells no one. An object, not the
+ * function itself, so `beforeEach(() => stubViewport(true))` keeps the stub: Vitest runs a
+ * function a hook returns as its teardown.
  */
-export function stubViewport(wide: boolean): void {
+export function stubViewport(wide: boolean): { resize: (next: boolean) => void } {
+  let current = wide;
+  const listeners = new Set<{ listener: ChangeListener; media: string }>();
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide,
+    get matches() {
+      return current;
+    },
     media: query,
-    addEventListener: vi.fn<() => void>(),
-    removeEventListener: vi.fn<() => void>(),
+    addEventListener: (_event: string, listener: ChangeListener) => {
+      listeners.add({ listener, media: query });
+    },
+    removeEventListener: (_event: string, listener: ChangeListener) => {
+      for (const entry of listeners) {
+        if (entry.listener === listener && entry.media === query) listeners.delete(entry);
+      }
+    },
   }));
+  return {
+    resize: (next: boolean) => {
+      // A browser fires change only when the answer flips.
+      if (next === current) return;
+      current = next;
+      for (const { listener, media } of listeners) listener({ matches: next, media });
+    },
+  };
+}
+
+/**
+ * The end of every test that renders a sheet, picker or confirmation, for its afterEach: unmount,
+ * let Radix give focus back (so that late move never lands in the next test), then undo the stubs,
+ * the screen size among them.
+ */
+export async function afterSheetTest(): Promise<void> {
+  cleanup();
+  await focusReturned();
+  vi.unstubAllGlobals();
 }
 
 /**
