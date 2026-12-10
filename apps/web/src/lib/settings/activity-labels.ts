@@ -178,6 +178,9 @@ export const ACTIVITY_LABELS: Readonly<Record<string, string>> = Object.fromEntr
   ['message.moved', 'A bank message moved to the payment kept when its duplicate was voided'],
   ['account.delete', 'You started deleting your account: phones, agents and alerts disconnected'],
   ['account.delete_stopped', 'Deleting your account stopped before it finished'],
+  // Billing (docs/billing.md): the store told Nett the subscription changed; the app asked Nett to check.
+  ['billing.webhook', 'Your subscription status was updated'],
+  ['billing.refresh', 'Nett checked your subscription'],
   ['system.backfill_question_groups', 'Open questions grouped by merchant (one-off update)'],
   ['system.start_over_files_removed', 'Stored files left after Start over removed'],
 ]);

@@ -15,7 +15,7 @@ externals=$(bun -e '
   const keys = Object.entries(map).filter(([k, v]) => k !== "xlsx" && /^(npm:|https?:)/.test(v)).map(([k]) => k);
   console.log(keys.map((k) => "--external=" + k).join(" "));
 ')
-for fn in ingest mcp app; do
+for fn in $(scripts/function-names.sh); do
   # shellcheck disable=SC2086
   bun build "supabase/functions/$fn/index.ts" --target=browser --format=esm $externals \
     --outfile "supabase/functions/$fn/bundle.js" >/dev/null
