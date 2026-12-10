@@ -88,7 +88,7 @@ struct SheetPolicyTests {
   @Test("Add's last choice is reachable: the choices are one scrolling list with no fixed height")
   func addReachable() throws {
     let add = try Self.source("Nett/Features/Add/AddSheet.swift")
-    let lists = add.matches(#"(?<![A-Za-z0-9_.])List(?=\s*[({])"#)
+    let lists = add.matches(#"(?<![A-Za-z0-9_.])PaletteList(?=\s*[({])"#)
     #expect(lists.count == 1)
     let list = try #require(lists.first)
     let body = add.text(list.lowerBound..<add.skipCall(from: list.upperBound))
@@ -113,9 +113,9 @@ struct SheetPolicyTests {
     let source = try Self.source(path)
     let insets = source.matches(#"\.safeAreaInset\(edge: \.bottom\)"#)
     #expect(!insets.isEmpty, "\(path): no bottom footer found")
-    // Each inset is a modifier of a List, Form or ScrollView: the content scrolls above the footer
+    // Each inset is a modifier of a PaletteList, PaletteForm or ScrollView: the content scrolls above the footer
     // (never under it), and the footer rides above the keyboard.
-    let containers = source.matches(#"(?<![A-Za-z0-9_.])(List|Form|ScrollView)(?=\s*[({])"#).map { match in
+    let containers = source.matches(#"(?<![A-Za-z0-9_.])(PaletteList|PaletteForm|ScrollView)(?=\s*[({])"#).map { match in
       let callEnd = source.skipCall(from: match.upperBound)
       return callEnd..<source.skipModifiers(from: callEnd)
     }
@@ -130,7 +130,7 @@ struct SheetPolicyTests {
   @Test("Import's footer is an inset of its form, so the form never runs under it")
   func importFooter() throws {
     let source = try Self.source("Nett/Features/Import/ImportFileSheet.swift")
-    let list = try #require(source.matches(#"(?<![A-Za-z0-9_.])Form(?=\s*[({])"#).first)
+    let list = try #require(source.matches(#"(?<![A-Za-z0-9_.])PaletteForm(?=\s*[({])"#).first)
     let callEnd = source.skipCall(from: list.upperBound)
     #expect(source.text(callEnd..<source.skipModifiers(from: callEnd)).contains(".safeAreaInset(edge: .bottom)"))
   }

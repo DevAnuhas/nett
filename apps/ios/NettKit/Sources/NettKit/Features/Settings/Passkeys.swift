@@ -8,7 +8,14 @@ public final class PasskeysModel {
   public private(set) var items: [PasskeyInfo]?
   public private(set) var isLoading = false
   public private(set) var isAdding = false
+  /// Passkeys with a rename or a removal under way (a row takes one change at a time).
   public private(set) var working: Set<String> = []
+  /// Passkeys being renamed, and being removed: the row's button that is working shows it.
+  public private(set) var renaming: Set<String> = []
+  public private(set) var removing: Set<String> = []
+  /// Where VoiceOver focus goes after a removal: the next passkey, else the list's heading (owner,
+  /// 4 Dec 2026; UX audit, 9 Dec 2026: it went back to the top).
+  public private(set) var focusAfterRemove: FocusRequest<RemovalFocus<String>>?
   public private(set) var error: String?
   /// Bumped after each successful write (the view's success haptic).
   public private(set) var writes = 0
@@ -22,6 +29,8 @@ public final class PasskeysModel {
   }
 
   public static let intro = "Sign in with Face ID, Touch ID or a security key. No email needed."
+  /// The list's heading: where VoiceOver focus goes when the last passkey in it is removed (proposed).
+  public static let heading = "Your passkeys"
   public static let removeTitle = "Remove this passkey?"
   public static let removeMessage = "You can still sign in with an email link, and add the passkey again later."
 
@@ -64,7 +73,10 @@ public final class PasskeysModel {
   /// Rename (an empty or over-long name is refused before any request).
   @discardableResult
   public func rename(_ passkey: PasskeyInfo, to name: String) async -> Bool {
-    await write(passkey.id) { () throws(AuthError) in
+    guard !working.contains(passkey.id) else { return false }
+    renaming.insert(passkey.id)
+    defer { renaming.remove(passkey.id) }
+    return await write(passkey.id) { () throws(AuthError) in
       let renamed = try await self.account.rename(id: passkey.id, to: name)
       self.items = self.items?.map { $0.id == renamed.id ? renamed : $0 }
     }
@@ -72,8 +84,13 @@ public final class PasskeysModel {
 
   @discardableResult
   public func remove(_ passkey: PasskeyInfo) async -> Bool {
-    await write(passkey.id) { () throws(AuthError) in
+    guard !working.contains(passkey.id) else { return false }
+    removing.insert(passkey.id)
+    defer { removing.remove(passkey.id) }
+    return await write(passkey.id) { () throws(AuthError) in
       try await self.account.delete(id: passkey.id)
+      let ids = self.items?.map(\.id) ?? []
+      self.focusAfterRemove = FocusRequest(.after(removing: passkey.id, from: ids), serial: self.writes + 1)
       self.items?.removeAll { $0.id == passkey.id }
     }
   }

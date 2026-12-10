@@ -31,7 +31,7 @@ private struct SpendingContent: View {
   }
 
   var body: some View {
-    List {
+    PaletteList {
       Section {
         Picker("Group by", selection: $groupBy) {
           ForEach(SpendingGroupBy.allCases, id: \.self) { Text(SpendingModel.label($0)).tag($0) }
@@ -41,16 +41,30 @@ private struct SpendingContent: View {
         .listRowInsets(EdgeInsets())
       }
       if let report = model.report {
-        Section {
-          HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(model.totalTitle).foregroundStyle(Color.palette.textMuted)
-              if let text = model.periodText {
-                Text(text).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-              }
+        if let problem = model.refreshProblem {
+          // The report below stays; this says it could not be brought up to date, and why.
+          Section {
+            VStack(alignment: .leading, spacing: 8) {
+              Label(problem, systemImage: "wifi.exclamationmark")
+                .font(.subheadline)
+                .foregroundStyle(Color.palette.textMuted)
+              RetryButton { await model.load() }
             }
-            Spacer()
-            MoneyText(money: report.total).font(.title.weight(.semibold))
+          }
+        }
+        Section {
+          NameAmountRow {
+            Text(model.totalTitle).foregroundStyle(Color.palette.textMuted)
+            if let text = model.periodText {
+              Text(text).font(.subheadline).foregroundStyle(Color.palette.textMuted)
+            }
+          } amount: {
+            if model.isSwitching {
+              // The figures under it are the last period's or grouping's until this one lands.
+              ProgressView().accessibilityLabel("Loading spending")
+            } else {
+              MoneyText(money: report.total).font(.title.weight(.semibold))
+            }
           }
           .accessibilityElement(children: .combine)
         }
@@ -79,18 +93,17 @@ private struct SpendingContent: View {
         if model.showsProjectsApart {
           Section {
             ForEach(model.projects) { project in
-              HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                  Text(project.name)
-                  if let budget = project.budget {
-                    Text("Budget \(budget.formatted)").font(.subheadline).foregroundStyle(Color.palette.textMuted)
-                  }
+              NameAmountRow {
+                Text(project.name)
+                if let budget = project.budget {
+                  AmountSentence("Budget \(budget.formatted)").font(.subheadline).foregroundStyle(Color.palette.textMuted)
                 }
-                Spacer()
+              } amount: {
                 MoneyText(money: project.spent)
               }
               .accessibilityElement(children: .combine)
             }
+            // The web's words (`project-totals.tsx`): parity wins over a clearer-sounding variant.
             Button("By project") { groupBy = .project }
               .frame(minHeight: 44)
           } header: {
@@ -101,7 +114,6 @@ private struct SpendingContent: View {
         }
       }
     }
-    .placesListBackground()
     .overlay {
       if model.report == nil {
         if let error = model.loadError {
@@ -154,9 +166,9 @@ private struct SpendingRowView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .firstTextBaseline) {
+      NameAmountRow {
         Text(row.label)
-        Spacer(minLength: 8)
+      } amount: {
         MoneyText(money: row.total)
       }
       Text(row.countText).font(.subheadline).foregroundStyle(Color.palette.textMuted)
@@ -164,8 +176,7 @@ private struct SpendingRowView: View {
         ProgressView(value: Double(cap.percent), total: 100)
           .tint(cap.over ? Color.palette.warning : Color.palette.accent)
           .accessibilityHidden(true)
-        Text(cap.text)
-          .speakingAmounts(of: cap.text)
+        AmountSentence(cap.text)
           .font(.subheadline)
           .fontWeight(cap.over ? .semibold : .regular)
           .foregroundStyle(cap.over ? Color.palette.warning : Color.palette.textMuted)
@@ -193,11 +204,10 @@ private struct DatesSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         DatePicker("From", selection: PlacesDates.binding($from), displayedComponents: .date)
         DatePicker("To", selection: PlacesDates.binding($to), displayedComponents: .date)
       }
-      .placesListBackground()
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: nil, title: "Show \(PlacesFormat.period(from: min(from, to).description, to: max(from, to).description, today: today))") {
           choose(from, to)

@@ -400,4 +400,71 @@ struct TimelineModelTests {
     #expect(model.chips.first?.label == "Category: Groceries", "named from the filter options")
     #expect(model.chips.first?.accessibilityLabel == "Filtered by Category: Groceries")
   }
+
+  // MARK: Saying what is shown
+
+  @Test("a filter or search change says it is loading until its page lands; a pull to refresh does not")
+  func reloadingSign() async throws {
+    let api = ScriptedAPI()
+    let model = TimelineModel(api: api, now: { SampleData.now }, debounce: .zero, sleep: { _ in })
+    await model.load()
+    #expect(!model.isReloading, "the first load has its own overlay")
+
+    await api.holdNextTransactions()
+    model.filters.state = .estimated
+    await api.held()
+    #expect(model.isReloading, "the rows on screen still answer the last query")
+    await api.releaseHeld()
+    await model.pendingReload?.value
+    #expect(!model.isReloading && rows(model).allSatisfy { $0.item.state == .estimated })
+
+    await api.holdNextTransactions()
+    model.searchText = "sample"
+    await api.held()
+    #expect(model.isReloading)
+    await api.releaseHeld()
+    await model.pendingReload?.value
+    #expect(!model.isReloading)
+
+    await api.holdNextTransactions()
+    let refresh = Task { await model.refresh() }
+    await api.held()
+    #expect(!model.isReloading, "pull to refresh shows the system's spinner")
+    await api.releaseHeld()
+    await refresh.value
+    #expect(!model.isReloading)
+  }
+
+  @Test("a filter change that fails stops loading, keeps the rows and says the refresh failed")
+  func reloadFails() async throws {
+    let api = ScriptedAPI()
+    let model = TimelineModel(api: api, now: { SampleData.now }, debounce: .zero, sleep: { _ in })
+    await model.load()
+    let before = model.sections
+    await api.fail("transactions", with: APIError.offline)
+    model.filters.state = .void
+    await model.pendingReload?.value
+    #expect(!model.isReloading && model.sections == before)
+    #expect(model.refreshError == APIError.offline.userMessage)
+    #expect(RefreshText.failed == "Couldn't refresh. Pull down to try again.")
+  }
+
+  @Test("opened for a place, an empty list is that place's; anything else narrowing it is a match")
+  func emptyPlace() async throws {
+    let place = TimelineScope(.account, id: "a1000000-0000-4000-8000-0000000000ff", name: "Sample wallet")
+    let model = TimelineModel(api: MockNettAPI(), scope: place, now: { SampleData.now }, debounce: .zero, sleep: { _ in })
+    #expect(model.emptyPlace == place, "before the first page: the place it opens on")
+    await model.load()
+    #expect(model.isFiltered && model.emptyPlace == place)
+    model.filters.state = .estimated
+    await model.pendingReload?.value
+    #expect(model.emptyPlace == nil, "a filter of its own: Try fewer filters")
+    model.clear(.state)
+    await model.pendingReload?.value
+    #expect(model.emptyPlace == place)
+    model.searchText = "sample"
+    await model.pendingReload?.value
+    #expect(model.emptyPlace == nil, "a search: nothing matches it")
+    #expect(TimelineModel(api: MockNettAPI(), now: { SampleData.now }).emptyPlace == nil, "not opened for a place")
+  }
 }

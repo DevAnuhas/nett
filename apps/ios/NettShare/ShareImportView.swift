@@ -150,10 +150,8 @@ private struct ShareImportResultView: View {
             switch fact.value {
             case .money(let money):
               LabeledContent(fact.label) {
-                Text(MoneyFormatter.format(money))
-                  .monospacedDigit()
-                  .fontWeight(fact.emphasis ? .semibold : .regular)
-                  .accessibilityLabel(MoneyFormatter.spokenDescription(money))
+                // One line that never wraps or loses digits, read in words (the app's `MoneyText`).
+                AmountText(money).fontWeight(fact.emphasis ? .semibold : .regular)
               }
             case .text(let text):
               if fact.label.isEmpty { Text(text).font(.subheadline) } else { LabeledContent(fact.label, value: text) }

@@ -30,13 +30,7 @@ struct ImportResultScreen: View {
           Button("Back to Import") { dismiss() }.buttonStyle(.nettSecondary)
         }
       case .failed(let message)?:
-        ContentUnavailableView {
-          Label("Couldn't load this import", systemImage: "exclamationmark.triangle")
-        } description: {
-          Text(message)
-        } actions: {
-          Button("Try again") { Task { await model?.load() } }.buttonStyle(.nettSecondary)
-        }
+        LoadFailedView(title: "Couldn't load this import", message: message) { await model?.load() }
       case .loading?, nil:
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
       }
@@ -63,12 +57,11 @@ struct ImportResultContent: View {
   let onRetry: () -> Void
 
   var body: some View {
-    List {
+    PaletteList {
       if let banner = words.banner {
         Section {
           Label(banner, systemImage: "doc.on.doc").font(.subheadline)
         }
-        .listRowBackground(Color.palette.card)
       }
       Section {
         VStack(alignment: .leading, spacing: 8) {
@@ -85,22 +78,21 @@ struct ImportResultContent: View {
           }
           if let verifiedTo = words.verifiedTo {
             Label(verifiedTo, systemImage: "equal.circle.fill")
+              .labelStyle(.inlineIcon)
               .font(.subheadline.weight(.medium))
               .foregroundStyle(Color.palette.accent)
           }
         }
         .padding(.vertical, 4)
       }
-      .listRowBackground(Color.palette.card)
 
       if let why = words.why {
-        Section { Text(why) }.listRowBackground(Color.palette.card)
+        Section { Text(why) }
       }
       if !words.facts.isEmpty {
         Section {
           ForEach(Array(words.facts.enumerated()), id: \.offset) { _, fact in factRow(fact) }
         }
-        .listRowBackground(Color.palette.card)
       }
       if !words.happened.isEmpty {
         Section("What happened") {
@@ -109,16 +101,14 @@ struct ImportResultContent: View {
               .foregroundStyle(line.attention ? Color.palette.warning : Color.palette.textPrimary)
           }
         }
-        .listRowBackground(Color.palette.card)
       }
       if let nextStep = words.nextStep {
-        Section("What to do") { Text(nextStep) }.listRowBackground(Color.palette.card)
+        Section("What to do") { Text(nextStep) }
       }
       if !words.readableFormats.isEmpty {
         Section("Files Nett reads") {
           ForEach(words.readableFormats, id: \.self) { Text($0) }
         }
-        .listRowBackground(Color.palette.card)
       }
       Section { actions }
         .listRowBackground(Color.clear)

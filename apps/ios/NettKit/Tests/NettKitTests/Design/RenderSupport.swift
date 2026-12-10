@@ -74,6 +74,28 @@ struct Rendered {
     }
   }
 
+  /// The lines of dark ink, top to bottom, in points: each band of pixel rows holding a pixel darker
+  /// than mid-grey (text drawn dark on a light ground), and how far right its ink reaches.
+  func darkLines() -> [(top: CGFloat, bottom: CGFloat, right: CGFloat)] {
+    var lines: [(top: Int, bottom: Int, right: Int)] = []
+    for y in 0..<height {
+      var right = -1
+      for x in 0..<width {
+        let i = (y * width + x) * 4
+        if bytes[i + 3] > 0, max(bytes[i], bytes[i + 1], bytes[i + 2]) < 128 { right = x }
+      }
+      guard right >= 0 else { continue }
+      if let last = lines.last, last.bottom == y - 1 {
+        lines[lines.count - 1] = (last.top, y, max(last.right, right))
+      } else {
+        lines.append((y, y, right))
+      }
+    }
+    return lines.map {
+      (CGFloat($0.top) / Self.scale, CGFloat($0.bottom + 1) / Self.scale, CGFloat($0.right + 1) / Self.scale)
+    }
+  }
+
   private func pixel(_ x: Int, _ y: Int) -> UInt32? {
     guard (0..<width).contains(x), (0..<height).contains(y) else { return nil }
     let i = (y * width + x) * 4

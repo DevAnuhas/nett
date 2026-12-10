@@ -44,7 +44,7 @@ private struct HomeList: View {
   }
 
   var body: some View {
-    List {
+    PaletteList {
       greeting
       if let content = model.content {
         sections(content)
@@ -58,8 +58,9 @@ private struct HomeList: View {
       }
     }
     .listStyle(.insetGrouped)
-    .scrollContentBackground(.hidden)
-    .background(Color.palette.page)
+    // The greeting stands where the other tabs' large titles do: the bar above it is empty, so the
+    // grouped list's own top margin would leave a second gap under it.
+    .contentMargins(.top, 0, for: .scrollContent)
     .animation(reduceMotion ? nil : .snappy, value: questions.badgeCount)
     // The greeting is the page's heading (`greeting` above), so the bar shows no title: UIKit's
     // large title is one line and would cut a long name short (owner, UI4). The title is kept
@@ -84,12 +85,18 @@ private struct HomeList: View {
   private var greeting: some View {
     Section {
       GreetingHeading(model.content?.greeting)
-      .foregroundStyle(Color.palette.textPrimary)
-      .listRowInsets(EdgeInsets())
-      .listRowBackground(Color.clear)
+        .padding(.top, -Self.greetingLift)
+        .foregroundStyle(Color.palette.textPrimary)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
     }
     .listSectionSpacing(.compact)
   }
+
+  /// With the list's own top margin removed (`contentMargins` above), the greeting's capitals sit
+  /// this far under the line of the other tabs' large titles (measured on an iPhone 14 Pro, where
+  /// the greeting was 38 pt lower before; owner, 9 Dec 2026). Only empty leading is given up.
+  private static let greetingLift: CGFloat = 4
 
   /// Sample content under a placeholder while the first read runs (synthetic data, never shown).
   private static let placeholder = HomeContent(home: SampleData.home, now: SampleData.now)
@@ -110,13 +117,7 @@ private struct HomeList: View {
 
   private func failed(_ error: APIError) -> some View {
     Section {
-      ContentUnavailableView {
-        Label("Home did not load", systemImage: "exclamationmark.triangle")
-      } description: {
-        Text(error.userMessage)
-      } actions: {
-        Button("Try again") { Task { await refresh() } }.buttonStyle(.nettSecondary)
-      }
+      LoadFailedView(title: "Home did not load", message: error.userMessage) { await refresh() }
     }
   }
 
@@ -127,9 +128,7 @@ private struct HomeList: View {
           .font(.subheadline)
           .foregroundStyle(Color.palette.textMuted)
         Spacer(minLength: 0)
-        Button("Try again") { Task { await refresh() } }
-          .buttonStyle(.borderless)
-          .tint(Color.palette.accent)
+        RetryButton { await refresh() }
       }
     }
   }
@@ -202,7 +201,7 @@ private struct HomeList: View {
         if case .failed(let error) = questions.phase {
           VStack(alignment: .leading, spacing: 8) {
             Text(error.userMessage).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-            Button("Try again") { Task { await questions.load() } }.buttonStyle(.nettSecondary)
+            RetryButton { await questions.load() }
           }
         } else {
           ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading questions")
@@ -216,6 +215,7 @@ private struct HomeList: View {
       } else {
         VStack(alignment: .leading, spacing: 4) {
           Label(QuestionText.homeEmptyTitle, systemImage: "checkmark.circle")
+            .labelStyle(.inlineIcon)
             .font(.headline)
             .foregroundStyle(Color.palette.accent)
           Text(QuestionText.homeEmpty).font(.subheadline).foregroundStyle(Color.palette.textMuted)
@@ -254,34 +254,7 @@ private struct HomeList: View {
       }
     }
     ForEach(content.accountGroups) { group in
-      Section {
-        ForEach(group.rows) { row in
-          Button {
-            router.open(.account(id: row.id))
-          } label: {
-            HomeAccountRowView(row: row)
-          }
-          .buttonStyle(.plain)
-          if row.offersImport {
-            Button("Import a statement to see the balance") { router.open(.importFile) }
-              .font(.subheadline)
-              .tint(Color.palette.accent)
-          }
-        }
-      } header: {
-        HStack(alignment: .firstTextBaseline) {
-          Text(group.title)
-          Spacer()
-          VStack(alignment: .trailing, spacing: 0) {
-            ForEach(group.totals, id: \.currency) { total in
-              MoneyText(money: total).accessibilityLabel("Total \(total.spokenDescription)")
-            }
-          }
-          .textCase(nil)
-        }
-      } footer: {
-        if let note = group.leftOutNote { Text(note) }
-      }
+      HomeAccountGroupSection(group: group)
     }
   }
 
@@ -293,9 +266,11 @@ private struct HomeList: View {
         router.open(.spending)
       } label: {
         HomeLinkLabel {
-          Text("Spent").foregroundStyle(Color.palette.textPrimary)
-          Spacer(minLength: 8)
-          MoneyText(money: cycle.spent).font(.title3.weight(.semibold))
+          NameAmountRow {
+            Text("Spent").foregroundStyle(Color.palette.textPrimary)
+          } amount: {
+            MoneyText(money: cycle.spent).font(.title3.weight(.semibold))
+          }
         }
       }
       if let remaining = cycle.remaining {
@@ -303,9 +278,11 @@ private struct HomeList: View {
           router.open(.plan)
         } label: {
           HomeLinkLabel {
-            Text("Left this cycle").foregroundStyle(Color.palette.textPrimary)
-            Spacer(minLength: 8)
-            MoneyText(money: remaining)
+            NameAmountRow {
+              Text("Left this cycle").foregroundStyle(Color.palette.textPrimary)
+            } amount: {
+              MoneyText(money: remaining)
+            }
           }
         }
       }

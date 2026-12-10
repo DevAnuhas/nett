@@ -29,10 +29,13 @@ public struct SecondaryButtonStyle: ButtonStyle {
       .font(.subheadline.weight(.semibold))
       .multilineTextAlignment(.center)
       .foregroundStyle(foreground)
-      .fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, ControlSpacing.large)
       .padding(.vertical, ControlSpacing.medium)
       .frame(minWidth: ControlSpacing.minimumTarget, minHeight: height)
+      // The whole pill keeps the height its label needs. Fixing only the label left the padded
+      // frame free to shrink to `height` when a stack offered less: a wrapped label then ran
+      // edge to edge in a one-line pill.
+      .fixedSize(horizontal: false, vertical: true)
       .background(fill, in: shape)
       .overlay {
         shape.strokeBorder(

@@ -103,18 +103,32 @@ public enum MoneyFormatter {
   /// `MoneyText` does. Anything that is not exactly such an amount (a wrong number of decimals, an
   /// unknown code) is left as it is.
   public static func speakingAmounts(in text: String) -> String {
-    guard !text.isEmpty else { return text }
-    let range = NSRange(text.startIndex..., in: text)
     var result = ""
     var cursor = text.startIndex
-    for match in amountPattern.matches(in: text, range: range) {
-      guard let whole = Range(match.range, in: text), let money = amount(match, in: text) else { continue }
-      result += text[cursor..<whole.lowerBound]
-      result += spokenDescription(money.money, sign: money.plus ? .always : .auto)
-      cursor = whole.upperBound
+    for found in amounts(in: text) {
+      result += text[cursor..<found.range.lowerBound]
+      result += spokenDescription(found.money, sign: found.plus ? .always : .auto)
+      cursor = found.range.upperBound
     }
     result += text[cursor...]
     return result
+  }
+
+  /// Where the amounts this formatter wrote sit in `text`, in order: the ones `speakingAmounts`
+  /// reads out, and nothing else.
+  static func amountRanges(in text: String) -> [Range<String.Index>] {
+    amounts(in: text).map(\.range)
+  }
+
+  /// Every amount this formatter wrote in `text`, with where it sits: one reading rule for
+  /// `speakingAmounts` and `amountRanges`.
+  private static func amounts(in text: String) -> [(range: Range<String.Index>, money: Money, plus: Bool)] {
+    guard !text.isEmpty else { return [] }
+    let range = NSRange(text.startIndex..., in: text)
+    return amountPattern.matches(in: text, range: range).compactMap { match in
+      guard let whole = Range(match.range, in: text), let read = amount(match, in: text) else { return nil }
+      return (whole, read.money, read.plus)
+    }
   }
 
   /// Prefix → currency, for reading amounts back (the reverse of `symbols`, plus known codes).

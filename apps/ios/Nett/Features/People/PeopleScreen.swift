@@ -25,11 +25,25 @@ private struct PeopleList: View {
   var body: some View {
     let today = PlacesFormat.today()
     let sections = model.sections
-    List {
+    PaletteList {
       Section {
         Text("Who owes you, whom you owe, and settling up either way.")
           .font(.subheadline)
           .foregroundStyle(Color.palette.textMuted)
+      }
+      if model.hasLoaded && model.people.isEmpty {
+        // A section of the list, above Shared bills: an overlay drew it over them.
+        Section {
+          ContentUnavailableView {
+            Label("No one yet", systemImage: "person.2")
+          } description: {
+            Text("Add the people you split bills with or lend to. Nett keeps track of who owes whom, to the cent.")
+          } actions: {
+            Button("Add a person", systemImage: "person.badge.plus") { adding = true }
+              .buttonStyle(.nettSecondary)
+          }
+        }
+        .listRowBackground(Color.clear)
       }
       personSection("Owes you", sections.owesYou, today: today)
       personSection("You owe", sections.youOwe, today: today)
@@ -57,18 +71,14 @@ private struct PeopleList: View {
         }
       }
     }
-    .placesListBackground()
     .overlay {
+      // Only before the first read: nothing else is in the list yet.
       if !model.hasLoaded {
         if let error = model.loadError {
           PlacesLoadFailed(error: error) { await model.load() }
         } else {
           ProgressView("Loading people")
         }
-      } else if model.people.isEmpty {
-        ContentUnavailableView(
-          "No one yet", systemImage: "person.2",
-          description: Text("Add the people you split bills with or lend to. Nett keeps track of who owes whom, to the cent."))
       }
     }
     .navigationTitle("People")
@@ -103,22 +113,19 @@ private struct PeopleList: View {
   }
 }
 
-/// A person: name, what is owed in words, the last activity, and the amounts (+ they owe you).
+/// A person: name, what is owed in words, the last activity, and the amounts (+ they owe you). The
+/// name and its words get the row's width; each amount stays whole (`NameAmountRow`).
 private struct PersonRow: View {
   let person: PersonBalance
   let today: LocalDate
 
   var body: some View {
     let open = person.balances.filter { $0.minor != 0 }
-    HStack(alignment: .firstTextBaseline) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(person.name)
-        Text(subtitle(open)).font(.subheadline).foregroundStyle(Color.palette.textMuted)
-      }
-      Spacer(minLength: 8)
-      VStack(alignment: .trailing) {
-        ForEach(open, id: \.currency) { MoneyText(money: $0, sign: .always, byDirection: true) }
-      }
+    NameAmountRow {
+      Text(person.name)
+      Text(subtitle(open)).font(.subheadline).foregroundStyle(Color.palette.textMuted)
+    } amount: {
+      ForEach(open, id: \.currency) { MoneyText(money: $0, sign: .always, byDirection: true) }
     }
     .accessibilityElement(children: .combine)
   }
@@ -131,10 +138,19 @@ private struct PersonRow: View {
 }
 
 /// Add someone you share bills with (web `AddPersonSheet`). Their statement name lets repayments
-/// settle without asking.
+/// settle without asking. Return on the name goes on to the statement name; Done there puts the
+/// keyboard away.
 private struct AddPersonSheet: View {
+  private enum Field: Hashable {
+    case name, pattern
+  }
+
+  /// The fields in the order Return walks them.
+  private static let fields: [Field] = [.name, .pattern]
+
   let add: (CreateAccountInput) async throws(APIError) -> AccountSummary
   @Environment(\.dismiss) private var dismiss
+  @FocusState private var focus: Field?
   @State private var form = AddPersonForm()
   @State private var problem: String?
   @State private var saving = false
@@ -143,22 +159,23 @@ private struct AddPersonSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         Section("Name") {
           TextField("Name", text: $form.name)
             .textContentType(.name)
+            .chainedField($focus, .name, order: Self.fields)
         }
         Section {
           TextField("Bank description contains", text: $form.payeePattern, prompt: Text("K PERERA"))
             .textInputAutocapitalization(.characters)
             .autocorrectionDisabled()
+            .chainedField($focus, .pattern, order: Self.fields)
         } header: {
           Text("Bank description contains")
         } footer: {
           Text("Optional. How their name appears on your statement. Money from them then settles what they owe without asking.")
         }
       }
-      .placesListBackground()
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: problem, title: form.primaryLabel, working: saving) { Task { await submit() } }
       }

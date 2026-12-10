@@ -31,10 +31,10 @@ struct MemoryScreen: View {
   private func content(_ model: MemorySettingsModel) -> some View {
     let today = LocalDate(containing: .now, in: .current)
     let aiOff = MemorySettingsModel.showsOffNote(shell.gate.profile?.aiFields, isDemo: shell.gate.isDemo)
-    return List {
+    return PaletteList {
       Section {
         if !model.hasLoaded, model.isLoading {
-          ProgressView().frame(maxWidth: .infinity)
+          ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Loading")
         } else if model.hasLoaded, model.facts.isEmpty {
           Text(MemorySettingsModel.empty).foregroundStyle(Color.palette.textMuted)
         }
@@ -86,7 +86,8 @@ struct MemoryScreen: View {
 }
 
 /// A fact: its words, where it came from, and the split it fills in; Edit and Forget as visible
-/// buttons (row actions look tappable), mirrored by swipe, menu and VoiceOver.
+/// buttons (row actions look tappable), mirrored by swipe, menu and VoiceOver. The buttons stack
+/// when they can't share a line (`RowActions`; UX audit, 9 Dec 2026).
 private struct MemoryFactRow: View {
   let fact: MemoryFact
   let today: LocalDate
@@ -106,7 +107,7 @@ private struct MemoryFactRow: View {
           .foregroundStyle(Color.palette.textMuted)
       }
       .accessibilityElement(children: .combine)
-      HStack(spacing: 12) {
+      RowActions {
         Button("Edit", systemImage: "pencil", action: edit)
           .buttonStyle(.nettSecondary)
           .frame(minHeight: 44)
@@ -147,7 +148,7 @@ private struct MemoryEditSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         Section {
           TextField(MemoryEditModel.wordsLabel, text: $model.text, axis: .vertical)
             .lineLimit(2...6)
@@ -182,8 +183,6 @@ private struct MemoryEditSheet: View {
           }
         }
       }
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .safeAreaInset(edge: .bottom) {
         PrimaryButton(MemoryEditModel.saveLabel, systemImage: "checkmark", work: .working(when: model.isSaving)) {
           Task {

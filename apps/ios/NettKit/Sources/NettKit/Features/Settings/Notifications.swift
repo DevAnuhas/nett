@@ -196,14 +196,22 @@ public final class NotificationsModel {
     self.permissions = permissions
     self.registerForRemote = registerForRemote
     savedThreshold = profile.pushThresholdMajor
-    thresholdText = String(profile.pushThresholdMajor)
+    thresholdText = Self.groupedThreshold(profile.pushThresholdMajor)
     currency = profile.baseCurrency
   }
 
   public static let thresholdLabel = "Alert me at once from"
   public static let thresholdHint = "Smaller questions wait for the evening digest."
-  public static let invalidThreshold = "The alert threshold is a whole number of rupees."
+  /// Whatever the base currency (UX audit, 9 Dec 2026: it said "rupees" to everyone). Proposed.
+  public static let invalidThreshold = "The alert threshold is a whole number, like 10,000."
   public static let maxThreshold = 100_000_000
+  /// The field's placeholder: the default threshold (D4: Rs 10,000), grouped as the field shows it.
+  public static let thresholdPrompt = groupedThreshold(10_000)
+
+  /// A threshold as the field shows it: whole units, grouped ("10,000"; it showed "10000").
+  nonisolated public static func groupedThreshold(_ value: Int) -> String {
+    MoneyFormatter.grouped(UInt64(max(value, 0)))
+  }
 
   /// The web's explanations, per state.
   public var explanation: String {
@@ -253,7 +261,7 @@ public final class NotificationsModel {
     do {
       let profile = try await api.updateMe(ProfilePatch(pushThresholdMajor: value))
       savedThreshold = profile.pushThresholdMajor
-      thresholdText = String(profile.pushThresholdMajor)
+      thresholdText = Self.groupedThreshold(profile.pushThresholdMajor)
       saves += 1
       return profile
     } catch {

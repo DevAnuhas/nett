@@ -53,7 +53,7 @@ struct StartOverScreen: View {
   }
 
   private func lists(_ model: StartOverModel, _ view: WorkspaceView) -> some View {
-    List {
+    PaletteList {
       Section {
         ForEach(view.deletes) { line in
           StartOverLineRow(label: line.label, summary: line.summary, systemImage: "trash")
@@ -160,7 +160,7 @@ private struct StartOverConfirmSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         Section {
           Text(model.consequence).foregroundStyle(Color.palette.textPrimary)
         }
@@ -191,8 +191,6 @@ private struct StartOverConfirmSheet: View {
           .disabled(!model.canConfirm)
         }
       }
-      .scrollContentBackground(.hidden)
-      .background(Color.palette.page)
       .navigationTitle(StartOverModel.confirmQuestion)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

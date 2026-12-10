@@ -152,4 +152,10 @@ struct PlanWordingTests {
     screen.safeToSpend.cycle = nil
     #expect(PlanWording.savingsProposal(screen, names: names) == nil)
   }
+
+  @Test("moving money into savings is never red; skipping the payday's saving is")
+  func savingsDecisionTone() {
+    #expect(!PlanWording.SavingsProposal.isDestructive(.confirm))
+    #expect(PlanWording.SavingsProposal.isDestructive(.skip))
+  }
 }

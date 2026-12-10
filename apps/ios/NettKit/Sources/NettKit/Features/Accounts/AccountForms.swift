@@ -200,6 +200,17 @@ public struct AliasForm: Hashable, Sendable {
     }
   }
 
+  /// The field's placeholder beside its label (UX audit, 9 Dec 2026: the label was only a section header,
+  /// and the field showed it again as its placeholder). Proposed.
+  public static func prompt(_ kind: AliasKind) -> String {
+    switch kind {
+    case .cardLast4: "4 digits"
+    case .accountSuffix: "3 to 6 digits"
+    case .accountNumber: "6 to 20 characters"
+    case .payeePattern: "K PERERA"
+    }
+  }
+
   /// What to type, under the field.
   public static func hint(_ kind: AliasKind) -> String {
     switch kind {

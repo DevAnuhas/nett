@@ -113,6 +113,7 @@ struct QuestionTextTests {
 
 @Suite("Questions: choices and what they send")
 struct QuestionChoicesTests {
+  private let today = Today.day("2026-12-04")
   private let groceries = QuestionOption(
     id: "a", label: "Groceries", action: .classify(.categorize(categoryId: "b1-groceries")), rulable: true)
   private let ama = QuestionOption(id: "b", label: "Ama owes me", action: .classify(.person(personId: "c1-ama")), rulable: true)
@@ -256,5 +257,53 @@ struct QuestionChoicesTests {
     #expect(PickerTab.void.classification("x") == nil)
     #expect(PickerTab.void.title == "Didn’t happen")
     #expect(VoidReason.allCases.map(\.reason) == ["duplicate", "never_happened"])
+  }
+
+  @Test(
+    "an empty list says nothing matches only when something was typed; else that there is none yet",
+    arguments: [
+      (PickerTab.person, "", "No people yet."),
+      (PickerTab.person, "   ", "No people yet."),
+      (PickerTab.person, "Zed", "No one by that name."),
+      (PickerTab.category, "", "No categories yet."),
+      (PickerTab.category, "zzz", "No category by that name."),
+      (PickerTab.income, "", "No income sources yet."),
+      (PickerTab.income, "x", "No income source by that name."),
+      (PickerTab.transfer, "", "No other accounts yet."),
+      (PickerTab.transfer, "x", "No account by that name."),
+    ])
+  func emptyLists(_ tab: PickerTab, query: String, expected: String) {
+    #expect(tab.emptyText(searching: query) == expected)
+  }
+
+  @Test("every list but Didn't happen has a search field")
+  func searchable() {
+    #expect(PickerTab.allCases.filter(\.isSearchable) == [.category, .income, .person, .transfer])
+  }
+
+  @Test("the sheet knows its one question; a group has none")
+  func targetQuestion() {
+    let question = card([groceries, other])
+    #expect(PickerTarget.question(question).singleQuestion == question)
+    #expect(PickerTarget.remembered(question).singleQuestion == question)
+    #expect(PickerTarget.group(group([groceries])).singleQuestion == nil)
+  }
+
+  @Test("one void confirmation: it names the question's own payment, then what voiding does")
+  func voidConfirmation() {
+    #expect(VoidReason.confirmTitle == "Void this payment?")
+    #expect(VoidReason.confirmButton == "Void this payment")
+    #expect(VoidReason.keepButton == "Keep it")
+    #expect(
+      VoidReason.confirmMessage(card([groceries]), today: today)
+        == "SAMPLE CAFE, Rs 9.00 on 20 Nov. \(VoidReason.consequence)")
+    // Money in has no merchant: the description names it, the amount without a sign.
+    #expect(
+      VoidReason.confirmMessage(card([groceries], amount: 5_000), today: today)
+        == "SAMPLE CAFE 01, Rs 50.00 on 20 Nov. \(VoidReason.consequence)")
+    let noPayment = QuestionCard(
+      id: "q", kind: .neverPosted, prompt: "p", options: [], bestOptionId: "a", amount: nil, transaction: nil,
+      createdAt: .distantPast)
+    #expect(VoidReason.confirmMessage(noPayment, today: today) == VoidReason.consequence)
   }
 }

@@ -53,6 +53,12 @@ public final class SignInModel {
   public private(set) var linkError: String?
   /// "Explore the demo" is signing in.
   public private(set) var isEnteringDemo = false
+  /// A sign-in is under way: an email going out, a code being checked, a passkey, a link being
+  /// finished or the demo opening. Every other way in waits until it ends, so two sign-ins never
+  /// run at once (UX audit, 9 Dec 2026: "Email me a sign-in link" could start while the demo was opening).
+  public var isBusy: Bool {
+    isSending || isVerifying || isPasskeyPending || isCompletingLink || isEnteringDemo
+  }
   /// A signed-out screen already being used for another sign-in.
   var hasActiveAttempt: Bool {
     !email.isEmpty || stage != .enterEmail || isSending || isVerifying || isPasskeyPending ||
@@ -167,7 +173,7 @@ public final class SignInModel {
   }
 
   private func send(to address: String) async {
-    guard !isSending else { return }
+    guard !isBusy else { return }
     isSending = true
     defer { isSending = false }
     message = nil
@@ -254,7 +260,7 @@ public final class SignInModel {
 
   /// "Sign in" under the code field.
   public func verifyCode() async {
-    guard case .sent(let address) = stage, !isVerifying else { return }
+    guard case .sent(let address) = stage, !isBusy else { return }
     guard EmailCode.isComplete(code) else {
       codeMessage = AuthError.incompleteCode.message
       return
@@ -328,7 +334,7 @@ public final class SignInModel {
   /// email sign-in, so no passkey is offered after it (a passkey on the demo would sign strangers in,
   /// and the demo refuses them anyway).
   public func exploreDemo() async {
-    guard !isEnteringDemo else { return }
+    guard !isBusy else { return }
     isEnteringDemo = true
     defer { isEnteringDemo = false }
     demoError = nil
@@ -352,7 +358,7 @@ public final class SignInModel {
   public func signInWithPasskey(
     present: PasskeyAccount.PresentAssertion
   ) async {
-    guard !isPasskeyPending else { return }
+    guard !isBusy else { return }
     isPasskeyPending = true
     defer { isPasskeyPending = false }
     passkeyError = nil
@@ -379,6 +385,8 @@ public final class SignInModel {
     } catch {
       return
     }
+    // Chosen while another sign-in was already under way: that one goes on alone.
+    guard !isBusy else { return }
     isPasskeyPending = true
     defer { isPasskeyPending = false }
     do {
