@@ -5,15 +5,15 @@
  * lib/format/amount-runs.test.ts and components/nett/money-prose.test.tsx. Safe to spend's two
  * surfaces are in their own tests (home/hero-facts.test.tsx, plan/safe-to-spend-row.test.tsx).
  */
-import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { CashCountResult, GoalView, HoldingView, QuestionGroup } from '@nett/server/contracts.ts';
 import { CashCountOutcome } from '@/components/cash/cash-count-outcome';
 import { ConfirmSheet } from '@/components/nett/confirm/confirm-sheet';
 import { GoalsSection } from '@/components/plan/goals-section';
 import { HoldingsSection } from '@/components/plan/holdings-section';
 import { GroupCard } from '@/components/questions/group-card';
-import { focusReturned, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { byWholeText, wholeRuns } from '@/lib/testing/whole-runs';
 
 const TODAY = '2026-12-04';
@@ -86,11 +86,7 @@ const HOLDINGS = [HOLDING];
 const GOALS = [GOAL];
 
 describe('sentences with amounts keep each amount whole', () => {
-  afterEach(async () => {
-    cleanup();
-    await focusReturned();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('a holding’s detail', () => {
     stubViewport(true);

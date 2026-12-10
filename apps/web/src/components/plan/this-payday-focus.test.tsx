@@ -4,13 +4,13 @@
  * section's heading (Payday and savings), whether the section leaves before or after the sheet
  * closes, on desktop and on a phone. Cancel and a failed decision keep the button that asked.
  */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useCallback, useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { SectionHeader } from '@/components/nett/section-header';
 import type { ActionResult } from '@/lib/data/result';
 import type { SavingsProposal } from '@/lib/plan/this-payday';
-import { sheetsClosed, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, sheetsClosed, stubViewport } from '@/lib/testing/sheet';
 import { ThisPaydayChoice } from './this-payday-choice';
 
 const PROPOSAL: SavingsProposal = {
@@ -75,8 +75,7 @@ const CASES = [MOVE, SKIP].flatMap((label) =>
 describe('focus after This payday is decided', () => {
   afterEach(async () => {
     await sheetsClosed();
-    cleanup();
-    vi.unstubAllGlobals();
+    await afterSheetTest();
   });
 
   it.each(CASES)(

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import { afterSheetTest } from '@/lib/testing/sheet';
 import { ConfirmActions } from './confirm-actions';
 
 function noop(): void {
@@ -10,9 +11,8 @@ function noop(): void {
 const OUTCOME = 'Revoke Wickramasinghe Arachchige’s iPhone 15 Pro Max (work)';
 
 describe('<ConfirmActions>', () => {
-  afterEach(() => {
-    cleanup();
-  });
+  // The confirmation's form, inline: settled all the same, as every test of a confirmation is.
+  afterEach(afterSheetTest);
 
   it('wraps an outcome label that names something long, so the action never runs out of the sheet', () => {
     render(

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useCallback, useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deferred } from '@/lib/testing/deferred';
-import { sheetsClosed, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, sheetsClosed, stubViewport } from '@/lib/testing/sheet';
 import { ConfirmSheet } from './confirm-sheet';
 import type { ConfirmSheetProps } from './confirm-sheet';
 
@@ -31,10 +31,7 @@ async function renderSheet(overrides: Overrides = {}): Promise<void> {
 }
 
 describe('<ConfirmSheet>', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('is an [alertdialog] named by the question, described by the consequence, focused on Cancel', async () => {
     stubViewport(true);
@@ -174,10 +171,7 @@ function RevokeList({
 }
 
 describe('<ConfirmSheet> opened from state', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   it('returns focus to the control that opened it when cancelled', async () => {
     stubViewport(true);
@@ -210,10 +204,7 @@ async function openAndConfirm(): Promise<HTMLElement> {
 }
 
 describe('<ConfirmSheet> focus after the action', () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllGlobals();
-  });
+  afterEach(afterSheetTest);
 
   // The Rules list's Undo (J23): the opener stays on the page until the list refresh lands, which
   // on a slow server is after the sheet has closed. Focus must still end where the action sent it.

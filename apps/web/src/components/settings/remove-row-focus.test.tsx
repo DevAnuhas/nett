@@ -5,13 +5,13 @@
  * answer, the sheet's close and the list refresh land. Cancel and a failed action keep the opener.
  * Each screen's list is drawn as the screen draws it (ConfirmButton in each row).
  */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useCallback, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { SectionHeader } from '@/components/nett/section-header';
 import type { ActionResult } from '@/lib/data/result';
-import { sheetsClosed, stubViewport } from '@/lib/testing/sheet';
+import { afterSheetTest, sheetsClosed, stubViewport } from '@/lib/testing/sheet';
 import { ConfirmButton } from './confirm-button';
 
 interface Screen {
@@ -159,8 +159,7 @@ const CASES = SCREENS.flatMap((shape) =>
 describe('focus after a row leaves Settings', () => {
   afterEach(async () => {
     await sheetsClosed();
-    cleanup();
-    vi.unstubAllGlobals();
+    await afterSheetTest();
   });
 
   it.each(CASES)(
