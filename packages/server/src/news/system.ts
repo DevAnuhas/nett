@@ -116,11 +116,30 @@ export interface NewsContactRow {
   attempts: number;
   /** The account's properties now (empty for a footer address). */
   properties: NewsProperties;
-  /** What Resend was last told: the state, and the properties (null: none pushed yet, or unknown). */
+  /**
+   * What Resend surely holds, from the last definite success at the current epoch (null: unknown,
+   * so the push is a full push by address), and the properties it was told (null: none pushed).
+   */
   syncedState: 'subscribed' | 'withdrawn' | null;
   syncedProperties: NewsProperties | null;
   /** The sync epoch when this was claimed (a bigint, as text): the push hands it back when it reports. */
   syncEpoch: string;
+  /**
+   * What tells a contact found unsubscribed at Resend apart (@nett/core unsubscribedByPerson): the
+   * claim epoch of a push whose subscribe answered, and the epoch after the person's latest subscribe
+   * or Nett's last withdrawal push (bigints, as text).
+   */
+  confirmedEpoch: string | null;
+  doubtEpoch: string | null;
+  /** The other contacts Nett stored for this subscriber, for a full push to clean up. */
+  otherContacts: string[];
+  /** An account's old addresses a push may have made a contact for: a full push cleans them too. */
+  otherAddresses: string[];
+  /**
+   * Other contacts Resend surely held subscribed after the person's latest subscribe and Nett's own
+   * last unsubscribe: one found unsubscribed is the person's own act at Resend.
+   */
+  checkedContacts: string[];
 }
 
 /** Claims up to `limit` subscribers whose state Resend has not heard (or just `only`), leased 15 minutes. */
@@ -145,10 +164,17 @@ export async function claimNewsContacts(
       synced_state: 'subscribed' | 'withdrawn' | null;
       synced_properties: unknown;
       sync_epoch: string;
+      other_contacts: string[];
+      other_addresses: string[];
+      confirmed_epoch: string | null;
+      doubt_epoch: string | null;
+      checked_contacts: string[];
     }[]
   >`
     select id, owner_id, state, revision::text as revision, resend_contact_id, contact_email_hash, email,
-           attempts, properties, synced_state, synced_properties, sync_epoch::text as sync_epoch
+           attempts, properties, synced_state, synced_properties, sync_epoch::text as sync_epoch,
+           other_contacts, other_addresses, confirmed_epoch::text as confirmed_epoch, doubt_epoch::text as doubt_epoch,
+           checked_contacts
     from nett.news_claim_sync(${now}, ${limit}, ${only})`;
   return rows.map((r) => ({
     id: r.id,
@@ -163,15 +189,21 @@ export async function claimNewsContacts(
     syncedState: r.synced_state,
     syncedProperties: propertiesOf(r.synced_properties),
     syncEpoch: r.sync_epoch,
+    otherContacts: r.other_contacts,
+    otherAddresses: r.other_addresses,
+    confirmedEpoch: r.confirmed_epoch,
+    doubtEpoch: r.doubt_epoch,
+    checkedContacts: r.checked_contacts,
   }));
 }
 
 /**
- * The sync told Resend about `revision`: the contact it holds now (null: none), the hash of the
- * address it was made with, and what Resend now holds (`syncedState`, `syncedProperties`; null
- * properties: none pushed). 'stale' when another push reported after this one was claimed (what
- * Resend holds is unknown: the row is due again for a full push); 'gone_queued' when the account went
- * meanwhile and its contact was queued for deletion (D-191).
+ * A push's definite success: Resend surely holds `syncedState` (and `syncedProperties`; null: none
+ * pushed) for `revision`, with `contactId` the address's contact (null: none, hash of its address)
+ * and `otherContacts` the other contacts it left. 'stale' when another push reported after this one
+ * was claimed, or a deletion may have removed the contact it found (what Resend holds is unknown: due
+ * again for a full push); 'gone_queued' when the account went meanwhile and its contact was queued
+ * for deletion (D-191).
  */
 export async function finishNewsContact(
   sql: Sql,
@@ -186,13 +218,21 @@ export async function finishNewsContact(
     syncedProperties: NewsProperties | null;
     /** The claim's syncEpoch: when another push reported since, this one is stale. */
     claimedEpoch: string;
+    /** The state the row was claimed in: a withdrawal's push may have unsubscribed the contact. */
+    claimedState: 'subscribed' | 'withdrawn';
+    otherContacts: readonly string[];
+    /** The address the push worked on: if the row went, whoever holds it now hears (D-191). */
+    address: string | null;
+    /** The push's subscribe answered: Resend surely held the contact subscribed after the claim. */
+    confirmed: boolean;
   },
 ): Promise<'synced' | 'stale' | 'gone_queued' | 'gone'> {
   const s = sync;
   const properties = s.syncedProperties === null ? null : sql.json({ ...s.syncedProperties });
   const [row] = await sql<{ outcome: 'synced' | 'stale' | 'gone_queued' | 'gone' }[]>`
     select nett.news_finish_sync(${s.id}, ${s.revision}::bigint, ${s.contactId}, ${s.contactEmailHash},
-      ${s.ownerId}, ${s.now}, ${s.syncedState}, ${properties}::jsonb, ${s.claimedEpoch}::bigint) as outcome`;
+      ${s.ownerId}, ${s.now}, ${s.syncedState}, ${properties}::jsonb, ${s.claimedEpoch}::bigint,
+      ${s.claimedState}, ${[...s.otherContacts]}::text[], ${s.address}, ${s.confirmed}) as outcome`;
   if (row === undefined) throw new TypeError('finishNewsContact: no answer');
   return row.outcome;
 }
@@ -217,14 +257,35 @@ export async function recordResendUnsubscribed(sql: Sql, id: string, at: Date): 
 
 /**
  * The sync did not finish: Resend failed (`error`, counted) or the job's budget stopped it (`error`
- * null). Due again at `nextAt`; when another push reported since the claim, at once, for a full push.
+ * null). Unless the failure was `definite` (Resend refused before the push changed anything), it may
+ * have landed: what Resend holds is unknown and the next push is a full push by address. `contactId`:
+ * a contact the push learned before it failed, stored so a deletion reaches it. Due again at
+ * `nextAt`; when another push reported since the claim, at once.
  */
 export async function failNewsContact(
   sql: Sql,
-  failure: { id: string; nextAt: Date; error: string | null; claimedEpoch: string; now: Date },
+  failure: {
+    id: string;
+    nextAt: Date;
+    error: string | null;
+    claimedEpoch: string;
+    now: Date;
+    definite: boolean;
+    claimedState: 'subscribed' | 'withdrawn';
+    contactId: string | null;
+    contactEmailHash: string | null;
+    ownerId: string | null;
+    /** The address the push worked on: whoever has it now hears, or a gone account's deletion. */
+    address: string | null;
+    confirmed: boolean;
+    /** The clock when it reports, after every call it sent: a lost request settles 2 minutes on. */
+    reportedAt: Date;
+  },
 ): Promise<void> {
   const f = failure;
-  await sql`select nett.news_fail_sync(${f.id}, ${f.nextAt}, ${f.error}, ${f.claimedEpoch}::bigint, ${f.now})`;
+  await sql`select nett.news_fail_sync(${f.id}, ${f.nextAt}, ${f.error}, ${f.claimedEpoch}::bigint, ${f.now},
+    ${f.definite}, ${f.claimedState}, ${f.contactId}, ${f.contactEmailHash}, ${f.ownerId}, ${f.address},
+    ${f.confirmed}, ${f.reportedAt})`;
 }
 
 /** Reserves one send against the day's cap (UTC): whether it fits. */
@@ -269,18 +330,50 @@ export async function newsWelcomeStillDue(sql: Sql, id: string): Promise<boolean
   return row?.due === true;
 }
 
-/** Whether a subscriber holds this Resend contact now (a deleted account's follow-up then leaves it). */
-export async function newsContactHeld(sql: Sql, contactId: string): Promise<boolean> {
-  const [row] = await sql<{ held: boolean }[]>`select nett.news_contact_held(${contactId}) as held`;
+/** Whether a subscriber other than `except` holds this Resend contact now (a deletion then leaves it). */
+export async function newsContactHeld(sql: Sql, contactId: string, except: string | null): Promise<boolean> {
+  const [row] = await sql<
+    { held: boolean }[]
+  >`select nett.news_contact_held(${contactId}, ${except}) as held`;
   return row?.held === true;
 }
 
+/** Whether a live subscriber has this address now (a deletion by address then leaves its contact). */
+export async function newsAddressHeld(sql: Sql, email: string): Promise<boolean> {
+  const [row] = await sql<{ held: boolean }[]>`select nett.news_address_held(${email}) as held`;
+  return row?.held === true;
+}
+
+/** Whether a deletion may have removed this contact at Resend: a push does not settle on it. */
+export async function newsContactTombstoned(sql: Sql, contactId: string): Promise<boolean> {
+  const [row] = await sql<{ gone: boolean }[]>`select nett.news_contact_tombstoned(${contactId}) as gone`;
+  return row?.gone === true;
+}
+
 /**
- * A follow-up deleted this contact at Resend (or found it gone): subscribers that stored it since the
- * check are due again, so their next push makes it again. Returns how many.
+ * A deletion is about to remove this contact at Resend: written first (D-191). `subscriber`: the
+ * subscriber whose own push removes it, so a late webhook for it still reaches them (null: an account
+ * deletion's follow-up).
  */
-export async function newsContactDeleted(sql: Sql, contactId: string, now: Date): Promise<number> {
-  const [row] = await sql<{ n: number }[]>`select nett.news_contact_deleted(${contactId}, ${now}) as n`;
+export async function tombstoneNewsContact(
+  sql: Sql,
+  contactId: string,
+  opts: { now: Date; subscriber: string | null },
+): Promise<void> {
+  await sql`select nett.news_tombstone_contact(${contactId}, ${opts.now}, ${opts.subscriber}::uuid)`;
+}
+
+/**
+ * A deletion removed this contact at Resend (or tried: it may land late): every subscriber but
+ * `except` that stored it since is left unknown and due, so its next push makes a new one.
+ */
+export async function newsContactDeleted(
+  sql: Sql,
+  contactId: string,
+  opts: { now: Date; except: string | null },
+): Promise<number> {
+  const [row] = await sql<{ n: number }[]>`
+    select nett.news_contact_deleted(${contactId}, ${opts.now}, ${opts.except}) as n`;
   return row?.n ?? 0;
 }
 

@@ -52,6 +52,13 @@ export interface Subscriber {
   syncedProperties?: { banks: string[]; setup: string[] };
   /** Nothing pending for Resend (default: a change is due). */
   synced?: boolean;
+  /** The person's latest subscribe (default: none recorded). */
+  subscribedAt?: Date;
+  /**
+   * When a push surely had the stored contact subscribed, after the person's latest subscribe and
+   * Nett's own last unsubscribe (default: never known).
+   */
+  confirmedAt?: Date;
 }
 
 /** A subscriber written straight into the table (as the system path leaves one), due at ERA. */
@@ -62,12 +69,13 @@ export async function subscriber(tx: TxSql, s: Subscriber): Promise<string> {
   const [row] = await tx<{ id: string }[]>`
     insert into nett.news_subscribers (owner_id, email_hash, email, state, state_at, resend_contact_id,
       contact_email_hash, revision, synced_revision, next_sync_at, welcome_due_at, welcome_first_due_at,
-      created_at, synced_state, synced_properties)
+      created_at, synced_state, synced_properties, subscribed_at, confirmed_at, confirmed_epoch)
     values (${s.ownerId ?? null}, ${emailKey}, ${s.ownerId === undefined ? (s.email ?? null) : null},
       ${s.state ?? 'subscribed'}, ${ERA}, ${s.contactId ?? null}, ${contactHash}, 2,
       ${s.synced === true ? 2 : 1}, ${ERA}, ${s.welcomeDue ?? null}, ${s.welcomeDue ?? null}, ${ERA},
       ${s.syncedState ?? null},
-      ${properties}::jsonb)
+      ${properties}::jsonb, ${s.subscribedAt ?? null}, ${s.confirmedAt ?? null},
+      ${s.confirmedAt === undefined ? null : 0})
     returning id`;
   if (row === undefined) throw new Error('no subscriber');
   return row.id;

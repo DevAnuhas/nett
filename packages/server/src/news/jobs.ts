@@ -8,10 +8,10 @@
  *   to the day. A welcome not sent within 7 days of first being due is given up, whatever kept it
  *   (failures or the cap): it is no longer a welcome.
  * - news.resend_deletions: the Resend contacts deleted accounts left (`resend_contact` follow-ups,
- *   `<owner id>:<contact id>`), deleted only once the account is confirmed gone (jobs/followups.ts),
- *   and never while a subscriber holds the contact again (Resend keeps one per address, so the
- *   address subscribing again finds it): that one is left alone and counted `already_gone`, as
- *   nothing of the deleted account's is left to delete.
+ *   `<owner id>:<contact id>` for each contact Nett stored, `<owner id>:<address>` for the account's
+ *   address and the old ones not cleaned yet), deleted only once the account is confirmed gone (jobs/followups.ts), and never
+ *   while a subscriber holds the contact or the address again (contacts.ts): that one is left alone
+ *   and counted `already_gone`, as nothing of the deleted account's is left to delete.
  * - news.prune: expired footer signups, old webhook ids and counters.
  *
  * Counts only, never an address or an id. The Resend jobs are `skipped` where the function has no
@@ -22,8 +22,7 @@ import { FOLLOWUP_GIVE_UP_AFTER_MS, followupRetryWaitMs, runFollowups } from '..
 import {
   claimNewsContacts,
   markNewsPropertyChanges,
-  newsContactDeleted,
-  newsContactHeld,
+  newsAddressHeld,
   claimNewsWelcomes,
   deferNewsWelcome,
   finishNewsWelcome,
@@ -37,6 +36,7 @@ import type { NewsDeps } from './deps.ts';
 import { welcomeEmail } from './emails.ts';
 import { isUuid } from '../platform/validate.ts';
 import { ResendError, isResendContactId, isResendRateLimited, isResendStop, resendWaitMs } from './resend.ts';
+import { removeContact } from './contacts.ts';
 import { syncSubscriber } from './sync.ts';
 import { unsubscribeToken } from './tokens.ts';
 
@@ -54,13 +54,22 @@ const NOT_CONFIGURED: JobResult = { outcome: 'skipped', counts: {}, error: 'not_
 /** What the jobs need: the request-side deps without the pool (the runner gives its own). */
 export type NewsJobDeps = Omit<NewsDeps, 'sql' | 'now'>;
 
-/** A `resend_contact` subject: the account and the contact, or null when it is not one. */
-export function readContactSubject(subject: string): { ownerId: string; contactId: string } | null {
+/** What a `resend_contact` follow-up deletes: a contact by id, or the contact for an address. */
+export type ContactTarget = { contactId: string } | { email: string };
+
+const ADDRESS = /^[^@:\s]+@[^@:\s]+$/u;
+
+/** A `resend_contact` subject: the account and what to delete, or null when it is not one. */
+export function readContactSubject(subject: string): { ownerId: string; target: ContactTarget } | null {
   const at = subject.indexOf(':');
   const ownerId = subject.slice(0, at);
-  const contactId = subject.slice(at + 1);
-  if (at === -1 || !isUuid(ownerId) || !isResendContactId(contactId)) return null;
-  return { ownerId: ownerId.toLowerCase(), contactId };
+  const rest = subject.slice(at + 1);
+  if (at === -1 || !isUuid(ownerId)) return null;
+  // An address has an `@`, which no contact id has.
+  if (ADDRESS.test(rest) && rest === rest.toLowerCase() && rest.length <= 254) {
+    return { ownerId: ownerId.toLowerCase(), target: { email: rest } };
+  }
+  return isResendContactId(rest) ? { ownerId: ownerId.toLowerCase(), target: { contactId: rest } } : null;
 }
 
 /** The start of the next UTC day: when the day's cap opens again. */
@@ -87,6 +96,7 @@ async function syncRows(
     const outcome = await syncSubscriber({ ...deps, sql: ctx.sql }, row, {
       now: ctx.now,
       signal: ctx.signal,
+      currentTime: ctx.currentTime ?? (() => ctx.now),
     });
     if (outcome === 'stopped') return { stale, stopped: true };
     counts[outcome] += 1;
@@ -194,20 +204,36 @@ async function welcomes(ctx: JobContext, deps: NewsJobDeps): Promise<JobResult> 
   return { counts };
 }
 
+/** The contact a deleted account's address still has at Resend, unless a live subscriber has the address. */
+async function contactAt(
+  ctx: JobContext,
+  deps: NewsJobDeps,
+  email: string,
+  signal: AbortSignal,
+): Promise<string | null> {
+  if (await newsAddressHeld(ctx.sql, email)) return null;
+  const found = await deps.resend.getContactByEmail(email, { signal });
+  return found === 'absent' ? null : found.id;
+}
+
 async function contactDeletions(ctx: JobContext, deps: NewsJobDeps): Promise<JobResult> {
   return runFollowups(ctx, {
     kind: 'resend_contact',
     perRun: CONTACT_DELETIONS_PER_RUN,
     read: (subject) => {
       const parsed = readContactSubject(subject);
-      return parsed === null ? null : { ownerId: parsed.ownerId, item: parsed.contactId };
+      return parsed === null ? null : { ownerId: parsed.ownerId, item: parsed.target };
     },
-    act: async (contactId, signal) => {
-      if (await newsContactHeld(ctx.sql, contactId)) return 'already_gone';
-      const deleted = await deps.resend.deleteContact(contactId, { signal });
-      // Stored again between the check and the delete: that subscriber's next push makes it again.
-      await newsContactDeleted(ctx.sql, contactId, ctx.now);
-      return deleted === 'absent' ? 'already_gone' : 'done';
+    act: async (target, signal) => {
+      const contactId =
+        'email' in target ? await contactAt(ctx, deps, target.email, signal) : target.contactId;
+      if (contactId === null) return 'already_gone';
+      const removed = await removeContact({ sql: ctx.sql, resend: deps.resend }, contactId, {
+        now: ctx.now,
+        signal,
+        except: null,
+      });
+      return removed === 'deleted' ? 'done' : 'already_gone';
     },
     isStop: isResendStop,
     askedWaitMs: resendWaitMs,

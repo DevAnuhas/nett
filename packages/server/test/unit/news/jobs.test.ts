@@ -6,12 +6,13 @@ import { describe, expect, it } from 'vitest';
 import { nextUtcDay, readContactSubject } from '../../../src/news/jobs.ts';
 
 describe('readContactSubject', () => {
-  it('reads `<owner id>:<contact id>`, the owner in lowercase, and nothing else', () => {
+  it('reads `<owner id>:<contact id>` or `<owner id>:<address>`, the owner in lowercase, and nothing else', () => {
     const owner = '0d6c8e1a-2b3c-4d5e-8f90-1a2b3c4d5e6f';
     expect(
       [
         `${owner}:c0ffee00-0000-4000-8000-000000000001`,
         `${owner}:contact-1`,
+        `${owner}:reader@nett.test`,
         owner,
         `${owner}:`,
         `:contact-1`,
@@ -19,15 +20,23 @@ describe('readContactSubject', () => {
         `${owner}:has space`,
         `${owner}:a:b`,
         `contact-${owner}`,
+        // An address the database would never write: in capitals, with two `@`, or too long.
+        `${owner}:Reader@nett.test`,
+        `${owner}:a@b@nett.test`,
+        `${owner}:${'a'.repeat(250)}@nett.test`,
       ].map((s) => readContactSubject(s)),
     ).toStrictEqual([
-      { ownerId: owner, contactId: 'c0ffee00-0000-4000-8000-000000000001' },
-      { ownerId: owner, contactId: 'contact-1' },
+      { ownerId: owner, target: { contactId: 'c0ffee00-0000-4000-8000-000000000001' } },
+      { ownerId: owner, target: { contactId: 'contact-1' } },
+      { ownerId: owner, target: { email: 'reader@nett.test' } },
       null,
       null,
       null,
       // An owner id in capitals is read in lowercase, as the database writes it.
-      { ownerId: owner, contactId: 'contact-1' },
+      { ownerId: owner, target: { contactId: 'contact-1' } },
+      null,
+      null,
+      null,
       null,
       null,
       null,

@@ -3,7 +3,7 @@
  * Resend, a permanent or temporary bounce, a complaint, once per delivery, and never over a newer
  * choice. Each test owns its users, addresses and UTC day (the counters are per day).
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import type { ResendEvent } from '../../../src/contracts-news.ts';
 import type { Sql } from '../../../src/db.ts';
 import { applyResendEvent, parseResendEvent } from '../../../src/news/webhook.ts';
@@ -46,6 +46,13 @@ async function subscribe(user: TestUser, at: Date): Promise<void> {
   await asUser(user, async (ctx) => {
     await ctx.tx`select * from nett.news_record_my_consent(true, 'settings', 'settings-v1', ${at})`;
   });
+}
+
+/** The account's subscriber id (it has subscribed). */
+async function subscriberIdOf(user: TestUser): Promise<string> {
+  const row = await subscriberOf(user.userId);
+  if (row === null) throw new Error('no subscriber');
+  return row.id;
 }
 
 describe('news webhook', () => {
@@ -130,18 +137,67 @@ describe('news webhook', () => {
     expect({ applied, state: row?.state }).toStrictEqual({ applied: 'applied', state: 'withdrawn' });
   });
 
-  it('withdraws only the contact’s holder when one holds its id, whatever address the event names', async () => {
+  it('withdraws both the contact’s holder and whoever has the address it names: each is a record it is about', async () => {
     const at = days.take();
-    const [holder, other] = await Promise.all([person('news-hook-holder'), person('news-hook-other')]);
-    await Promise.all([subscribe(holder, at), subscribe(other, at)]);
+    const [holder, other, bystander] = await Promise.all([
+      person('news-hook-holder'),
+      person('news-hook-other'),
+      person('news-hook-bystander'),
+    ]);
+    await Promise.all([subscribe(holder, at), subscribe(other, at), subscribe(bystander, at)]);
     const contactId = crypto.randomUUID();
+    // The holder stores a contact made for an address it no longer has; Resend's contact is the
+    // address's, and whoever has that address now is the person who unsubscribed.
     await admin`update nett.news_subscribers set resend_contact_id = ${contactId} where owner_id = ${holder.userId}`;
     await applyResendEvent(
       { sql: testSql() },
       event({ kind: 'unsubscribed', contactId, emails: [other.email], at: new Date(at.getTime() + 60_000) }),
     );
-    const [a, b] = await Promise.all([subscriberOf(holder.userId), subscriberOf(other.userId)]);
-    expect([a?.state, b?.state]).toStrictEqual(['withdrawn', 'subscribed']);
+    const rows = await Promise.all([holder, other, bystander].map(async (u) => subscriberOf(u.userId)));
+    expect(rows.map((r) => r?.state)).toStrictEqual(['withdrawn', 'withdrawn', 'subscribed']);
+  });
+
+  it('reaches a record that keeps the contact for cleanup, one whose push deleted it, and an account that moved off its address', async () => {
+    const at = days.take();
+    const later = new Date(at.getTime() + 60_000);
+    const [keeping, deleted, moved, bystander] = await Promise.all([
+      person('news-hook-keeping'),
+      person('news-hook-deleted'),
+      person('news-hook-moved'),
+      person('news-hook-bystander'),
+    ]);
+    await Promise.all([keeping, deleted, moved, bystander].map(async (u) => subscribe(u, at)));
+    const [kept, gone] = [crypto.randomUUID(), crypto.randomUUID()];
+    const [nobody, oldAddress] = [address('news-hook-nobody'), address('news-hook-old')];
+    addresses.push(nobody, oldAddress);
+    const deletedId = await subscriberIdOf(deleted);
+    // A contact the next full push cleans up (left by a merge or a push), one that push already
+    // deleted (its tombstone names the subscriber), and an old address a push may have made a
+    // contact for whose id Nett never learned.
+    await admin`update nett.news_subscribers set other_contacts = ${[kept]} where owner_id = ${keeping.userId}`;
+    await admin`insert into nett.news_contact_tombstones (contact_id, at, subscriber_id)
+      values (${gone}, ${at}, ${deletedId})`;
+    onTestFinished(async () => {
+      await admin`delete from nett.news_contact_tombstones where contact_id = ${gone}`;
+    });
+    await admin`update nett.news_subscribers set other_addresses = ${[oldAddress]} where owner_id = ${moved.userId}`;
+    const hook = { sql: testSql() };
+    await applyResendEvent(
+      hook,
+      event({ kind: 'unsubscribed', contactId: kept, emails: [nobody], at: later }),
+    );
+    await applyResendEvent(
+      hook,
+      event({ kind: 'unsubscribed', contactId: gone, emails: [nobody], at: later }),
+    );
+    await applyResendEvent(
+      hook,
+      event({ kind: 'unsubscribed', contactId: crypto.randomUUID(), emails: [oldAddress], at: later }),
+    );
+    const rows = await Promise.all(
+      [keeping, deleted, moved, bystander].map(async (u) => subscriberOf(u.userId)),
+    );
+    expect(rows.map((r) => r?.state)).toStrictEqual(['withdrawn', 'withdrawn', 'withdrawn', 'subscribed']);
   });
 
   it('withdraws and counts a complaint and a permanent bounce, by address, for accounts and footer addresses', async () => {

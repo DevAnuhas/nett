@@ -1,36 +1,20 @@
 /**
- * A footer subscription joining an account (news_adopt_footer, news_confirm, D-188): one person is
- * one record, welcomed once, and the merge never deadlocks or records on a stale owner.
+ * A footer subscription joining an account (news_adopt_footer, D-188): one person is one record,
+ * welcomed once, and the merge never deadlocks. A confirmation racing an account: confirm-race.test.ts.
  *
- * The welcome cases run in a rolled-back admin transaction (jobs-kit.ts). The two races need two
+ * The welcome cases run in a rolled-back admin transaction (jobs-kit.ts). The race needs two
  * connections, so their rows are committed: each test owns its user and address, removed after, and
  * its rows are never due for a sync or a welcome another file could claim.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { one } from '../../../src/db.ts';
 import type { Sql, TxSql } from '../../../src/db.ts';
-import { sqlState } from '../../../src/access.ts';
-import { confirm, subscribeFromFooter } from '../../../src/news/footer.ts';
-import { fakeResend } from '../../support/resend-fake.ts';
 import { inRollback } from '../billing/kit.ts';
 import { deleteTestUsers, supabaseAdminSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
-import { blockedBy } from '../lock-kit.ts';
+import { blockedBy, openHolder, settled } from '../lock-kit.ts';
+import type { HeldConnection } from '../lock-kit.ts';
 import { at, subscriber } from './jobs-kit.ts';
-import {
-  HOUR,
-  address,
-  confirmedUser,
-  emailHash,
-  footerSubscriber,
-  forgetAddress,
-  newsDays,
-  newsDeps,
-  subscriberOf,
-  testIp,
-  tokenSentTo,
-  userWithAddress,
-} from './kit.ts';
+import { HOUR, confirmedUser, emailHash, footerSubscriber, forgetAddress, subscriberOf } from './kit.ts';
 
 /** A row's consent state and welcome, as a merge case sets it and reads it back. */
 interface Welcome {
@@ -47,26 +31,7 @@ async function setWelcome(tx: TxSql, id: string, w: Welcome): Promise<void> {
     welcome_first_due_at = ${w.welcome_first_due_at} where id = ${id}`;
 }
 
-type Held = Awaited<ReturnType<Sql['reserve']>>;
-
-/** How a call ended: what it returned, or the Postgres error's code. */
-async function settled<T>(work: Promise<T>): Promise<T | string | null> {
-  try {
-    return await work;
-  } catch (error) {
-    return sqlState(error);
-  }
-}
-
-/** A transaction on its own connection, to hold locks while another call runs: it and its backend. */
-async function openHolder(pool: Sql): Promise<{ holder: Held; pid: number }> {
-  const holder = await pool.reserve();
-  await holder`begin`;
-  const me = one(await holder<{ pid: number }[]>`select pg_backend_pid() as pid`, 'backend');
-  return { holder, pid: me.pid };
-}
-
-async function lockRow(holder: Held, id: string): Promise<'locked'> {
+async function lockRow(holder: HeldConnection, id: string): Promise<'locked'> {
   await holder`select 1 from nett.news_subscribers where id = ${id} for update`;
   return 'locked';
 }
@@ -120,6 +85,12 @@ const MERGES: { name: string; account: Welcome; footer: Welcome; merged: Welcome
     merged: subscribed(T2, { due: T2 }),
   },
   {
+    name: 'a long-withdrawn account and a fresh footer subscribe: due from the footer’s, never given up at once',
+    account: { ...WITHDRAWN_NEVER_WELCOMED, welcome_first_due_at: at(0) },
+    footer: subscribed(T3, { due: T3 }),
+    merged: subscribed(T3, { due: T3 }),
+  },
+  {
     name: 'a later withdrawal in the footer: no welcome due',
     account: subscribed(T1, { due: T1 }),
     footer: { ...WITHDRAWN_NEVER_WELCOMED, state_at: T2 },
@@ -130,7 +101,6 @@ const MERGES: { name: string; account: Welcome; footer: Welcome; merged: Welcome
 describe('news: a footer subscription joining an account', () => {
   const users: TestUser[] = [];
   const addresses: string[] = [];
-  const days = newsDays();
   let admin: Sql;
   /** A second admin pool: the transaction that holds the locks (each admin pool has one connection). */
   let holderPool: Sql;
@@ -146,7 +116,6 @@ describe('news: a footer subscription joining an account', () => {
       // oxlint-disable-next-line no-await-in-loop -- a few addresses, one after another
       await forgetAddress(admin, email);
     }
-    await days.forget(admin);
     await Promise.all([admin.end({ timeout: 5 }), holderPool.end({ timeout: 5 })]);
   });
 
@@ -205,41 +174,6 @@ describe('news: a footer subscription joining an account', () => {
         second: 'locked',
         merged: 'true',
         account: low,
-        footer: null,
-      });
-    } finally {
-      holder.release();
-    }
-  });
-
-  it('refuses a footer confirmation as retryable when an account confirmed the address while it waited', async () => {
-    const email = address('news-merge-race');
-    addresses.push(email);
-    const user = await userWithAddress(email, false);
-    users.push(user);
-    const resend = fakeResend();
-    const today = days.take();
-    const deps = newsDeps(resend, { now: () => today });
-    await subscribeFromFooter(deps, { email, source: 'footer', consentVersion: 'v1', ip: testIp() });
-    const token = tokenSentTo(resend, email);
-    // The account confirms the address in a transaction that holds the address's lock: its own
-    // merge finds no footer row yet.
-    const { holder, pid } = await openHolder(holderPool);
-    try {
-      await holder`select pg_advisory_xact_lock(hashtextextended(${`nett.news:${await emailHash(email)}`}, 0))`;
-      await holder`update auth.users set email_confirmed_at = now() where id = ${user.userId}`;
-      // The footer confirmation read no account, and waits on the address.
-      const first = settled(confirm(deps, token));
-      await blockedBy(pid);
-      await holder`commit`;
-      const firstAnswer = await first;
-      // The next tap reads the account and records the consent on it.
-      const again = await confirm(deps, token);
-      const [account, footer] = await Promise.all([subscriberOf(user.userId), footerSubscriber(email)]);
-      expect({ firstAnswer, again, account: account?.state, footer }).toStrictEqual({
-        firstAnswer: '40001',
-        again: 'confirmed',
-        account: 'subscribed',
         footer: null,
       });
     } finally {

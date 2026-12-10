@@ -18,6 +18,12 @@ export function address(label: string): string {
   return `${label}-${crypto.randomUUID().slice(0, 8)}@nett.test`;
 }
 
+/** Orders rows by their `subject`, as a follow-up listing compares them. */
+export function bySubject(a: { subject: string }, b: { subject: string }): number {
+  if (a.subject === b.subject) return 0;
+  return a.subject < b.subject ? -1 : 1;
+}
+
 /** 64 random hex characters: a token hash or an IP key no other test uses. */
 export function hex64(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));

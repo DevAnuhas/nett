@@ -43,7 +43,9 @@ create table nett.news_subscribers (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid unique references auth.users (id) on delete cascade,
   email_hash text unique check (email_hash ~ '^[0-9a-f]{64}$'),
-  -- A footer subscriber's address, only until Resend holds it and the welcome is done.
+  -- A footer subscriber's address, only while it may be needed: an unknown row's full push goes by
+  -- address, and a push still in flight may leave the row unknown again, so it goes an hour after a
+  -- definite success that still stands, once the welcome is done (news_prune).
   email text check (
     email is null
     or (length(email) between 3 and 254 and email = lower(email) and email !~ '[[:space:][:cntrl:]]')
@@ -66,6 +68,49 @@ create table nett.news_subscribers (
   -- state changed since), and the properties' raw values (so a change to them is pushed).
   synced_state text check (synced_state is null or synced_state in ('subscribed', 'withdrawn')),
   synced_properties jsonb,
+  -- How a full push tells a contact it finds unsubscribed at Resend apart (the sync's contract,
+  -- docs/email.md; @nett/core news.ts unsubscribedByPerson): the person's own act there, whose
+  -- webhook was lost (recorded as their withdrawal, never undone), or one Nett may have made itself
+  -- or older than their latest subscribe (re-subscribed). It is the person's when a push claimed at or
+  -- after doubt_epoch (the epoch after their latest subscribe in Nett, or after a withdrawal's push
+  -- reported) had its subscribe answer: confirmed_epoch, that push's claim epoch, for the stored
+  -- contact only (a contact found for the address that is not the stored one has no known history).
+  -- The times of the two (subscribed_at, confirmed_at) decide the same when two rows merge.
+  subscribed_at timestamptz,
+  confirmed_at timestamptz,
+  confirmed_epoch bigint,
+  doubt_epoch bigint,
+  -- Other contacts known the same way: Resend surely held each subscribed after the person's latest
+  -- subscribe and Nett's own last unsubscribe, when it stopped being the stored one (a push replaced
+  -- it, or a merge kept the other record's), so one found unsubscribed is the person's own act too.
+  -- checked_at: the earliest of their confirmations, which a merge compares with the other record's
+  -- latest subscribe. Emptied by a subscribe, a withdrawal's push and a definite success.
+  checked_contacts text[] not null default '{}' check (
+    cardinality(checked_contacts) <= 20
+    and array_to_string(checked_contacts, ',') ~ '^([A-Za-z0-9-]{1,64}(,[A-Za-z0-9-]{1,64})*)?$'
+  ),
+  checked_at timestamptz,
+  -- The other contacts Nett stored for this subscriber (an old address's, a merged footer
+  -- subscription's, one a push replaced): the next full push deletes each no other subscriber holds,
+  -- and an account's deletion queues them all (D-191).
+  other_contacts text[] not null default '{}' check (
+    cardinality(other_contacts) <= 20
+    and array_to_string(other_contacts, ',') ~ '^([A-Za-z0-9-]{1,64}(,[A-Za-z0-9-]{1,64})*)?$'
+  ),
+  -- An account's old addresses (it changed address while a push may have made a contact for the old
+  -- one without learning its id): the next full push removes the contact for each that no live
+  -- subscriber has, then forgets it; an account's deletion queues them. Kept only until then.
+  other_addresses text[] not null default '{}' check (
+    cardinality(other_addresses) <= 5
+    and array_to_string(other_addresses, ' ') !~ '[[:upper:][:cntrl:]]'
+  ),
+  -- When a push last surely succeeded (a definite report): a footer address goes an hour after it
+  -- (news_prune), once nothing can still be in flight.
+  settled_at timestamptz,
+  -- Set when a push's answer was lost (its request may still be finishing at Resend): no push of
+  -- this subscriber is claimed before it, so a request Resend finishes late lands before the next
+  -- push (the sync's contract, docs/email.md). Cleared by a definite success.
+  settle_until timestamptz,
   -- When the hourly check last compared an account's properties with what Resend holds.
   properties_checked_at timestamptz,
   sync_attempts integer not null default 0 check (sync_attempts >= 0),
@@ -176,12 +221,42 @@ alter table nett.news_resend_events enable row level security;
 alter table nett.news_resend_events force row level security;
 revoke all on nett.news_resend_events from public, anon, authenticated, service_role;
 
+-- The latest withdrawal Resend reported for each address (an unsubscribe, a permanent bounce, a
+-- complaint), by the address's hash only: an account that takes the address later is held to it when
+-- it is newer than the account's own latest choice (news_readdressed). Kept a year.
+create table nett.news_address_withdrawals (
+  email_hash text primary key check (email_hash ~ '^[0-9a-f]{64}$'),
+  at timestamptz not null
+);
+alter table nett.news_address_withdrawals enable row level security;
+alter table nett.news_address_withdrawals force row level security;
+revoke all on nett.news_address_withdrawals from public, anon, authenticated, service_role;
+
+-- Contacts a deletion may have removed at Resend (D-191), written just before the call: a push that
+-- found or made one does not settle on it, and the next push makes a new contact for the address.
+-- When a subscriber's own full push removed it (an old address's contact, a merged one), that
+-- subscriber is named, so Resend's webhook for an unsubscribe the person made there before it went
+-- still reaches them (news_apply_event). Kept 30 days (news_prune).
+create table nett.news_contact_tombstones (
+  contact_id text primary key check (contact_id ~ '^[A-Za-z0-9-]{1,64}$'),
+  at timestamptz not null,
+  subscriber_id uuid
+);
+alter table nett.news_contact_tombstones enable row level security;
+alter table nett.news_contact_tombstones force row level security;
+revoke all on nett.news_contact_tombstones from public, anon, authenticated, service_role;
+
 -- A `resend_contact` follow-up names the account and the contact, `<owner id>:<contact id>` (the
 -- owner id lowercase, as the database writes it), so the hourly job can confirm the account is gone
--- before it deletes the contact (D-180, D-191). Any other subject could never be acted on.
+-- before it deletes the contact (D-180, D-191). The account's address and the old ones its pushes have
+-- not cleaned yet are named too, `<owner id>:<address>` (lowercase), so the deletion also reaches a
+-- contact a push made but never recorded (one whose answer was lost). Any other subject could never
+-- be acted on.
 alter table nett.deletion_followups add constraint deletion_followups_resend_contact check (
   kind <> 'resend_contact'
   or subject ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[A-Za-z0-9-]{1,64}$'
+  or (subject ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[^@:[:space:][:cntrl:]]+@[^@:[:space:][:cntrl:]]+$'
+      and subject = lower(subject) and length(subject) <= 291)
 );
 
 -- ---------------------------------------------------------------------------------------------
@@ -283,13 +358,39 @@ language sql security definer set search_path = '' as $$
   returning id
 $$;
 
+-- What Resend holds for a subscriber becomes unknown (the sync's contract, docs/email.md). Every path
+-- that changes the address, the stored contact or the state calls it (news_record, so a footer
+-- confirmation and the webhook too; a merge; an address change; a deleted contact), as does a push
+-- that reports after another: the epoch moves (a push claimed before reports stale), the next push
+-- is a full push by address, and it is due at once.
+create function nett.news_unsettle(p_id uuid, p_now timestamptz) returns void
+language sql set search_path = '' as $$
+  update nett.news_subscribers set
+    sync_epoch = sync_epoch + 1,
+    synced_state = null,
+    synced_properties = null,
+    revision = revision + 1,
+    next_sync_at = greatest(least(next_sync_at, p_now), coalesce(settle_until, '-infinity')),
+    sync_attempts = 0,
+    sync_error = null
+  where id = p_id
+$$;
+
+-- A list of contact ids without one (null: none), each once, in order.
+create function nett.news_contacts_without(p_ids text[], p_without text) returns text[]
+language sql immutable set search_path = '' as $$
+  select coalesce(array_agg(distinct c order by c), '{}') from unnest(p_ids) c
+  where c is not null and c is distinct from p_without
+$$;
+
 -- Records one consent change for a subscriber (locked here): a consent row and the subscriber's
 -- new state, when nett.news_change_applies says it applies. `p_reaffirm`: a subscribe that changes
 -- nothing is still recorded (a confirmed footer signup is an act of consent with its own wording).
--- A change Resend must hear about bumps the revision and makes the sync due at once. A subscribe
--- makes the welcome due, once ever (D-189 as amended); a withdrawal cancels a welcome not yet sent
--- and drops a footer address (Resend's contact, if any, is reached by its id).
--- Returns whether the state changed.
+-- Either way what Resend holds becomes unknown (news_unsettle), so the next push is a full push, due
+-- at once. A subscribe makes the welcome due, once ever (D-189 as amended), and is the person's
+-- latest subscribe: Resend's unsubscribe may be undone only after a push surely held them subscribed
+-- since (doubt_epoch). A withdrawal cancels a welcome not yet sent; a footer address stays until
+-- news_prune drops it. Returns whether the state changed.
 create function nett.news_record(
   p_subscriber uuid, p_state text, p_source text, p_version text, p_reason text, p_at timestamptz,
   p_reaffirm boolean
@@ -310,38 +411,45 @@ begin
   insert into nett.news_consents (subscriber_id, owner_id, state, source, consent_version, reason, at)
   values (p_subscriber, v_sub.owner_id, p_state, p_source, p_version, p_reason, p_at);
   if not v_changes then
+    -- Subscribed again by someone already subscribed (a footer confirmation): Resend is brought to
+    -- subscribed once more, even where they had unsubscribed there before this.
+    update nett.news_subscribers set subscribed_at = greatest(subscribed_at, p_at) where id = p_subscriber;
+    perform nett.news_unsettle(p_subscriber, p_at);
+    update nett.news_subscribers set doubt_epoch = sync_epoch, checked_contacts = '{}', checked_at = null
+    where id = p_subscriber;
     return false;
   end if;
   update nett.news_subscribers set
     state = p_state,
     state_at = p_at,
-    revision = revision + 1,
-    next_sync_at = p_at,
-    sync_attempts = 0,
-    sync_error = null,
+    subscribed_at = case when p_state = 'subscribed' then greatest(subscribed_at, p_at) else subscribed_at end,
     welcome_due_at = case when p_state = 'withdrawn' then null
                           when welcome_sent_at is null then coalesce(welcome_due_at, p_at)
                           else welcome_due_at end,
     welcome_first_due_at = case when p_state = 'subscribed' and welcome_sent_at is null and welcome_due_at is null
-                                then p_at else welcome_first_due_at end,
-    email = case when p_state = 'withdrawn' then null else email end
+                                then p_at else welcome_first_due_at end
   where id = p_subscriber;
+  perform nett.news_unsettle(p_subscriber, p_at);
+  if p_state = 'subscribed' then
+    update nett.news_subscribers set doubt_epoch = sync_epoch, checked_contacts = '{}', checked_at = null
+    where id = p_subscriber;
+  end if;
   return true;
 end $$;
 
 -- A footer subscription for the account's confirmed address joins the account (D-188): the footer
 -- row becomes the account's, or, when the account already has one, its consent rows move to it, the
 -- later state wins (a withdrawal on a tie) and the footer row goes, its welcome with it: sent by
--- either row means sent, else due at the earlier of the two, so a person is welcomed exactly once.
+-- either row means sent, else due at the earliest of those due, so a person is welcomed exactly
+-- once and a long-withdrawn account never gives a fresh subscription's welcome up at once.
 -- Serialized with the footer's confirmation by locks on the owner, then the address's hash (the one
 -- order every path takes); the two rows are then locked in id order, as every path that locks
 -- more than one subscriber row takes them.
 --
--- Two different contacts: the account's was made for an older address (Resend keeps one contact per
--- address, and the footer's is for the account's address now). The account keeps its contact and
--- that contact's address hash, so the next sync sees the address change and replaces it: the
--- contact for the address now (the footer's, found by its address) is kept and the old one deleted
--- at Resend. Neither is left subscribed alone. Returns whether a footer row was found.
+-- Contacts: the footer's is the one for the account's address now (Resend keeps one per address),
+-- so it becomes the stored one; the account's own, made for an older address, joins the others. A
+-- merge leaves what Resend holds unknown (the sync's contract), so the next push is a full push by
+-- address: neither contact is left subscribed alone. Returns whether a footer row was found.
 create function nett.news_adopt_footer(p_owner uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -349,8 +457,14 @@ declare
   v_hash text;
   v_footer nett.news_subscribers;
   v_account nett.news_subscribers;
+  v_from_footer boolean;
   v_state text;
   v_sent timestamptz;
+  v_due timestamptz;
+  v_decided boolean;
+  v_account_decided boolean;
+  v_account_checked boolean;
+  v_footer_checked boolean;
 begin
   select lower(u.email) into v_email from auth.users u
   where u.id = p_owner and u.email_confirmed_at is not null and u.email is not null;
@@ -368,54 +482,141 @@ begin
   end if;
   select * into v_account from nett.news_subscribers where owner_id = p_owner;
   if not found then
-    update nett.news_subscribers set
-      owner_id = p_owner, email_hash = null, email = null,
-      revision = revision + 1, next_sync_at = least(next_sync_at, now()), sync_attempts = 0, sync_error = null
-    where id = v_footer.id;
+    update nett.news_subscribers set owner_id = p_owner, email_hash = null, email = null where id = v_footer.id;
     update nett.news_consents set owner_id = p_owner where subscriber_id = v_footer.id;
+    perform nett.news_unsettle(v_footer.id, now());
     return true;
   end if;
-  v_state := case when nett.news_change_applies(v_account.state, v_account.state_at, v_footer.state, v_footer.state_at)
-                 then v_footer.state else v_account.state end;
+  v_from_footer := nett.news_change_applies(v_account.state, v_account.state_at, v_footer.state, v_footer.state_at);
+  v_state := case when v_from_footer then v_footer.state else v_account.state end;
   v_sent := least(v_account.welcome_sent_at, v_footer.welcome_sent_at);
+  v_decided := v_footer.confirmed_epoch is not null
+    and v_footer.confirmed_epoch >= coalesce(v_footer.doubt_epoch, v_footer.confirmed_epoch)
+    and (v_account.subscribed_at is null or v_account.subscribed_at <= v_footer.confirmed_at);
+  -- What each record knows of its contacts holds in the merged one only when it is newer than the
+  -- other record's latest subscribe: the account's stored contact, and each side's checked ones.
+  v_account_decided := v_account.confirmed_epoch is not null
+    and v_account.confirmed_epoch >= coalesce(v_account.doubt_epoch, v_account.confirmed_epoch)
+    and (v_footer.subscribed_at is null or v_footer.subscribed_at <= v_account.confirmed_at);
+  v_account_checked := cardinality(v_account.checked_contacts) > 0
+    and (v_footer.subscribed_at is null or v_footer.subscribed_at <= v_account.checked_at);
+  v_footer_checked := cardinality(v_footer.checked_contacts) > 0
+    and (v_account.subscribed_at is null or v_account.subscribed_at <= v_footer.checked_at);
+  v_due := case when v_sent is not null or v_state = 'withdrawn' then null
+                else least(v_account.welcome_due_at, v_footer.welcome_due_at) end;
   update nett.news_consents set subscriber_id = v_account.id, owner_id = p_owner
   where subscriber_id = v_footer.id;
+  update nett.news_contact_tombstones set subscriber_id = v_account.id where subscriber_id = v_footer.id;
   delete from nett.news_subscribers where id = v_footer.id;
   update nett.news_subscribers set
     state = v_state,
     state_at = greatest(state_at, v_footer.state_at),
+    -- The surviving state's history decides whether Resend's unsubscribe may be undone; an account's
+    -- newer subscribe meets the footer's contact for the first time, so it may.
+    -- The person's latest subscribe across both records; what Resend surely held goes with the
+    -- contact kept (the footer's is the address's). The epochs follow below.
+    subscribed_at = greatest(subscribed_at, v_footer.subscribed_at),
+    confirmed_at = case when v_footer.resend_contact_id is not null then v_footer.confirmed_at else confirmed_at end,
     welcome_sent_at = v_sent,
-    welcome_due_at = case when v_sent is not null or v_state = 'withdrawn' then null
-                          else least(welcome_due_at, v_footer.welcome_due_at) end,
-    welcome_first_due_at = case when v_sent is not null then welcome_first_due_at
-                                else least(welcome_first_due_at, v_footer.welcome_first_due_at) end,
+    welcome_due_at = v_due,
+    welcome_first_due_at = case
+      when v_due is null then welcome_first_due_at
+      else least(case when v_account.welcome_due_at is not null then v_account.welcome_first_due_at end,
+                 case when v_footer.welcome_due_at is not null then v_footer.welcome_first_due_at end)
+    end,
     welcome_attempts = greatest(welcome_attempts, v_footer.welcome_attempts),
-    resend_contact_id = coalesce(resend_contact_id, v_footer.resend_contact_id),
-    contact_email_hash = case when resend_contact_id is null then v_footer.contact_email_hash
-                              else contact_email_hash end,
-    revision = revision + 1, next_sync_at = least(next_sync_at, now()), sync_attempts = 0, sync_error = null
+    resend_contact_id = coalesce(v_footer.resend_contact_id, resend_contact_id),
+    contact_email_hash = case when v_footer.resend_contact_id is null then contact_email_hash
+                              else v_footer.contact_email_hash end,
+    other_contacts = nett.news_contacts_without(
+      other_contacts || v_footer.other_contacts || array[resend_contact_id],
+      coalesce(v_footer.resend_contact_id, resend_contact_id)),
+    -- The account's own contact, when the footer's is kept, keeps what was known of it.
+    checked_contacts = nett.news_contacts_without(
+      case when v_account_checked then checked_contacts else '{}' end
+      || case when v_footer_checked then v_footer.checked_contacts else '{}' end
+      || case when v_account_decided and v_footer.resend_contact_id is not null then array[resend_contact_id]
+              else '{}' end,
+      coalesce(v_footer.resend_contact_id, resend_contact_id)),
+    checked_at = least(
+      case when v_account_checked then checked_at end,
+      case when v_footer_checked then v_footer.checked_at end,
+      case when v_account_decided and v_footer.resend_contact_id is not null and resend_contact_id is not null
+           then confirmed_at end)
+  where id = v_account.id;
+  perform nett.news_unsettle(v_account.id, now());
+  -- The footer's epochs are another row's: carried over as a fact about now. Its contact was surely
+  -- subscribed after the person's latest subscribe in either record (v_decided), or nothing is known.
+  -- Without its contact, a footer subscribe newer than what the account's contact surely held doubts.
+  update nett.news_subscribers set
+    confirmed_epoch = case when v_footer.resend_contact_id is null then confirmed_epoch
+                           when v_decided then sync_epoch end,
+    doubt_epoch = case when v_footer.resend_contact_id is not null then sync_epoch
+                       when v_footer.subscribed_at > coalesce(v_account.confirmed_at, '-infinity') then sync_epoch
+                       else doubt_epoch end,
+    checked_at = case when cardinality(checked_contacts) = 0 then null else checked_at end
   where id = v_account.id;
   return true;
 end $$;
 
--- When an account's address is confirmed (or changes), a footer subscription for it joins the
--- account, and an address change makes the account's contact due for the sync. Never stops a
--- sign-in: a failure here is a warning, and the footer row stays until the next change.
+-- An account's address changed: what Resend holds for it is unknown (a full push by the new address
+-- follows; what Resend surely held stays with the stored contact), a withdrawal Resend reported for
+-- the new address newer than the account's latest choice applies, and the old address is kept for
+-- that push to clean (a push in flight may have made a contact for it whose id Nett never learns).
+-- The caller holds the owner's lock, or (the trigger's fallback) takes only the row's.
+create function nett.news_readdressed(
+  p_owner uuid, p_old_email text, p_new_email text, p_now timestamptz
+) returns void
+language plpgsql set search_path = '' as $$
+declare
+  v_id uuid;
+  v_withdrawn_at timestamptz;
+begin
+  select id into v_id from nett.news_subscribers where owner_id = p_owner for update;
+  if found then
+    update nett.news_subscribers set
+      other_addresses = case when p_old_email is null or lower(p_old_email) = any(other_addresses) then other_addresses
+                             else (other_addresses || lower(p_old_email))[greatest(1, cardinality(other_addresses) - 3):] end
+    where id = v_id;
+    perform nett.news_unsettle(v_id, p_now);
+    -- The person withdrew this address at Resend while no row held it: held to that when it is newer
+    -- than the account's own latest choice (news_record decides, as for any late event).
+    select at into v_withdrawn_at from nett.news_address_withdrawals
+    where email_hash = nett.news_email_hash(p_new_email);
+    if v_withdrawn_at is not null then
+      perform nett.news_record(v_id, 'withdrawn', 'resend', null, 'unsubscribed', v_withdrawn_at, false);
+    end if;
+  end if;
+end $$;
+
+-- An account's address was confirmed or changed: a footer subscription for it joins the account
+-- (adopt takes the owner's lock first, then the address's, as every path does), then a changed
+-- address leaves the account's row unknown for a full push by it. On a failure (a lock it could not
+-- take, say) it warns, and a changed address still leaves the row unknown and due (news_readdressed
+-- again, needing only the row's lock); the merge waits for the next confirmation, opt-in or
+-- withdrawal. If even that fails, the address change fails with it: never committed with the row
+-- left known.
 create function nett.news_on_auth_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare
+  v_readdressed boolean := false;
 begin
+  if tg_op = 'UPDATE' then
+    v_readdressed := old.email is distinct from new.email;
+  end if;
   begin
-    if tg_op = 'UPDATE' then
-      if old.email is distinct from new.email then
-        update nett.news_subscribers set revision = revision + 1, next_sync_at = least(next_sync_at, now())
-        where owner_id = new.id;
-      end if;
-    end if;
     if new.email_confirmed_at is not null then
       perform nett.news_adopt_footer(new.id);
     end if;
+    if v_readdressed then
+      perform pg_advisory_xact_lock(hashtextextended('nett.news.owner:' || new.id::text, 0));
+      perform nett.news_readdressed(new.id, old.email, new.email, now());
+    end if;
   exception when others then
     raise warning 'nett.news_on_auth_user: %', sqlstate;
+    if v_readdressed then
+      perform nett.news_readdressed(new.id, old.email, new.email, now());
+    end if;
   end;
   return new;
 end $$;
@@ -429,17 +630,43 @@ create trigger nett_news_on_auth_user_updated after update on auth.users
                      or (to_jsonb(old) -> 'email_confirmed_at') is distinct from (to_jsonb(new) -> 'email_confirmed_at'))
   execute function nett.news_on_auth_user();
 
--- An account's subscriber row with a Resend contact going (the account is being deleted: nothing
--- else deletes one) queues the contact's deletion in the same transaction (D-191).
+-- An account's subscriber row going (the account is being deleted: nothing else deletes one) queues
+-- the deletion of every contact Nett stored for it, the current one and the others, in the same
+-- transaction (D-191).
 create function nett.news_on_subscriber_deleted() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare
+  v_contact text;
 begin
-  perform nett.queue_deletion_followup('resend_contact', old.owner_id::text || ':' || old.resend_contact_id, now());
+  foreach v_contact in array nett.news_contacts_without(old.other_contacts || array[old.resend_contact_id], null) loop
+    perform nett.queue_deletion_followup('resend_contact', old.owner_id::text || ':' || v_contact, now());
+  end loop;
   return old;
 end $$;
 create trigger nett_news_subscriber_deleted after delete on nett.news_subscribers
-  for each row when (old.owner_id is not null and old.resend_contact_id is not null)
+  for each row when (old.owner_id is not null)
   execute function nett.news_on_subscriber_deleted();
+
+-- An account going that has a subscriber row: its address (and any old one not cleaned yet) is
+-- queued too (`<owner id>:<address>`), so the deletion also reaches a contact a push made but never
+-- recorded (one whose answer was lost).
+-- The address stays in the queue only until that is done, or given up for an operator (D-191).
+create function nett.news_on_auth_user_deleted() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_email text;
+begin
+  for v_email in
+    select distinct e from nett.news_subscribers s, unnest(s.other_addresses || array[lower(old.email)]) e
+    where s.owner_id = old.id and e is not null
+  loop
+    -- Two minutes on, so a request Resend may still be finishing for the address lands first.
+    perform nett.queue_deletion_followup('resend_contact', old.id::text || ':' || v_email, now() + interval '2 minutes');
+  end loop;
+  return old;
+end $$;
+create trigger nett_news_on_auth_user_deleted before delete on auth.users
+  for each row execute function nett.news_on_auth_user_deleted();
 
 -- The person's own choice (onboarding's save, Settings), as the signed-in owner (auth.uid()):
 --   'recorded'          the consent row was written (and the state changed, or it is a subscribe);
@@ -641,8 +868,11 @@ end $$;
 -- Resend's webhook.
 
 -- Applies one verified Resend event once per delivery id (D-190):
---   'unsubscribed' withdraws the subscribers holding the contact; when no subscriber holds that id
---                  (an out-of-date stored id), those of the contact's address;
+--   'unsubscribed' withdraws every subscriber the contact is about: those storing it (as the current
+--                  contact or one their next push cleans up), the one whose push removed it (a
+--                  tombstone: the webhook came after), those that have its address now, and an
+--                  account that moved off the address before its push cleaned it (a contact made
+--                  there by a push whose answer was lost is one Nett never learned the id of);
 --   'bounced'      (permanent) counts a bounce and withdraws the address's subscribers;
 --   'soft_bounced' counts a bounce only;
 --   'complained'   counts a complaint and withdraws the address's subscribers.
@@ -678,16 +908,17 @@ begin
   if p_kind = 'soft_bounced' then
     return 'applied';
   end if;
-  if p_kind = 'unsubscribed' and p_contact_id is not null then
-    select array_agg(s.id order by s.id) into v_ids from nett.news_subscribers s
-    where s.resend_contact_id = p_contact_id;
-  end if;
-  if v_ids is null then
-    select array_agg(s.id order by s.id) into v_ids from nett.news_subscribers s
-    where s.email_hash = any (select nett.news_email_hash(e) from unnest(v_emails) as e)
-       or s.owner_id in (select u.id from auth.users u where lower(u.email) = any (v_emails));
-  end if;
+  select array_agg(s.id order by s.id) into v_ids from nett.news_subscribers s
+  where (p_kind = 'unsubscribed' and p_contact_id is not null
+         and (s.resend_contact_id = p_contact_id or p_contact_id = any (s.other_contacts)
+              or s.id in (select t.subscriber_id from nett.news_contact_tombstones t where t.contact_id = p_contact_id)))
+     or (p_kind = 'unsubscribed' and s.other_addresses && v_emails)
+     or s.email_hash = any (select nett.news_email_hash(e) from unnest(v_emails) as e)
+     or s.owner_id in (select u.id from auth.users u where lower(u.email) = any (v_emails));
   v_reason := case p_kind when 'bounced' then 'bounced' when 'complained' then 'complained' else 'unsubscribed' end;
+  insert into nett.news_address_withdrawals as w (email_hash, at)
+  select nett.news_email_hash(e), p_at from unnest(v_emails) as e
+  on conflict (email_hash) do update set at = greatest(w.at, excluded.at);
   -- The rows in id order, as every path that locks more than one subscriber row takes them.
   perform 1 from nett.news_subscribers where id = any (coalesce(v_ids, '{}')) order by id for update;
   foreach v_sub in array coalesce(v_ids, '{}') loop
@@ -729,13 +960,15 @@ $$;
 -- What a subscriber's contact needs, for the sync: claims up to p_limit subscribers whose state
 -- Resend has not heard yet (or just p_only), due first, each leased for 15 minutes. For an account:
 -- its address and its properties now; for a footer subscriber: its address while Resend has none,
--- and empty properties. With what Resend was last told, so the sync pushes only what changed, and
--- the sync epoch, which the push hands back when it reports.
+-- and empty properties. With what Resend was last told (null: unknown, a full push), the sync epoch
+-- the push hands back when it reports, the other contacts and addresses it cleans, and the times that
+-- tell a contact found unsubscribed apart.
 create function nett.news_claim_sync(p_now timestamptz, p_limit integer, p_only uuid)
 returns table (
   id uuid, owner_id uuid, state text, revision bigint, resend_contact_id text,
   contact_email_hash text, email text, attempts integer, properties jsonb, synced_state text,
-  synced_properties jsonb, sync_epoch bigint
+  synced_properties jsonb, sync_epoch bigint, other_contacts text[], other_addresses text[],
+  confirmed_epoch bigint, doubt_epoch bigint, checked_contacts text[]
 )
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -760,7 +993,8 @@ begin
       l.sync_attempts,
       case when l.owner_id is null then '{"banks": [], "setup": []}'::jsonb
            else nett.news_account_properties(l.owner_id) end,
-      l.synced_state, l.synced_properties, l.sync_epoch
+      l.synced_state, l.synced_properties, l.sync_epoch, l.other_contacts, l.other_addresses,
+      l.confirmed_epoch, l.doubt_epoch, l.checked_contacts
     from leased l
     order by l.next_sync_at, l.id;
 end $$;
@@ -810,57 +1044,6 @@ begin
   return nett.news_record(p_id, 'withdrawn', 'resend', null, 'unsubscribed', p_at, false);
 end $$;
 
--- The sync told Resend about revision p_revision: the contact it now has (null: none), the hash of
--- the address it was made with, and what Resend now holds (p_synced_state, p_synced_properties;
--- null properties: none pushed). A footer address goes once Resend holds it and the welcome is done.
--- A change made meanwhile stays due. When the subscriber is gone (the account was deleted while the
--- sync ran), the contact the sync made is queued for deletion like the trigger's (D-191):
--- 'gone_queued'.
---
--- Stale ('stale'): another push of this subscriber reported after this one was claimed (its sync
--- epoch then, p_claimed_epoch, has moved). A change ends the hourly job's lease, so a confirmation's
--- or an unsubscribe's own sync can overlap the job's, and Resend holds whichever landed last, in any
--- order. Every report moves the epoch, so only the first report since a claim is recorded as what
--- Resend holds: every push that reported before that claim had landed before it, and every push
--- still on its way reports later, finds the epoch moved and records what Resend holds as unknown
--- (the contact it made or found is kept, never orphaned; synced_state null, so the next push sends
--- the whole state), with the row due at once. Returns 'synced', 'stale', 'gone_queued' or 'gone'.
-create function nett.news_finish_sync(
-  p_id uuid, p_revision bigint, p_contact_id text, p_contact_email_hash text, p_owner uuid, p_now timestamptz,
-  p_synced_state text, p_synced_properties jsonb, p_claimed_epoch bigint
-) returns text
-language plpgsql security definer set search_path = '' as $$
-declare
-  v_epoch bigint;
-begin
-  select sync_epoch into v_epoch from nett.news_subscribers where id = p_id for update;
-  if not found then
-    if p_owner is not null and p_contact_id is not null then
-      perform nett.queue_deletion_followup('resend_contact', p_owner::text || ':' || p_contact_id, p_now);
-      return 'gone_queued';
-    end if;
-    return 'gone';
-  end if;
-  if v_epoch is distinct from p_claimed_epoch then
-    perform nett.news_mark_unsettled(p_id, p_contact_id, p_contact_email_hash, p_now);
-    return 'stale';
-  end if;
-  update nett.news_subscribers set
-    sync_epoch = sync_epoch + 1,
-    synced_revision = least(p_revision, revision),
-    synced_state = p_synced_state,
-    synced_properties = p_synced_properties,
-    resend_contact_id = p_contact_id,
-    contact_email_hash = case when p_contact_id is null then null else p_contact_email_hash end,
-    email = case when p_contact_id is not null and welcome_due_at is null then null else email end,
-    sync_attempts = 0,
-    sync_error = null,
-    next_sync_at = case when revision > p_revision then p_now else next_sync_at end
-  where id = p_id;
-  perform nett.news_keep_contact(p_contact_id);
-  return 'synced';
-end $$;
-
 -- A contact id stored on a subscriber again: Resend keeps one contact per address, so a new
 -- subscriber for the address of a deleted account finds the contact that account left. Its queued
 -- deletion (D-191) is dropped, given up or not, so the follow-up never deletes a contact someone
@@ -871,75 +1054,320 @@ language sql set search_path = '' as $$
   where kind = 'resend_contact' and split_part(subject, ':', 2) = p_contact_id
 $$;
 
--- What Resend holds for a subscriber is unknown: another push reported after this one was claimed,
--- and Resend holds whichever landed last. It counts as a report: the epoch moves. The contact this push made or found is kept (p_contact_id
--- null: whatever is recorded stays), the state is recorded as unknown (the next push sends all of
--- it), and the row is due again at p_now.
-create function nett.news_mark_unsettled(
-  p_id uuid, p_contact_id text, p_contact_email_hash text, p_now timestamptz
+-- Whether a deletion may have removed this contact at Resend (D-191): a push does not settle on it.
+create function nett.news_contact_tombstoned(p_contact_id text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from nett.news_contact_tombstones where contact_id = p_contact_id)
+$$;
+
+-- A push that did not settle found or made p_contact_id: stored (so a deletion reaches it), and
+-- returns whether it became the subscriber's current contact. It does when it is for the address the
+-- subscriber has now: the contact it replaces joins the others, and so does what was known of it. A
+-- contact for an address the subscriber no longer has (a push from before an address change) joins
+-- the others, for the next full push to clean. One a deletion may have removed (tombstoned) is not
+-- stored, and cleared if it was current. Null: nothing.
+create function nett.news_store_contact(p_id uuid, p_contact_id text, p_contact_email_hash text) returns boolean
+language plpgsql set search_path = '' as $$
+declare
+  v_current_hash text;
+begin
+  if p_contact_id is null then
+    return false;
+  end if;
+  if nett.news_contact_tombstoned(p_contact_id) then
+    update nett.news_subscribers set resend_contact_id = null, contact_email_hash = null
+    where id = p_id and resend_contact_id = p_contact_id;
+    return false;
+  end if;
+  select coalesce(s.email_hash, nett.news_email_hash(u.email)) into v_current_hash
+  from nett.news_subscribers s left join auth.users u on u.id = s.owner_id where s.id = p_id;
+  if p_contact_email_hash is not null and v_current_hash is not null and p_contact_email_hash <> v_current_hash then
+    update nett.news_subscribers set
+      other_contacts = nett.news_contacts_without(other_contacts || array[p_contact_id], resend_contact_id)
+    where id = p_id;
+    return false;
+  end if;
+  update nett.news_subscribers set
+    other_contacts = nett.news_contacts_without(other_contacts || array[resend_contact_id], p_contact_id),
+    -- The contact it replaces keeps what was known of it.
+    checked_contacts = nett.news_contacts_without(
+      checked_contacts || case when resend_contact_id is distinct from p_contact_id
+                                    and confirmed_epoch >= coalesce(doubt_epoch, confirmed_epoch)
+                               then array[resend_contact_id] else '{}' end, p_contact_id),
+    checked_at = case when resend_contact_id is distinct from p_contact_id and resend_contact_id is not null
+                           and confirmed_epoch >= coalesce(doubt_epoch, confirmed_epoch)
+                      then least(checked_at, confirmed_at) else checked_at end,
+    confirmed_at = case when resend_contact_id is distinct from p_contact_id then null else confirmed_at end,
+    confirmed_epoch = case when resend_contact_id is distinct from p_contact_id then null else confirmed_epoch end,
+    resend_contact_id = p_contact_id,
+    contact_email_hash = p_contact_email_hash
+  where id = p_id;
+  perform nett.news_keep_contact(p_contact_id);
+  return true;
+end $$;
+
+-- What a push claimed at epoch p_claimed_epoch (and time p_now) surely did, whatever its report;
+-- called once its report moved the epoch. Its subscribe answered (p_confirmed): Resend surely held
+-- the stored contact subscribed after that claim. It was a withdrawal's: its unsubscribe may land up
+-- to now, so only a push claimed from here on can confirm the contact again (doubt_epoch).
+create function nett.news_note_push(
+  p_id uuid, p_claimed_epoch bigint, p_now timestamptz, p_claimed_state text, p_confirmed boolean
 ) returns void
 language sql set search_path = '' as $$
   update nett.news_subscribers set
-    resend_contact_id = coalesce(p_contact_id, resend_contact_id),
-    contact_email_hash = case when p_contact_id is null then contact_email_hash else p_contact_email_hash end,
-    synced_state = null,
-    synced_properties = null,
-    sync_epoch = sync_epoch + 1,
-    revision = revision + 1,
-    next_sync_at = p_now
-  where id = p_id;
-  select nett.news_keep_contact(p_contact_id);
+    confirmed_epoch = case when p_confirmed then greatest(confirmed_epoch, p_claimed_epoch) else confirmed_epoch end,
+    confirmed_at = case when p_confirmed then greatest(confirmed_at, p_now) else confirmed_at end,
+    doubt_epoch = case when p_claimed_state = 'withdrawn' then sync_epoch else doubt_epoch end,
+    checked_contacts = case when p_claimed_state = 'withdrawn' then '{}' else checked_contacts end,
+    checked_at = case when p_claimed_state = 'withdrawn' then null else checked_at end
+  where id = p_id
 $$;
 
--- The sync did not finish: Resend answered with a failure (p_error, counted) or the job's budget
--- stopped it mid-call (p_error null, not counted). Either may still have landed at Resend, so it is
--- a report like a finish: the epoch moves. When another push reported since this one was claimed
--- (p_claimed_epoch moved), what Resend holds is unknown: marked unsettled and due at once. Otherwise
--- due again at p_next_at.
-create function nett.news_fail_sync(
-  p_id uuid, p_next_at timestamptz, p_error text, p_claimed_epoch bigint, p_now timestamptz
+-- Another push of this subscriber reported after this one was claimed (the epoch moved), so Resend
+-- holds whichever landed last: what it holds is unknown (news_unsettle). The contact this push made
+-- or found is stored (never orphaned), with what the push surely did (news_note_push).
+create function nett.news_mark_unsettled(
+  p_id uuid, p_contact_id text, p_contact_email_hash text, p_now timestamptz, p_claimed_state text,
+  p_confirmed boolean, p_claimed_epoch bigint
 ) returns void
+language plpgsql set search_path = '' as $$
+declare
+  v_current boolean;
+begin
+  v_current := nett.news_store_contact(p_id, p_contact_id, p_contact_email_hash);
+  perform nett.news_unsettle(p_id, p_now);
+  -- A confirmation is about the contact the push reached: counted only when that is the current one.
+  perform nett.news_note_push(p_id, p_claimed_epoch, p_now, p_claimed_state,
+                              p_confirmed and (v_current or p_contact_id is null));
+end $$;
+
+-- A push's news is about the address it pushed (p_address_hash): every subscriber but p_except that
+-- has that address now (a footer subscription the pushing row merged into, a new subscriber for a
+-- deleted account's address, a footer row for an address the account moved off) is left unknown and
+-- due, after the 2-minute settle when the push may still land (not p_definite), and with a doubt when
+-- it was a withdrawal's (its unsubscribe may land on their contact). The contact this push found or
+-- made is stored on the first of them (p_store). A confirmation by another row's push says nothing in
+-- their epochs: not counted. Returns how many were told. Rows are locked in id order.
+create function nett.news_tell_address_holders(
+  p_except uuid, p_address_hash text, p_contact_id text, p_contact_email_hash text, p_now timestamptz,
+  p_claimed_state text, p_definite boolean, p_reported_at timestamptz, p_store boolean
+) returns integer
+language plpgsql set search_path = '' as $$
+declare
+  v_holder uuid;
+  v_count integer := 0;
+begin
+  if p_address_hash is null then
+    return 0;
+  end if;
+  for v_holder in
+    select s.id from nett.news_subscribers s left join auth.users u on u.id = s.owner_id
+    where s.id is distinct from p_except
+      and (s.email_hash = p_address_hash or (u.email is not null and nett.news_email_hash(u.email) = p_address_hash))
+    order by s.id
+    for update of s
+  loop
+    if not p_definite then
+      update nett.news_subscribers set settle_until = greatest(settle_until, p_reported_at + interval '2 minutes')
+      where id = v_holder;
+    end if;
+    perform nett.news_mark_unsettled(
+      v_holder,
+      case when p_store and v_count = 0 then p_contact_id end,
+      case when p_store and v_count = 0 then p_contact_email_hash end,
+      p_now, p_claimed_state, false, null);
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end $$;
+
+-- A push reported for a subscriber that is gone: whoever has its address now hears it
+-- (news_tell_address_holders, the contact stored there). With no one, an account that went has the
+-- contact this push made queued for deletion (D-191), and, when the push may have changed Resend
+-- after the account's own deletion queued its address, the address again, 2 minutes after this
+-- report (its request may still be landing): 'gone_queued'. Else 'gone'.
+create function nett.news_report_gone(
+  p_owner uuid, p_contact_id text, p_contact_email_hash text, p_address text, p_now timestamptz,
+  p_claimed_state text, p_definite boolean, p_confirmed boolean, p_reported_at timestamptz
+) returns text
+language plpgsql set search_path = '' as $$
+begin
+  if nett.news_tell_address_holders(null, nett.news_email_hash(p_address), p_contact_id, p_contact_email_hash,
+                                    p_now, p_claimed_state, p_definite, p_reported_at, true) > 0 then
+    return 'gone';
+  end if;
+  if p_owner is null then
+    return 'gone';
+  end if;
+  if p_contact_id is not null then
+    perform nett.queue_deletion_followup('resend_contact', p_owner::text || ':' || p_contact_id, p_now);
+  end if;
+  if not p_definite and p_address is not null then
+    perform nett.queue_deletion_followup('resend_contact', p_owner::text || ':' || lower(p_address),
+                                         p_reported_at + interval '2 minutes');
+  end if;
+  return case when p_contact_id is not null or (not p_definite and p_address is not null)
+              then 'gone_queued' else 'gone' end;
+end $$;
+
+-- A push's definite success (the sync's contract, docs/email.md): Resend surely holds p_synced_state
+-- and p_synced_properties for revision p_revision, with p_contact_id the address's contact (null:
+-- none) and p_other_contacts the other contacts left (those another subscriber holds are dropped).
+-- A change made meanwhile stays due.
+--
+-- Not settled ('stale') when another push reported after this one was claimed (the epoch moved):
+-- every report moves the epoch, so only the first report since a claim is recorded as what Resend
+-- holds. Every push that reported before that claim had landed before it, and every push still on
+-- its way reports later, finds the epoch moved, and leaves the row unknown and due (news_mark_unsettled).
+-- Nor when a deletion may have removed the contact this push found (tombstoned): unknown again, and
+-- the next push makes a new one. When the subscriber is gone (the account was deleted while the sync
+-- ran), news_report_gone: whoever holds the address now is left unknown, else the contact the sync
+-- made is queued for deletion like the trigger's (D-191): 'gone_queued'.
+-- Returns 'synced', 'stale', 'gone_queued' or 'gone'.
+create function nett.news_finish_sync(
+  p_id uuid, p_revision bigint, p_contact_id text, p_contact_email_hash text, p_owner uuid, p_now timestamptz,
+  p_synced_state text, p_synced_properties jsonb, p_claimed_epoch bigint, p_claimed_state text,
+  p_other_contacts text[], p_address text, p_confirmed boolean
+) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
   v_epoch bigint;
 begin
   select sync_epoch into v_epoch from nett.news_subscribers where id = p_id for update;
   if not found then
-    return;
+    return nett.news_report_gone(p_owner, p_contact_id, p_contact_email_hash, p_address, p_now,
+                                 p_claimed_state, true, p_confirmed, p_now);
   end if;
-  if v_epoch is distinct from p_claimed_epoch then
-    perform nett.news_mark_unsettled(p_id, null, null, p_now);
-    return;
+  if v_epoch is distinct from p_claimed_epoch
+     or (p_contact_id is not null and nett.news_contact_tombstoned(p_contact_id)) then
+    perform nett.news_mark_unsettled(p_id, p_contact_id, p_contact_email_hash, p_now, p_claimed_state, p_confirmed,
+                                     p_claimed_epoch);
+    -- The row may have moved off the pushed address meanwhile: whoever has it now hears too.
+    perform nett.news_tell_address_holders(p_id, nett.news_email_hash(p_address), null, null, p_now, p_claimed_state, true, p_now,
+                                           false);
+    return 'stale';
   end if;
-  update nett.news_subscribers
-  set sync_epoch = sync_epoch + 1,
-      sync_attempts = sync_attempts + case when p_error is null then 0 else 1 end,
-      sync_error = coalesce(p_error, sync_error),
-      next_sync_at = p_next_at
+  update nett.news_subscribers set
+    sync_epoch = sync_epoch + 1,
+    synced_revision = least(p_revision, revision),
+    synced_state = p_synced_state,
+    synced_properties = p_synced_properties,
+    resend_contact_id = p_contact_id,
+    contact_email_hash = case when p_contact_id is null then null else p_contact_email_hash end,
+    other_contacts = nett.news_contacts_without(coalesce(p_other_contacts, '{}'), p_contact_id),
+    other_addresses = '{}',
+    checked_contacts = '{}',
+    checked_at = null,
+    settle_until = null,
+    settled_at = p_now,
+    confirmed_at = case when resend_contact_id is distinct from p_contact_id then null else confirmed_at end,
+    confirmed_epoch = case when resend_contact_id is distinct from p_contact_id then null else confirmed_epoch end,
+    sync_attempts = 0,
+    sync_error = null,
+    next_sync_at = case when revision > p_revision then p_now else next_sync_at end
   where id = p_id;
+  perform nett.news_note_push(p_id, p_claimed_epoch, p_now, p_claimed_state, p_confirmed);
+  perform nett.news_keep_contact(p_contact_id);
+  return 'synced';
 end $$;
 
--- Whether any subscriber holds this Resend contact now: a resend_contact follow-up then leaves it
--- alone (D-191), as it is that subscriber's.
-create function nett.news_contact_held(p_contact_id text) returns boolean
+-- The sync did not finish: Resend failed (p_error, counted) or the job's budget stopped it mid-call
+-- (p_error null, not counted). It is a report like a finish: the epoch moves. Only a definite failure
+-- (p_definite: Resend refused before the push changed anything) leaves what Resend holds known; any
+-- other may have landed, so it is unknown and the next push is a full push by address (the sync's
+-- contract, docs/email.md), and what it surely did is noted (news_note_push). A contact the push
+-- learned before it failed is stored (p_contact_id), so a deletion reaches it. When another
+-- push reported since this one was claimed, unknown and due at once; otherwise due at p_next_at.
+create function nett.news_fail_sync(
+  p_id uuid, p_next_at timestamptz, p_error text, p_claimed_epoch bigint, p_now timestamptz,
+  p_definite boolean, p_claimed_state text, p_contact_id text, p_contact_email_hash text,
+  p_owner uuid, p_address text, p_confirmed boolean, p_reported_at timestamptz
+) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_epoch bigint;
+  v_current boolean;
+begin
+  select sync_epoch into v_epoch from nett.news_subscribers where id = p_id for update;
+  if not found then
+    perform nett.news_report_gone(p_owner, p_contact_id, p_contact_email_hash, p_address, p_now,
+                                  p_claimed_state, p_definite, p_confirmed, p_reported_at);
+    return;
+  end if;
+  if not p_definite then
+    -- Its last request may still be finishing at Resend: no push is claimed until it surely has,
+    -- 2 minutes after the report (p_reported_at: the clock then, after every call it sent).
+    update nett.news_subscribers set settle_until = greatest(settle_until, p_reported_at + interval '2 minutes')
+    where id = p_id;
+  end if;
+  -- The row may have moved off the pushed address meanwhile: whoever has it now hears too.
+  perform nett.news_tell_address_holders(p_id, nett.news_email_hash(p_address), null, null, p_now, p_claimed_state, p_definite,
+                                         p_reported_at, false);
+  if v_epoch is distinct from p_claimed_epoch then
+    perform nett.news_mark_unsettled(p_id, p_contact_id, p_contact_email_hash, p_now, p_claimed_state, p_confirmed,
+                                     p_claimed_epoch);
+    return;
+  end if;
+  v_current := nett.news_store_contact(p_id, p_contact_id, p_contact_email_hash);
+  update nett.news_subscribers
+  set sync_epoch = sync_epoch + 1,
+      synced_state = case when p_definite then synced_state end,
+      synced_properties = case when p_definite then synced_properties end,
+      sync_attempts = sync_attempts + case when p_error is null then 0 else 1 end,
+      sync_error = coalesce(p_error, sync_error),
+      next_sync_at = greatest(p_next_at, coalesce(settle_until, '-infinity'))
+  where id = p_id;
+  if not p_definite then
+    perform nett.news_note_push(p_id, p_claimed_epoch, p_now, p_claimed_state,
+                                p_confirmed and (v_current or p_contact_id is null));
+  end if;
+end $$;
+
+-- Whether another subscriber (any but p_except) holds this Resend contact now: a deletion then leaves
+-- it alone (D-191), as it is that subscriber's.
+create function nett.news_contact_held(p_contact_id text, p_except uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from nett.news_subscribers where resend_contact_id = p_contact_id)
+  select exists (
+    select 1 from nett.news_subscribers where resend_contact_id = p_contact_id and id is distinct from p_except
+  )
 $$;
 
--- A resend_contact follow-up deleted p_contact_id at Resend (or found it gone). A subscriber that
--- stored it in the meantime (its sync found the contact by address between the follow-up's check and
--- the delete) is marked unsettled and due, so its next push makes the contact again. Rows are locked
--- in id order. Returns how many.
-create function nett.news_contact_deleted(p_contact_id text, p_now timestamptz) returns integer
+-- Whether a live subscriber has this address now (a footer row, or an account whose address it is):
+-- a deletion by address then leaves its contact alone (D-191).
+create function nett.news_address_held(p_email text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from nett.news_subscribers where email_hash = nett.news_email_hash(p_email))
+      or exists (select 1 from nett.news_subscribers s join auth.users u on u.id = s.owner_id
+                 where lower(u.email) = lower(p_email))
+$$;
+
+-- A deletion is about to remove p_contact_id at Resend (D-191): written first, so a push that finds
+-- or made it meanwhile does not settle on it. p_subscriber: the subscriber whose own push removes it
+-- (null: an account deletion's follow-up).
+create function nett.news_tombstone_contact(p_contact_id text, p_now timestamptz, p_subscriber uuid) returns void
+language sql security definer set search_path = '' as $$
+  insert into nett.news_contact_tombstones (contact_id, at, subscriber_id) values (p_contact_id, p_now, p_subscriber)
+  on conflict (contact_id) do update set at = excluded.at,
+    subscriber_id = coalesce(excluded.subscriber_id, nett.news_contact_tombstones.subscriber_id)
+$$;
+
+-- A deletion removed p_contact_id at Resend (or tried: it may land late). Every other subscriber that
+-- stored it in the meantime (its push found the contact by address between the deletion's check and
+-- the delete) is left unknown and due, so its next push makes a new contact. Rows are locked in id
+-- order. Returns how many.
+create function nett.news_contact_deleted(p_contact_id text, p_now timestamptz, p_except uuid) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
   v_id uuid;
   v_count integer := 0;
 begin
   for v_id in
-    select id from nett.news_subscribers where resend_contact_id = p_contact_id order by id for update
+    select id from nett.news_subscribers
+    where resend_contact_id = p_contact_id and id is distinct from p_except
+    order by id for update
   loop
-    perform nett.news_mark_unsettled(v_id, null, null, p_now);
+    update nett.news_subscribers set resend_contact_id = null, contact_email_hash = null where id = v_id;
+    perform nett.news_unsettle(v_id, p_now);
     v_count := v_count + 1;
   end loop;
   return v_count;
@@ -1016,30 +1444,47 @@ begin
   delete from nett.news_pending where expires_at <= p_now;
   get diagnostics v_pending = row_count;
   delete from nett.news_resend_events where received_at < p_now - interval '3 days';
+  delete from nett.news_contact_tombstones where at < p_now - interval '30 days';
+  delete from nett.news_address_withdrawals where at < p_now - interval '1 year';
+  -- A footer address goes an hour after a definite success that still stands (no push of it can
+  -- still be in flight), once the welcome is done or the subscriber withdrew.
+  update nett.news_subscribers set email = null
+  where email_hash is not null and email is not null
+    and synced_state is not null and synced_revision = revision and settled_at < p_now - interval '1 hour'
+    and (state = 'withdrawn' or (resend_contact_id is not null and welcome_due_at is null));
   delete from nett.news_daily where day < nett.news_day(p_now - interval '90 days');
   return v_pending;
 end $$;
 
-revoke all on function nett.news_email_hash(text), nett.news_mark_unsettled(uuid, text, text, timestamptz),
-  nett.news_account_for(text),
-  nett.news_keep_contact(text), nett.news_contact_held(text), nett.news_contact_deleted(text, timestamptz),
-  nett.news_change_applies(text, timestamptz, text, timestamptz),
-  nett.news_day(timestamptz), nett.news_reserve_send(text, timestamptz, integer),
-  nett.news_release_send(text, timestamptz), nett.news_sent_on(timestamptz),
-  nett.news_count_event(text, timestamptz), nett.news_new_subscriber(uuid, text, text, timestamptz),
+revoke all on function nett.news_email_hash(text), nett.news_change_applies(text, timestamptz, text, timestamptz),
+  nett.news_day(timestamptz), nett.news_count_event(text, timestamptz),
+  nett.news_unsettle(uuid, timestamptz), nett.news_contacts_without(text[], text),
+  nett.news_new_subscriber(uuid, text, text, timestamptz),
   nett.news_record(uuid, text, text, text, text, timestamptz, boolean), nett.news_adopt_footer(uuid),
-  nett.news_on_auth_user(), nett.news_on_subscriber_deleted(),
+  nett.news_readdressed(uuid, text, text, timestamptz), nett.news_on_auth_user(), nett.news_on_auth_user_deleted(),
+  nett.news_on_subscriber_deleted(), nett.news_account_for(text), nett.news_account_properties(uuid),
+  nett.news_keep_contact(text), nett.news_store_contact(uuid, text, text),
+  nett.news_mark_unsettled(uuid, text, text, timestamptz, text, boolean, bigint),
+  nett.news_note_push(uuid, bigint, timestamptz, text, boolean),
+  nett.news_report_gone(uuid, text, text, text, timestamptz, text, boolean, boolean, timestamptz),
+  nett.news_tell_address_holders(uuid, text, text, text, timestamptz, text, boolean, timestamptz, boolean),
   nett.news_record_my_consent(boolean, text, text, timestamptz),
+  nett.news_reserve_send(text, timestamptz, integer),
+  nett.news_release_send(text, timestamptz), nett.news_sent_on(timestamptz),
   nett.news_begin_signup(text, text, text, text, text, timestamptz, timestamptz, integer, integer, integer),
   nett.news_abandon_signup(uuid, boolean, timestamptz), nett.news_confirm(text, timestamptz),
   nett.news_withdraw(uuid, timestamptz),
   nett.news_apply_event(text, text, text, text[], timestamptz, timestamptz),
   nett.news_claim_sync(timestamptz, integer, uuid),
-  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb, bigint),
-  nett.news_account_properties(uuid), nett.news_mark_property_changes(timestamptz, integer),
+  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb, bigint, text, text[], text, boolean),
+  nett.news_mark_property_changes(timestamptz, integer),
   nett.news_resend_unsubscribed(uuid, timestamptz),
-  nett.news_fail_sync(uuid, timestamptz, text, bigint, timestamptz), nett.news_claim_welcome(timestamptz, integer),
-  nett.news_welcome_still_due(uuid), nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
+  nett.news_fail_sync(uuid, timestamptz, text, bigint, timestamptz, boolean, text, text, text, uuid, text, boolean, timestamptz),
+  nett.news_contact_held(text, uuid), nett.news_address_held(text),
+  nett.news_contact_tombstoned(text), nett.news_tombstone_contact(text, timestamptz, uuid),
+  nett.news_contact_deleted(text, timestamptz, uuid),
+  nett.news_claim_welcome(timestamptz, integer), nett.news_welcome_still_due(uuid),
+  nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
   nett.news_prune(timestamptz)
   from public, anon, authenticated;
 
@@ -1051,12 +1496,15 @@ grant execute on function nett.news_reserve_send(text, timestamptz, integer),
   nett.news_withdraw(uuid, timestamptz),
   nett.news_apply_event(text, text, text, text[], timestamptz, timestamptz),
   nett.news_claim_sync(timestamptz, integer, uuid),
-  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb, bigint),
+  nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb, bigint, text, text[], text, boolean),
   nett.news_mark_property_changes(timestamptz, integer),
   nett.news_resend_unsubscribed(uuid, timestamptz),
-  nett.news_fail_sync(uuid, timestamptz, text, bigint, timestamptz), nett.news_claim_welcome(timestamptz, integer),
-  nett.news_welcome_still_due(uuid), nett.news_contact_held(text),
-  nett.news_contact_deleted(text, timestamptz), nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
+  nett.news_fail_sync(uuid, timestamptz, text, bigint, timestamptz, boolean, text, text, text, uuid, text, boolean, timestamptz),
+  nett.news_contact_held(text, uuid), nett.news_address_held(text),
+  nett.news_contact_tombstoned(text), nett.news_tombstone_contact(text, timestamptz, uuid),
+  nett.news_contact_deleted(text, timestamptz, uuid),
+  nett.news_claim_welcome(timestamptz, integer), nett.news_welcome_still_due(uuid),
+  nett.news_finish_welcome(uuid, boolean, timestamptz), nett.news_defer_welcome(uuid, timestamptz, boolean),
   nett.news_prune(timestamptz)
   to nett_app, service_role;
 

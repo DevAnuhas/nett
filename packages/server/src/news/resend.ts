@@ -1,5 +1,5 @@
 /**
- * Resend, as Nett's news reaches it (docs/email.md, D-158, D-176): a port with four calls, a fetch
+ * Resend, as Nett's news reaches it (docs/email.md, D-158, D-176): a port for contacts and sends, a fetch
  * adapter for Resend's REST API, and the webhook's signature check. Every call runs in the `news`
  * and `jobs` functions, where the full-access key lives (D-180); tests pass a fake
  * (test/support/resend-fake.ts).
@@ -72,6 +72,16 @@ export interface ResendPort {
   ) => Promise<'updated' | 'absent'>;
   /** Reads whether a contact is unsubscribed at Resend, or 'absent' when Resend has no such contact. */
   getContact: (id: string, opts?: CallOptions) => Promise<{ unsubscribed: boolean } | 'absent'>;
+  /** Reads the contact for an address: its id and whether it is unsubscribed, or 'absent'. */
+  getContactByEmail: (
+    email: string,
+    opts?: CallOptions,
+  ) => Promise<{ id: string; unsubscribed: boolean } | 'absent'>;
+  /**
+   * Unsubscribes the contact for an address, its properties untouched: its id, or 'absent' when
+   * Resend has none (nothing to do).
+   */
+  unsubscribeByEmail: (email: string, opts?: CallOptions) => Promise<{ id: string } | 'absent'>;
   /** Deletes a contact by id: 'deleted', or 'absent' when Resend has none (also done). */
   deleteContact: (id: string, opts?: CallOptions) => Promise<'deleted' | 'absent'>;
   /** Sends one email: Resend's email id. */
@@ -163,6 +173,21 @@ const TAG = /^[A-Za-z0-9_-]{1,256}$/u;
 function requireContactId(id: string): string {
   if (!isResendContactId(id)) throw new RangeError('Resend: not a contact id');
   return id;
+}
+
+/** An address as a path segment: Resend takes an address wherever it takes a contact id. */
+function addressPath(email: string): string {
+  if (!email.includes('@') || email.length > 254) throw new RangeError('Resend: not an address');
+  return `/contacts/${encodeURIComponent(email)}`;
+}
+
+/** A contact as GET answers it: its id and whether it is unsubscribed. */
+async function contactOf(response: Response): Promise<{ id: string; unsubscribed: boolean }> {
+  const body = await jsonBody(response);
+  const id = isJsonObject(body) ? field(body, 'id') : null;
+  const unsubscribed = isJsonObject(body) ? field(body, 'unsubscribed') : null;
+  if (!isResendContactId(id) || typeof unsubscribed !== 'boolean') throw new ResendError('invalid_response');
+  return { id, unsubscribed };
 }
 
 function checkEmail(email: OutgoingEmail): void {
@@ -293,10 +318,18 @@ export function resendPort(config: ResendConfig): ResendPort {
     async getContact(id, opts = {}) {
       const response = await request('GET', `/contacts/${requireContactId(id)}`, opts);
       if (response === null) return 'absent';
-      const body = await jsonBody(response);
-      const unsubscribed = isJsonObject(body) ? field(body, 'unsubscribed') : null;
-      if (typeof unsubscribed !== 'boolean') throw new ResendError('invalid_response');
+      const { unsubscribed } = await contactOf(response);
       return { unsubscribed };
+    },
+
+    async getContactByEmail(email, opts = {}) {
+      const response = await request('GET', addressPath(email), opts);
+      return response === null ? 'absent' : contactOf(response);
+    },
+
+    async unsubscribeByEmail(email, opts = {}) {
+      const response = await request('PATCH', addressPath(email), { ...opts, body: { unsubscribed: true } });
+      return response === null ? 'absent' : idOf(response);
     },
 
     async deleteContact(id, opts = {}) {

@@ -11,7 +11,7 @@ import type { Sql, TxSql } from '../../../src/db.ts';
 import { ResendError } from '../../../src/news/resend.ts';
 import type { ResendPort } from '../../../src/news/resend.ts';
 import { syncSubscriber } from '../../../src/news/sync.ts';
-import { fakeResend, resendOutage } from '../../support/resend-fake.ts';
+import { fakeResend, resendOutage, resendStop } from '../../support/resend-fake.ts';
 import { inRollback } from '../billing/kit.ts';
 import { deleteTestUsers, supabaseAdminSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
@@ -188,7 +188,7 @@ describe('news.resend_deletions', () => {
     });
   });
 
-  it('makes the contact again for a subscriber that stored it between the check and the delete', async () => {
+  it('makes a new contact for a subscriber whose push finds the contact while its deletion is on the way', async () => {
     const leaving = await person('news-del-race');
     const resend = fakeResend();
     const contact = await resend.upsertContact({
@@ -199,8 +199,8 @@ describe('news.resend_deletions', () => {
     const outcome = await rolledBack(async (tx) => {
       const sql = poolOf(tx);
       await deleteAccount(tx, leaving, contact.id);
-      // A footer subscriber for the same address, claimed by a sync that finishes while the
-      // follow-up's delete is on its way: after the check, before Resend deletes.
+      // A footer subscriber for the same address, claimed by a sync that runs while the follow-up's
+      // delete is on its way: after the check and the tombstone, before Resend deletes.
       const id = await subscriber(tx, { email: leaving.email, welcomeDue: ERA });
       const claimed = await claimOne(tx, at(HOUR), id);
       const racing: ResendPort = {
@@ -214,33 +214,129 @@ describe('news.resend_deletions', () => {
         },
       };
       const deletions = await runJob(tx, jobDeps(racing), 'news.resend_deletions', at(HOUR));
-      const afterDelete = await stateOf(tx, id);
       const synced = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(2 * HOUR));
+      return { deletions: deletions.counts, synced: synced.counts.claimed, row: await stateOf(tx, id) };
+    });
+    const madeAgain = resend.contactFor(leaving.email);
+    expect({
+      ...outcome,
+      row: [outcome.row?.resend_contact_id, outcome.row?.synced],
+      madeAgain: [madeAgain?.id === contact.id, madeAgain?.unsubscribed],
+    }).toStrictEqual({
+      // The push found the contact tombstoned, deleted it itself and made a new one, so the
+      // follow-up's own delete finds nothing left.
+      deletions: { claimed: 1, done: 0, already_gone: 1, skipped: 0, failed: 0, given_up: 0 },
+      synced: 0,
+      row: [madeAgain?.id, true],
+      madeAgain: [false, false],
+    });
+  });
+
+  it('never settles a push on a contact the deletion removed before the push reported', async () => {
+    const leaving = await person('news-del-report');
+    const resend = fakeResend();
+    const contact = await resend.upsertContact({
+      email: leaving.email,
+      unsubscribed: false,
+      properties: NO_PROPERTIES,
+    });
+    const outcome = await rolledBack(async (tx) => {
+      const sql = poolOf(tx);
+      await deleteAccount(tx, leaving, contact.id);
+      const id = await subscriber(tx, { email: leaving.email, welcomeDue: ERA });
+      // The push reads and upserts the contact the account left; the deletion runs after its upsert
+      // landed and before it reports: the push's answer names a contact Resend no longer has.
+      const racing: ResendPort = {
+        ...resend,
+        upsertContact: async (fields, options) => {
+          const made = await resend.upsertContact(fields, options);
+          await runJob(tx, jobDeps(resend), 'news.resend_deletions', at(HOUR));
+          return made;
+        },
+      };
+      const first = await syncSubscriber({ sql, resend: racing }, await claimOne(tx, at(HOUR), id), {
+        now: at(HOUR),
+        signal: new AbortController().signal,
+      });
+      const afterFirst = await stateOf(tx, id);
+      const synced = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(HOUR));
+      return { first, afterFirst, synced: synced.counts.synced, row: await stateOf(tx, id) };
+    });
+    const madeAgain = resend.contactFor(leaving.email);
+    expect({
+      first: outcome.first,
+      afterFirst: [
+        outcome.afterFirst?.resend_contact_id,
+        outcome.afterFirst?.synced,
+        outcome.afterFirst?.next_sync_at,
+      ],
+      synced: outcome.synced,
+      row: [outcome.row?.resend_contact_id, outcome.row?.synced],
+      madeAgain: [madeAgain?.id === contact.id, madeAgain?.unsubscribed],
+    }).toStrictEqual({
+      // Not settled on the deleted contact, and due at once…
+      first: 'stale',
+      afterFirst: [null, false, at(HOUR)],
+      // …so the next push makes a new contact for the address.
+      synced: 1,
+      row: [madeAgain?.id, true],
+      madeAgain: [false, false],
+    });
+  });
+
+  it('leaves a subscriber that stored the contact unknown when the delete stopped but landed', async () => {
+    const leaving = await person('news-del-stopped');
+    const resend = fakeResend();
+    const contact = await resend.upsertContact({
+      email: leaving.email,
+      unsubscribed: false,
+      properties: NO_PROPERTIES,
+    });
+    const outcome = await rolledBack(async (tx) => {
+      await deleteAccount(tx, leaving, contact.id);
+      const id = await subscriber(tx, { email: leaving.email, welcomeDue: ERA });
+      // A push stored the contact just before the delete went out (written straight in: settled on
+      // it), and the delete lands at Resend though the job's budget stopped the call.
+      const racing: ResendPort = {
+        ...resend,
+        deleteContact: async (contactId, options) => {
+          await tx`update nett.news_subscribers set resend_contact_id = ${contactId}, synced_state = 'subscribed',
+            synced_revision = revision, next_sync_at = ${at(100 * HOUR)} where id = ${id}`;
+          return resend.deleteContact(contactId, options);
+        },
+      };
+      resend.failNext('delete', resendStop(), { landed: true });
+      const deletions = await runJob(tx, jobDeps(racing), 'news.resend_deletions', at(HOUR));
+      const afterStop = await stateOf(tx, id);
+      const synced = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(HOUR));
       return {
         deletions: deletions.counts,
-        afterDelete,
-        synced: synced.counts,
-        final: await stateOf(tx, id),
+        left: await followupsOf(tx, leaving.userId),
+        afterStop,
+        synced: synced.counts.synced,
+        row: await stateOf(tx, id),
       };
     });
     const madeAgain = resend.contactFor(leaving.email);
     expect({
       deletions: outcome.deletions,
-      afterDelete: [
-        outcome.afterDelete?.resend_contact_id,
-        outcome.afterDelete?.synced,
-        outcome.afterDelete?.next_sync_at,
+      left: outcome.left,
+      afterStop: [
+        outcome.afterStop?.resend_contact_id,
+        outcome.afterStop?.synced,
+        outcome.afterStop?.next_sync_at,
       ],
       synced: outcome.synced,
-      final: [outcome.final?.resend_contact_id, outcome.final?.synced],
+      row: [outcome.row?.resend_contact_id, outcome.row?.synced],
       madeAgain: [madeAgain?.id === contact.id, madeAgain?.unsubscribed],
     }).toStrictEqual({
-      deletions: { claimed: 1, done: 1, already_gone: 0, skipped: 0, failed: 0, given_up: 0 },
-      // The deleted contact is still recorded, but the row is due at once…
-      afterDelete: [contact.id, false, at(HOUR)],
-      // …and its next push finds it gone and makes a new one for the address.
-      synced: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
-      final: [madeAgain?.id, true],
+      // Stopped: neither done nor failed, and the follow-up stays for the next run.
+      deletions: { claimed: 1, done: 0, already_gone: 0, skipped: 0, failed: 0, given_up: 0 },
+      left: [{ subject: `${leaving.userId}:${contact.id}`, attempts: 0, given_up: false }],
+      // The contact it stored may be gone: unknown, due at once, and its next push makes a new one.
+      afterStop: [null, false, at(HOUR)],
+      synced: 1,
+      row: [madeAgain?.id, true],
       madeAgain: [false, false],
     });
   });

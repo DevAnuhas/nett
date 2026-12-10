@@ -13,7 +13,6 @@ import {
   NEWS_TOKEN_TTL_MS,
   SETUP_STEPS,
   consentChangeApplies,
-  contactAction,
   contactFields,
   footerAnswer,
   isConsentVersion,
@@ -21,6 +20,8 @@ import {
   normalizeEmail,
   parseDailyCap,
   signupDecision,
+  syncPlan,
+  unsubscribedByPerson,
   withinDailyCap,
 } from '../src/news.ts';
 import type { SignupDecision } from '../src/news.ts';
@@ -37,19 +38,17 @@ function decide(ip: number, address: number, sent: number): SignupDecision {
   return signupDecision({ ipLastHour: ip, addressLastHour: address, sentToday: sent }, LIMITS);
 }
 
-function plan(
-  subscribed: boolean,
-  hasContact: boolean,
-  changed: { address?: boolean; state?: boolean; properties?: boolean; hasAddress?: boolean } = {},
-): string {
-  return contactAction({
-    subscribed,
-    hasContact,
-    addressChanged: changed.address ?? false,
-    hasAddress: changed.hasAddress ?? true,
-    stateChanged: changed.state ?? false,
-    propertiesChanged: changed.properties ?? false,
-  });
+const KNOWN = {
+  settled: true,
+  sameAddress: true,
+  noOtherContacts: true,
+  subscribed: true,
+  hasContact: true,
+  propertiesChanged: false,
+};
+
+function plan(over: Partial<typeof KNOWN> = {}): string {
+  return syncPlan({ ...KNOWN, ...over });
 }
 
 describe('normalizeEmail', () => {
@@ -296,38 +295,44 @@ describe('what reaches Resend', () => {
   });
 });
 
-describe('what the sync does with a contact', () => {
-  it('creates, updates, replaces after an address change, unsubscribes, or leaves alone', () => {
+function by(confirmedEpoch: string | null, doubtEpoch: string | null): boolean {
+  return unsubscribedByPerson({ confirmedEpoch, doubtEpoch });
+}
+
+describe('an unsubscribe found at Resend', () => {
+  it('is the person’s own when a push claimed after their latest subscribe and Nett’s last unsubscribe confirmed them', () => {
     expect([
-      plan(true, false, { state: true }),
-      plan(true, false, { address: true }),
-      plan(true, true, { state: true }),
-      plan(true, true, { properties: true }),
-      plan(true, true, { address: true }),
-      plan(false, true, { state: true }),
-      plan(false, true, { state: true, address: true }),
-      plan(false, false, { state: true }),
-      plan(true, false, { hasAddress: false }),
-      plan(true, true, { address: true, hasAddress: false, properties: true }),
-    ]).toStrictEqual([
-      'create',
-      'create',
-      'update',
-      'update',
-      'replace',
-      'unsubscribe',
-      'unsubscribe',
-      'none',
-      'none',
-      'update',
-    ]);
+      by('7', '7'),
+      by('9', '7'),
+      by('7', null),
+      by('12345678901234567890', '12345678901234567889'),
+    ]).toStrictEqual([true, true, true, true]);
   });
 
-  it('never pushes when nothing changed since the last push, so Resend’s own unsubscribe stands', () => {
-    expect([plan(true, true), plan(false, true), plan(false, true, { properties: true })]).toStrictEqual([
-      'none',
-      'none',
-      'none',
-    ]);
+  it('may be Nett’s own, or older than their latest subscribe: then they are re-subscribed', () => {
+    expect([by(null, null), by(null, '3'), by('6', '7')]).toStrictEqual([false, false, false]);
+  });
+});
+
+describe('the sync’s plan', () => {
+  it('plans nothing, or only changed properties, while what Resend holds is known', () => {
+    expect([
+      plan(),
+      plan({ propertiesChanged: true }),
+      plan({ subscribed: false }),
+      plan({ subscribed: false, hasContact: false }),
+      plan({ subscribed: false, propertiesChanged: true }),
+    ]).toStrictEqual(['none', 'properties', 'none', 'none', 'none']);
+  });
+
+  it('pushes everything by address whenever it is not known', () => {
+    expect([
+      plan({ settled: false }),
+      plan({ settled: false, subscribed: false }),
+      plan({ sameAddress: false }),
+      plan({ noOtherContacts: false }),
+      plan({ hasContact: false }),
+      plan({ settled: false, propertiesChanged: true }),
+    ]).toStrictEqual(['full', 'full', 'full', 'full', 'full', 'full']);
   });
 });

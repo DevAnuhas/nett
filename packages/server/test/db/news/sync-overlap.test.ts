@@ -1,10 +1,11 @@
 /**
  * Overlapping pushes of one subscriber (news/sync.ts, news_finish_sync, D-188): a change ends the
  * hourly job's lease, so a confirmation's or an unsubscribe's own sync can run beside the job's, and
- * Resend holds whichever landed last. Every report of a push (finished, failed or stopped) moves the
- * row's sync epoch; only the first report since a claim is recorded as what Resend holds, and every
- * later one leaves the row unsettled and due for a push of the whole state, so Resend is never left
- * behind Nett. Same isolation as jobs.test.ts: a rolled-back admin transaction on a 1990 clock.
+ * Resend holds whichever landed last. Every report of a push (finished, failed or stopped) and every
+ * change of the state moves the row's sync epoch; a push is recorded as what Resend holds only when
+ * nothing moved it since its claim, and any other report leaves the row unknown and due for a full
+ * push by address (docs/email.md, the sync's contract). Same isolation as jobs.test.ts: a
+ * rolled-back admin transaction on a 1990 clock.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql, TxSql } from '../../../src/db.ts';
@@ -53,28 +54,28 @@ function heldAfterDelete(resend: FakeResend): {
   };
 }
 
-/** A Resend whose first contact update waits for `first` to run: another push overtaking it. */
+/** A Resend whose first unsubscribe waits for `first` to run: another push overtaking it. */
 function overtakenOnce(resend: FakeResend, first: () => Promise<unknown>): ResendPort {
   let overtaken = false;
   return {
     ...resend,
-    updateContact: async (contactId, change, options) => {
+    unsubscribeByEmail: async (email, options) => {
       if (!overtaken) {
         overtaken = true;
         await first();
       }
-      return resend.updateContact(contactId, change, options);
+      return resend.unsubscribeByEmail(email, options);
     },
   };
 }
 
-/** A Resend whose first contact update, once applied, waits for `then` to run: another push lands on top. */
+/** A Resend whose first subscribe, once applied, waits for `then` to run: another push lands on top. */
 function landedOnTopOnce(resend: FakeResend, then: () => Promise<unknown>): ResendPort {
   let landed = false;
   return {
     ...resend,
-    updateContact: async (contactId, change, options) => {
-      const done = await resend.updateContact(contactId, change, options);
+    upsertContact: async (fields, options) => {
+      const done = await resend.upsertContact(fields, options);
       if (!landed) {
         landed = true;
         await then();
@@ -243,7 +244,7 @@ describe('news sync: overlapping pushes', () => {
         signal: openSignal,
       });
       const afterOlder = resend.contacts.get(contact.id)?.unsubscribed;
-      // …then the newer one finishes: its plan, made from its claim, had nothing to push.
+      // …then the newer one unsubscribes the address and finishes.
       const second = await syncSubscriber({ sql, resend }, newer, {
         now: at(HOUR + 180_000),
         signal: openSignal,
@@ -261,24 +262,30 @@ describe('news sync: overlapping pushes', () => {
       contact: resend.contacts.get(contact.id)?.unsubscribed,
       calls: resend.calls.slice(1),
     }).toStrictEqual({
-      // The newer finish came second: what Resend holds is unknown, not the newer claim's plan…
-      pushed: ['synced', 'stale'],
+      // The unsubscribe moved the epoch after the older claim, and the older report moved it after
+      // the newer claim: neither is recorded as what Resend holds…
+      pushed: ['stale', 'stale'],
       afterOlder: false,
-      // …so the row is due at once…
-      dueAgain: [false, at(HOUR + 180_000)],
+      // …so the row is due at once, from the first report…
+      dueAgain: [false, at(HOUR + 120_000)],
       next: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
-      // …and the next push sends the whole state: the contact is unsubscribed again.
+      // …and the next push sends the whole state by address: the contact is unsubscribed again.
       final: ['withdrawn', true],
       contact: true,
-      calls: [`update ${contact.id}`, `update ${contact.id}`],
+      calls: [
+        `get-email ${user.email}`,
+        `upsert ${user.email}`,
+        `unsubscribe-email ${user.email}`,
+        `unsubscribe-email ${user.email}`,
+      ],
     });
   });
 
   it.each([
-    { order: 'job_first' as const, finished: { job: 'synced', unsubscribe: 'stale' } },
+    { order: 'job_first' as const, finished: { job: 'stale', unsubscribe: 'stale' } },
     { order: 'unsubscribe_first' as const, finished: { job: 'stale', unsubscribe: 'synced' } },
   ])(
-    'keeps the replacement contact when an unsubscribe finds the replaced one gone ($order)',
+    'leaves one contact, unsubscribed, when a new address’s push and an unsubscribe overlap ($order)',
     async ({ order, finished }) => {
       const user = await person(`news-sync-replace-${order}`);
       const resend = fakeResend();
@@ -295,8 +302,9 @@ describe('news sync: overlapping pushes', () => {
           syncedState: 'subscribed',
           syncedProperties: { banks: [], setup: [] },
         });
-        // The job claims the changed address (a replacement), then the person unsubscribes and the
-        // unsubscribe's sync claims too, still holding the replaced contact.
+        // The job claims the changed address (a full push by the new address), then the person
+        // unsubscribes (the epoch moves: the job's push can no longer settle) and the unsubscribe's
+        // sync claims too.
         const job = await claimOne(tx, at(HOUR), id);
         await tx`select nett.news_record(${id}, 'withdrawn', 'unsubscribe_link', null, null, ${at(HOUR + 60_000)}, false)`;
         const unsubscribe = await claimOne(tx, at(HOUR + 60_000), id);
@@ -314,7 +322,7 @@ describe('news sync: overlapping pushes', () => {
         atResend: [...resend.contacts.values()].map((c) => [c.email, c.unsubscribed]),
       }).toStrictEqual({
         done: finished,
-        // Whichever finished second, the replacement is kept and the row is due…
+        // Whichever finished second, the new address's contact is stored and the row is due…
         row: [replacement?.id, false],
         next: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
         // …and the next push unsubscribes it: no contact is left subscribed for a withdrawn person.
@@ -351,7 +359,7 @@ describe('news sync: overlapping pushes', () => {
         signal: openSignal,
       });
       // The older push's answer is lost: it may have landed after the newer one.
-      resend.failNext('update', resendOutage());
+      resend.failNext('unsubscribe-email', resendOutage(), { landed: true });
       const second = await syncSubscriber({ sql, resend }, older, {
         now: at(HOUR + 180_000),
         signal: openSignal,
@@ -363,8 +371,9 @@ describe('news sync: overlapping pushes', () => {
       row: [outcome.row?.synced, outcome.row?.next_sync_at, outcome.row?.sync_attempts],
     }).toStrictEqual({
       pushed: ['synced', 'failed'],
-      // Unknown, so due at once for a full push, and not counted as a failed try of its own.
-      row: [false, at(HOUR + 180_000), 0],
+      // Unknown, so due for a full push once its lost request surely finished (2 minutes after its
+      // report), and not counted as a failed try of its own.
+      row: [false, at(HOUR + 300_000), 0],
     });
   });
 
@@ -461,11 +470,12 @@ describe('news sync: overlapping pushes', () => {
       final: [outcome.final?.state, outcome.final?.synced],
       contact: resend.contacts.get(contact.id)?.unsubscribed,
     }).toStrictEqual({
-      // A, then B, then C: only A's report is the first since its claim.
-      reports: ['synced', 'stale', 'stale'],
+      // A, B and C each report after the epoch moved (a change or another report since its claim).
+      reports: ['stale', 'stale', 'stale'],
       dueAgain: false,
       next: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
       // The next push sends the whole state: the person subscribed last, so the contact is again.
+      // B's late unsubscribe was Nett's own (its withdrawal's report doubts), never taken for the person's.
       final: ['subscribed', true],
       contact: false,
     });

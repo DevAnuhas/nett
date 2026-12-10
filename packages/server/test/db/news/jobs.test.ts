@@ -19,7 +19,7 @@ import { inRollback } from '../billing/kit.ts';
 import { deleteTestUsers, supabaseAdminSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import { ERA, at, followupsOf, jobDeps, oneClickToken, runJob, stateOf, subscriber } from './jobs-kit.ts';
-import { DAY, HOUR, TOKEN_SECRET, confirmedUser, hex64 } from './kit.ts';
+import { DAY, HOUR, TOKEN_SECRET, bySubject, confirmedUser, hex64 } from './kit.ts';
 
 describe('news jobs', () => {
   const users: TestUser[] = [];
@@ -45,7 +45,7 @@ describe('news jobs', () => {
   }
 
   describe('news.sync_contacts', () => {
-    it('creates contacts with the account’s banks and setup steps, and a footer address’s, then drops the address', async () => {
+    it('creates contacts with the account’s banks and setup steps, and a footer address’s, whose address goes an hour after', async () => {
       const user = await person('news-job-sync');
       const resend = fakeResend();
       const footerEmail = `news-job-footer-${crypto.randomUUID().slice(0, 8)}@nett.test`;
@@ -63,12 +63,25 @@ describe('news jobs', () => {
         const account = await subscriber(tx, { ownerId: user.userId });
         const footer = await subscriber(tx, { email: footerEmail });
         const result = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(HOUR));
-        return { result, account: await stateOf(tx, account), footer: await stateOf(tx, footer) };
+        const footerAfterSync = await stateOf(tx, footer);
+        // Kept while a push still in flight may need it, then dropped an hour after the definite push.
+        await runJob(tx, null, 'news.prune', at(HOUR + 59 * 60_000));
+        const withinTheHour = await stateOf(tx, footer);
+        await runJob(tx, null, 'news.prune', at(2 * HOUR + 60_000));
+        const afterTheHour = await stateOf(tx, footer);
+        return {
+          result,
+          account: await stateOf(tx, account),
+          footer: footerAfterSync,
+          withinTheHour: withinTheHour?.email,
+          afterTheHour: afterTheHour?.email,
+        };
       });
       expect({
         counts: outcome.result.counts,
         account: [outcome.account?.synced, outcome.account?.resend_contact_id],
-        footer: [outcome.footer?.synced, outcome.footer?.email, outcome.footer?.resend_contact_id],
+        footer: [outcome.footer?.synced, outcome.footer?.resend_contact_id],
+        footerAddress: [outcome.withinTheHour, outcome.afterTheHour],
         contacts: [resend.contactFor(user.email), resend.contactFor(footerEmail)].map((c) => [
           c?.unsubscribed,
           c?.properties,
@@ -76,7 +89,8 @@ describe('news jobs', () => {
       }).toStrictEqual({
         counts: { properties: 0, claimed: 2, synced: 2, stale: 0, gone: 0, failed: 0 },
         account: [true, resend.contactFor(user.email)?.id],
-        footer: [true, null, resend.contactFor(footerEmail)?.id],
+        footer: [true, resend.contactFor(footerEmail)?.id],
+        footerAddress: [footerEmail, null],
         contacts: [
           [false, { banks: 'genie,sampath', setup: 'picture,notifications' }],
           [false, { banks: '', setup: '' }],
@@ -84,8 +98,9 @@ describe('news jobs', () => {
       });
     });
 
-    it('unsubscribes a withdrawn subscriber’s contact, keeping it; needs nothing for one without', async () => {
+    it('unsubscribes a withdrawn subscriber’s contact by address, keeping it; nothing to do for an address without one', async () => {
       const user = await person('news-job-unsub');
+      const none = `news-job-none-${hex64().slice(0, 8)}@nett.test`;
       const resend = fakeResend();
       const { id } = await resend.upsertContact({
         email: user.email,
@@ -99,10 +114,7 @@ describe('news jobs', () => {
           contactId: id,
           contactEmail: user.email,
         });
-        const without = await subscriber(tx, {
-          email: `news-job-none-${hex64().slice(0, 8)}@nett.test`,
-          state: 'withdrawn',
-        });
+        const without = await subscriber(tx, { email: none, state: 'withdrawn' });
         const result = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(HOUR));
         return { result, rows: [await stateOf(tx, withContact), await stateOf(tx, without)] };
       });
@@ -110,7 +122,7 @@ describe('news jobs', () => {
         counts: outcome.result.counts,
         rows: outcome.rows.map((r) => [r?.synced, r?.resend_contact_id]),
         contact: resend.contacts.get(id)?.unsubscribed,
-        calls: resend.calls.slice(1),
+        calls: resend.calls.slice(1).toSorted(),
       }).toStrictEqual({
         counts: { properties: 0, claimed: 2, synced: 2, stale: 0, gone: 0, failed: 0 },
         rows: [
@@ -118,7 +130,8 @@ describe('news jobs', () => {
           [true, null],
         ],
         contact: true,
-        calls: [`update ${id}`],
+        // By address: whatever contact Resend has for it (a 404 is nothing to do).
+        calls: [`unsubscribe-email ${none}`, `unsubscribe-email ${user.email}`].toSorted(),
       });
     });
 
@@ -170,7 +183,7 @@ describe('news jobs', () => {
       });
     });
 
-    it('queues the contact it made for deletion when the account went while it ran', async () => {
+    it('queues the contact it made, and its address, for deletion when the account went while it ran', async () => {
       const user = await person('news-job-gone');
       const resend = fakeResend();
       const outcome = await rolledBack(async (tx) => {
@@ -194,7 +207,9 @@ describe('news jobs', () => {
             attempts: 0,
             given_up: false,
           },
-        ],
+          // The account's deletion queues its address too (a push's lost answer may have made one).
+          { subject: `${user.userId}:${user.email}`, attempts: 0, given_up: false },
+        ].toSorted(bySubject),
       });
     });
 

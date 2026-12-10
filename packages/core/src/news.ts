@@ -200,31 +200,50 @@ export function contactFields(input: {
   };
 }
 
-/** What the sync does with a subscriber's Resend contact. */
-export type ContactAction = 'create' | 'update' | 'replace' | 'unsubscribe' | 'none';
+/**
+ * Whether a contact a full push finds unsubscribed at Resend is the person's own act there, whose
+ * webhook never came (docs/email.md "The sync's contract"): a push claimed at or after `doubtEpoch`
+ * (the epoch after their latest subscribe in Nett, or after a push of a withdrawal reported, so after
+ * any unsubscribe Nett sent had landed) had its subscribe answer (`confirmedEpoch`, that push's claim
+ * epoch). Then Resend surely held them subscribed after both, the unsubscribe is theirs, recorded as
+ * their withdrawal and never undone. Otherwise it may be Nett's own, or older than their latest
+ * subscribe, and the push re-subscribes them. Epochs are bigints, as text.
+ */
+export function unsubscribedByPerson(epochs: {
+  confirmedEpoch: string | null;
+  doubtEpoch: string | null;
+}): boolean {
+  const { confirmedEpoch, doubtEpoch } = epochs;
+  if (confirmedEpoch === null) return false;
+  return doubtEpoch === null || BigInt(confirmedEpoch) >= BigInt(doubtEpoch);
+}
 
 /**
- * The sync's plan. A routine sync never re-subscribes anyone at Resend: `unsubscribed` is sent only
- * when Nett's own state changed since the last push (`stateChanged`), so an unsubscribe made at
- * Resend is never undone by a later push of properties.
- *
- * - withdrawn: its contact is unsubscribed when the withdrawal is news to Resend (kept, so a
- *   Broadcast never reaches it); otherwise nothing.
- * - subscribed without a contact: one is made, when there is an address to make it with.
- * - subscribed, after the account's address changed: the contact is replaced by one for the new
- *   address.
- * - subscribed: the contact is updated when the state or the properties changed; otherwise nothing.
+ * What a push of one subscriber does (docs/email.md "The sync's contract"): nothing, the changed
+ * properties only, or a full push of Nett's state by address.
  */
-export function contactAction(input: {
+export type SyncPlan = 'none' | 'properties' | 'full';
+
+/**
+ * The sync's plan. Nett plans nothing (or only changed properties) for a subscriber only when it
+ * knows what Resend holds: its last report was a definite success at the current epoch
+ * (`settled`), for the address it has now and the contact it stores, with no other contact left to
+ * clean up, and a subscribed one has its contact. Anything else is unknown, and an unknown
+ * subscriber gets a full push by address. A push of properties never sends `unsubscribed`, so an
+ * unsubscribe made at Resend stands.
+ */
+export function syncPlan(input: {
+  settled: boolean;
+  /** The stored contact was made for the address the subscriber has now. */
+  sameAddress: boolean;
+  /** No other contact Nett stored for the subscriber is left to clean up. */
+  noOtherContacts: boolean;
   subscribed: boolean;
   hasContact: boolean;
-  addressChanged: boolean;
-  hasAddress: boolean;
-  stateChanged: boolean;
   propertiesChanged: boolean;
-}): ContactAction {
-  if (!input.subscribed) return input.hasContact && input.stateChanged ? 'unsubscribe' : 'none';
-  if (!input.hasContact) return input.hasAddress ? 'create' : 'none';
-  if (input.addressChanged && input.hasAddress) return 'replace';
-  return input.stateChanged || input.propertiesChanged ? 'update' : 'none';
+}): SyncPlan {
+  const known =
+    input.settled && input.sameAddress && input.noOtherContacts && (!input.subscribed || input.hasContact);
+  if (!known) return 'full';
+  return input.subscribed && input.propertiesChanged ? 'properties' : 'none';
 }

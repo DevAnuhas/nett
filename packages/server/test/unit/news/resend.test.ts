@@ -112,6 +112,11 @@ const FIELDS = {
   properties: { banks: 'boc,sampath', setup: 'sms' },
 };
 
+/** A settled call: its value, or its error as text. */
+function outcomeOf(result: PromiseSettledResult<unknown>): unknown {
+  return result.status === 'rejected' ? String(result.reason) : result.value;
+}
+
 describe('resendPort: contacts', () => {
   it('updates a contact by its address, and creates it when Resend has none', async () => {
     const { fetch, seen } = stubFetch([
@@ -177,6 +182,48 @@ describe('resendPort: contacts', () => {
       ['DELETE', `${RESEND_API}/contacts/contact-1`, null],
       ['DELETE', `${RESEND_API}/contacts/contact-2`, null],
     ]);
+  });
+
+  it('reads and unsubscribes the contact for an address, and says when Resend has none', async () => {
+    const { fetch, seen } = stubFetch([
+      json({ object: 'contact', id: 'contact-1', email: 'reader@nett.test', unsubscribed: true }),
+      json({ name: 'not_found' }, 404),
+      json({ object: 'contact', id: 'contact-1' }),
+      json({ name: 'not_found' }, 404),
+    ]);
+    const port = resendPort({ apiKey: KEY, fetch });
+    await expect(
+      Promise.all([port.getContactByEmail('reader@nett.test'), port.getContactByEmail('nobody+x@nett.test')]),
+    ).resolves.toStrictEqual([{ id: 'contact-1', unsubscribed: true }, 'absent']);
+    await expect(
+      Promise.all([
+        port.unsubscribeByEmail('reader@nett.test'),
+        port.unsubscribeByEmail('nobody+x@nett.test'),
+      ]),
+    ).resolves.toStrictEqual([{ id: 'contact-1' }, 'absent']);
+    expect(seen.map((s) => [s.method, s.url, s.body])).toStrictEqual([
+      ['GET', `${RESEND_API}/contacts/reader%40nett.test`, null],
+      ['GET', `${RESEND_API}/contacts/nobody%2Bx%40nett.test`, null],
+      // Only the switch: the properties Resend holds are left as they are.
+      ['PATCH', `${RESEND_API}/contacts/reader%40nett.test`, { unsubscribed: true }],
+      ['PATCH', `${RESEND_API}/contacts/nobody%2Bx%40nett.test`, { unsubscribed: true }],
+    ]);
+  });
+
+  it('refuses what is not an address, and an answer that is not a contact', async () => {
+    const { fetch, seen } = stubFetch([json({ object: 'contact', id: 'contact-1' })]);
+    const port = resendPort({ apiKey: KEY, fetch });
+    const settled = await Promise.allSettled([
+      port.getContactByEmail('no-at-sign'),
+      port.unsubscribeByEmail(`${'x'.repeat(250)}@nett.test`),
+      port.getContactByEmail('reader@nett.test'),
+    ]);
+    expect(settled.map((result) => outcomeOf(result))).toStrictEqual([
+      'RangeError: Resend: not an address',
+      'RangeError: Resend: not an address',
+      'ResendError: Resend: invalid_response',
+    ]);
+    expect(seen).toHaveLength(1);
   });
 
   it('counts a 404 as absent only when Resend names it not_found; any other 404 is a failure to retry', async () => {

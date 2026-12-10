@@ -21,5 +21,6 @@ export async function seedNewsSubscriber(ownerId: string, opts: { contactId?: st
   await testSql()`
     select nett.news_finish_sync(${claimed.id}, ${claimed.revision}::bigint,
       ${opts.contactId ?? crypto.randomUUID()}, ${await sha256Hex(claimed.email)}, ${ownerId}, now(),
-      'subscribed', ${testSql().json({ banks: [], setup: [] })}::jsonb, ${claimed.epoch}::bigint)`;
+      'subscribed', ${testSql().json({ banks: [], setup: [] })}::jsonb, ${claimed.epoch}::bigint,
+      'subscribed', '{}'::text[], null, true)`;
 }

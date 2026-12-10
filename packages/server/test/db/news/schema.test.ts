@@ -16,6 +16,7 @@ import { ownerTables } from '../account/account-kit.ts';
 import { codeOf, outcomes } from '../platform/outcomes.ts';
 import {
   address,
+  bySubject,
   confirmedUser,
   consentsOf,
   emailHash,
@@ -141,28 +142,37 @@ describe('news: reading and writing the record', () => {
           'nett.news_withdraw(uuid, timestamptz)',
           'nett.news_apply_event(text, text, text, text[], timestamptz, timestamptz)',
           'nett.news_claim_sync(timestamptz, integer, uuid)',
-          'nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb, bigint)',
+          'nett.news_finish_sync(uuid, bigint, text, text, uuid, timestamptz, text, jsonb, bigint, text, text[], text, boolean)',
           'nett.news_mark_property_changes(timestamptz, integer)',
           'nett.news_resend_unsubscribed(uuid, timestamptz)',
-          'nett.news_fail_sync(uuid, timestamptz, text, bigint, timestamptz)',
+          'nett.news_fail_sync(uuid, timestamptz, text, bigint, timestamptz, boolean, text, text, text, uuid, text, boolean, timestamptz)',
           'nett.news_claim_welcome(timestamptz, integer)',
           'nett.news_welcome_still_due(uuid)',
-          'nett.news_contact_held(text)',
-          'nett.news_contact_deleted(text, timestamptz)',
+          'nett.news_contact_held(text, uuid)',
+          'nett.news_address_held(text)',
+          'nett.news_contact_tombstoned(text)',
+          'nett.news_tombstone_contact(text, timestamptz, uuid)',
+          'nett.news_contact_deleted(text, timestamptz, uuid)',
           'nett.news_finish_welcome(uuid, boolean, timestamptz)',
           'nett.news_defer_welcome(uuid, timestamptz, boolean)',
           'nett.news_prune(timestamptz)'
         ]) f) as fns,
         (select bool_or(has_table_privilege('nett_app', t, 'select, insert, update, delete')) from unnest(array[
           'nett.news_subscribers', 'nett.news_consents', 'nett.news_pending', 'nett.news_daily',
-          'nett.news_resend_events'
+          'nett.news_resend_events', 'nett.news_address_withdrawals', 'nett.news_contact_tombstones'
         ]) t) as tables,
         (select bool_or(has_function_privilege('nett_app', f, 'execute')) from unnest(array[
           'nett.news_record(uuid, text, text, text, text, timestamptz, boolean)',
           'nett.news_adopt_footer(uuid)',
           'nett.news_new_subscriber(uuid, text, text, timestamptz)',
           'nett.news_account_properties(uuid)',
-          'nett.news_mark_unsettled(uuid, text, text, timestamptz)',
+          'nett.news_unsettle(uuid, timestamptz)',
+          'nett.news_readdressed(uuid, text, text, timestamptz)',
+          'nett.news_mark_unsettled(uuid, text, text, timestamptz, text, boolean, bigint)',
+          'nett.news_note_push(uuid, bigint, timestamptz, text, boolean)',
+          'nett.news_report_gone(uuid, text, text, text, timestamptz, text, boolean, boolean, timestamptz)',
+          'nett.news_tell_address_holders(uuid, text, text, text, timestamptz, text, boolean, timestamptz, boolean)',
+          'nett.news_store_contact(uuid, text, text)',
           'nett.news_keep_contact(text)',
           'nett.news_account_for(text)',
           'nett.news_record_my_consent(boolean, text, text, timestamptz)'
@@ -424,6 +434,11 @@ describe('news: one record per person', () => {
   });
 });
 
+/** A `resend_contact` follow-up for an account, just queued. */
+function queued(owner: TestUser, item: string): { subject: string; attempts: number } {
+  return { subject: `${owner.userId}:${item}`, attempts: 0 };
+}
+
 describe('news: what an account deletion leaves', () => {
   let admin: Sql;
 
@@ -435,46 +450,70 @@ describe('news: what an account deletion leaves', () => {
     await admin.end({ timeout: 5 });
   });
 
-  it('queues the account’s Resend contact for deletion as the account goes, and nothing without one', async () => {
-    const [withContact, without] = await Promise.all([
+  it('queues every contact Nett stored for the account and each of its addresses as the account goes', async () => {
+    const [withContacts, without] = await Promise.all([
       confirmedUser('news-del-contact'),
       confirmedUser('news-del-none'),
     ]);
     onTestFinished(async () => {
-      await deleteTestUsers(withContact, without);
+      await deleteTestUsers(withContacts, without);
       await admin`delete from nett.deletion_followups where kind = 'resend_contact'
-        and (subject like ${`${withContact.userId}:%`} or subject like ${`${without.userId}:%`})`;
+        and (subject like ${`${withContacts.userId}:%`} or subject like ${`${without.userId}:%`})`;
     });
     await Promise.all([
-      recordMine(withContact, { optIn: true, source: 'settings', version: 'settings-v1' }),
+      recordMine(withContacts, { optIn: true, source: 'settings', version: 'settings-v1' }),
       recordMine(without, { optIn: true, source: 'settings', version: 'settings-v1' }),
     ]);
-    const contact = crypto.randomUUID();
-    await admin`update nett.news_subscribers set resend_contact_id = ${contact} where owner_id = ${withContact.userId}`;
-    await deleteTestUsers(withContact, without);
+    // The current contact, one a merge or an address change left for the next push to clean, and an
+    // old address a push in flight may have made a contact for.
+    const [current, other] = [crypto.randomUUID(), crypto.randomUUID()];
+    const older = address('news-del-older');
+    await admin`update nett.news_subscribers set resend_contact_id = ${current}, other_contacts = ${[other]},
+      other_addresses = ${[older]} where owner_id = ${withContacts.userId}`;
+    await deleteTestUsers(withContacts, without);
     const rows = await testSql()<{ subject: string; attempts: number }[]>`
       select subject, attempts from nett.deletion_followups where kind = 'resend_contact'
-        and (subject like ${`${withContact.userId}:%`} or subject like ${`${without.userId}:%`})`;
+        and (subject like ${`${withContacts.userId}:%`} or subject like ${`${without.userId}:%`})
+      order by subject`;
     expect({
       followups: [...rows],
-      left: await Promise.all([subscriberOf(withContact.userId), subscriberOf(without.userId)]),
+      left: await Promise.all([subscriberOf(withContacts.userId), subscriberOf(without.userId)]),
     }).toStrictEqual({
-      followups: [{ subject: `${withContact.userId}:${contact}`, attempts: 0 }],
+      followups: [
+        queued(withContacts, current),
+        queued(withContacts, other),
+        queued(withContacts, withContacts.email),
+        queued(withContacts, older),
+        // An account without a contact still has its address queued: a push whose answer was lost
+        // may have made one there.
+        queued(without, without.email),
+      ].toSorted(bySubject),
       left: [null, null],
     });
   });
 });
 
 describe('news: the resend_contact follow-up', () => {
-  it('holds only `<owner id>:<contact id>`, which the job can act on', async () => {
+  it('holds only `<owner id>:<contact id>` or `<owner id>:<address>`, which the job can act on', async () => {
     const owner = crypto.randomUUID();
+    onTestFinished(async () => {
+      const admin = supabaseAdminSql();
+      await admin`delete from nett.deletion_followups where kind = 'resend_contact' and subject like ${`${owner}:%`}`;
+      await admin.end({ timeout: 5 });
+    });
     await expect(
       outcomes([
+        testSql()`select nett.queue_deletion_followup('resend_contact', ${`${owner}:contact-1`}, ${NOW})`,
+        testSql()`select nett.queue_deletion_followup('resend_contact', ${`${owner}:someone@nett.test`}, ${NOW})`,
         testSql()`select nett.queue_deletion_followup('resend_contact', 'only-a-contact', ${NOW})`,
         testSql()`select nett.queue_deletion_followup('resend_contact', ${`${owner}:bad id`}, ${NOW})`,
         testSql()`select nett.queue_deletion_followup('resend_contact', ${`${owner.toUpperCase()}:contact-1`}, ${NOW})`,
+        testSql()`select nett.queue_deletion_followup('resend_contact', ${`${owner}:Someone@nett.test`}, ${NOW})`,
+        testSql()`select nett.queue_deletion_followup('resend_contact', ${`${owner}:some one@nett.test`}, ${NOW})`,
+        testSql()`select nett.queue_deletion_followup('resend_contact', ${`${owner}:a@b@nett.test`}, ${NOW})`,
+        testSql()`select nett.queue_deletion_followup('resend_contact', ${`${owner}:${'a'.repeat(250)}@nett.test`}, ${NOW})`,
       ]),
-    ).resolves.toStrictEqual(['23514', '23514', '23514']);
+    ).resolves.toStrictEqual(['ok', 'ok', '23514', '23514', '23514', '23514', '23514', '23514', '23514']);
   });
 });
 
