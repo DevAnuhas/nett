@@ -92,7 +92,7 @@ final class ShellContext {
     let splash = SplashModel(reduceMotion: false)
     splash.skip()
     return assemble(
-      services: services, preferences: preferences, passkeys: .offline(sessions: services.sessions),
+      services: services, preferences: preferences, passkeys: .sample(sessions: services.sessions),
       lock: AppLockModel(preferences: preferences, authenticator: PreviewAuthenticator()),
       signOut: SignOutSequence(
         api: api, sessions: services.sessions, deviceStore: services.deviceStore,

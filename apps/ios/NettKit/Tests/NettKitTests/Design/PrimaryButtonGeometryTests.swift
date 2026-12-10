@@ -119,6 +119,17 @@ struct PrimaryButtonGeometryTests {
     #expect(largeWorking == large)
   }
 
+  @Test("buttons in a card are as tall as they are alone: a wrapped one keeps its padding")
+  func wrappedLabelIsNotSqueezed() throws {
+    let fill = AccentRole.accent.darkHex
+    func button(_ content: Content) -> some View { Self.button(content, .headline, controlSize: .regular, work: .idle) }
+    let alone = try Content.allCases.flatMap { try Rendered(button($0), width: 240).runs(of: fill, atX: 6) }
+    let card = try Rendered(questionCard(buttons: ForEach(Content.allCases, id: \.self) { button($0) }), width: 240)
+    #expect(alone.count == Content.allCases.count)
+    #expect(alone[2] > alone[0], "the long title wraps")
+    #expect(card.runs(of: fill, atX: 6) == alone)
+  }
+
   @Test("the full-width label fills the width it is given")
   func fullWidth() throws {
     for work in [ButtonWork.idle, .working, .done] {

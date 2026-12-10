@@ -7,9 +7,20 @@ import signal
 import subprocess
 import sys
 
+# A relayed connection closes after this long with no byte in either direction. It is an idle
+# limit, not a lifetime: the web server's Postgres pool sets no max_lifetime (postgres.js retires a
+# connection after 30 to 60 minutes, and only between queries), so it keeps a busy connection open
+# for as long as it is used, and a long journey run must never have one cut from under a query
+# (write CONNECTION_CLOSED). Every client here closes its own idle connections well before this
+# (the pool after 20 s).
+IDLE_SECONDS = 600
 
-async def copy(source, destination):
+
+async def copy(source, destination, deadline, idle):
+    """Copies one direction until EOF, moving the idle deadline on with every chunk."""
+    loop = asyncio.get_running_loop()
     while data := await source.read(65536):
+        deadline.reschedule(loop.time() + idle)
         destination.write(data)
         await destination.drain()
     destination.write_eof()
@@ -21,17 +32,17 @@ async def close(writer):
         await asyncio.wait_for(writer.wait_closed(), timeout=2)
 
 
-async def relay(client_reader, client_writer, address, port, capacity):
+async def relay(client_reader, client_writer, address, port, capacity, idle=IDLE_SECONDS):
     upstream_writer = None
     tasks = ()
     try:
         if capacity.locked():
             return
-        async with capacity, asyncio.timeout(600):
+        async with capacity, asyncio.timeout(idle) as deadline:
             upstream_reader, upstream_writer = await asyncio.open_connection(address, port)
             tasks = (
-                asyncio.create_task(copy(client_reader, upstream_writer)),
-                asyncio.create_task(copy(upstream_reader, client_writer)),
+                asyncio.create_task(copy(client_reader, upstream_writer, deadline, idle)),
+                asyncio.create_task(copy(upstream_reader, client_writer, deadline, idle)),
             )
             await asyncio.gather(*tasks)
     except (ConnectionError, OSError, TimeoutError):

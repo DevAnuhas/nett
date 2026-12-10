@@ -28,7 +28,7 @@ private struct RulesList: View {
   var body: some View {
     let today = PlacesFormat.today()
     let zone = TimeZone.current
-    List {
+    PaletteList {
       if let result = model.lastResult {
         Section {
           Label(result, systemImage: "checkmark.circle")
@@ -47,6 +47,15 @@ private struct RulesList: View {
         Text("Every rule files transactions the way you answered once. Undo one and what it filed comes back to Questions.")
           .font(.subheadline)
           .foregroundStyle(Color.palette.textMuted)
+      }
+      if model.hasLoaded && model.rules.isEmpty {
+        // A section of the list, under the intro: an overlay drew it over the intro.
+        Section {
+          ContentUnavailableView(
+            "No rules yet", systemImage: "wand.and.stars",
+            description: Text("When you answer a question, Nett remembers the answer as a rule so the same question does not come back."))
+        }
+        .listRowBackground(Color.clear)
       }
       if !model.active.isEmpty {
         Section("Active") {
@@ -80,18 +89,14 @@ private struct RulesList: View {
         }
       }
     }
-    .placesListBackground()
     .overlay {
+      // Only before the first read: nothing else is in the list yet.
       if !model.hasLoaded {
         if let error = model.loadError {
           PlacesLoadFailed(error: error) { await model.load() }
         } else {
           ProgressView("Loading rules")
         }
-      } else if model.rules.isEmpty {
-        ContentUnavailableView(
-          "No rules yet", systemImage: "wand.and.stars",
-          description: Text("When you answer a question, Nett remembers the answer as a rule so the same question does not come back."))
       }
     }
     .navigationTitle("Rules")

@@ -41,20 +41,14 @@ private struct AddEntryFormContent: View {
     case .loading:
       ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
     case .failed(let message):
-      ContentUnavailableView {
-        Label("Couldn't load your places", systemImage: "exclamationmark.triangle")
-      } description: {
-        Text(message)
-      } actions: {
-        Button("Try again") { Task { await model.load() } }.buttonStyle(.nettSecondary)
-      }
+      LoadFailedView(title: "Couldn't load your places", message: message) { await model.load() }
     case .ready:
       form
     }
   }
 
   private var form: some View {
-    Form {
+    PaletteForm {
       Section {
         AmountKeypad(input: $model.amount, title: isSpend ? "Amount spent" : "Amount received")
           .padding(.vertical, 8)
@@ -62,8 +56,12 @@ private struct AddEntryFormContent: View {
       .listRowBackground(Color.clear)
 
       Section {
-        TextField("What for", text: $model.description, prompt: Text(isSpend ? "Lunch" : "Salary"))
-          .textInputAutocapitalization(.sentences)
+        // The label beside the field, not only a placeholder (UX audit, 9 Dec 2026).
+        LabeledFieldRow("What for") {
+          TextField("What for", text: $model.description, prompt: Text(isSpend ? "Lunch" : "Salary"))
+            .textInputAutocapitalization(.sentences)
+            .submitLabel(.done)
+        }
         Picker(isSpend ? "Paid from" : "Paid into", selection: $model.accountId) {
           if model.accountId == nil { Text("Choose").tag(String?.none) }
           ForEach(model.options.places) { place in Text(place.name).tag(Optional(place.id)) }
@@ -82,7 +80,6 @@ private struct AddEntryFormContent: View {
         }
         LocalDayPicker(title: "Date", day: $model.date, latest: model.today)
       }
-      .listRowBackground(Color.palette.card)
 
       Section {
         Picker("Person", selection: $model.personId) {
@@ -103,7 +100,6 @@ private struct AddEntryFormContent: View {
       } footer: {
         if let personLine { Text(personLine) }
       }
-      .listRowBackground(Color.palette.card)
     }
     .scrollContentBackground(.hidden)
     .scrollDismissesKeyboard(.interactively)

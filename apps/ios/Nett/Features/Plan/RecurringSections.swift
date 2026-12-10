@@ -22,15 +22,17 @@ struct RecurringQuestionsSection: View {
           .font(.subheadline)
           .foregroundStyle(Color.palette.textMuted)
 
-          decisionButton("Confirm recurring", systemImage: "checkmark", charge: suggestion, decision: .confirmed)
-          decisionButton("Dismiss", systemImage: "xmark", charge: suggestion, decision: .dismissed)
+          decisionButton(systemImage: "checkmark", charge: suggestion, decision: .confirmed)
+          decisionButton(systemImage: "xmark", charge: suggestion, decision: .dismissed)
         }
       }
     }
   }
 
+  /// The app's secondary button, as every other secondary; the confirm carries the accent. The
+  /// server keeps a decision for good (it has no way to take one back yet), so there is no Undo.
   private func decisionButton(
-    _ title: String, systemImage: String, charge: RecurringCharge, decision: RecurringDecisionInput.Decision
+    systemImage: String, charge: RecurringCharge, decision: RecurringDecisionInput.Decision
   ) -> some View {
     let pending = model.pendingDecision(for: charge.seriesId)
     return Button {
@@ -38,10 +40,10 @@ struct RecurringQuestionsSection: View {
         if let message = await model.decide(charge, as: decision) { notices.notify(message) }
       }
     } label: {
-      WorkingLabel(title, systemImage: systemImage)
-        .frame(maxWidth: .infinity, minHeight: 44)
+      WorkingLabel(RecurringChargesModel.label(decision), systemImage: systemImage)
+        .frame(maxWidth: .infinity)
     }
-    .buttonStyle(.bordered)
+    .buttonStyle(.nettSecondary)
     .tint(decision == .confirmed ? Color.palette.accent : Color.palette.textPrimary)
     .buttonWork(.working(when: pending == decision))
     .disabled(pending != nil)
@@ -80,10 +82,12 @@ private struct RecurringChargeHeading: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       Text(charge.merchant).font(.headline)
-      HStack {
-        MoneyText(money: charge.amount)
+      // The amount stays whole; the cadence goes under it when the line can't hold both.
+      Group {
         if RecurringCadence.known.contains(charge.cadence) {
-          Text(charge.cadence.rawValue.capitalized)
+          AmountPhrase(charge.cadence.rawValue.capitalized) { MoneyText(money: charge.amount) }
+        } else {
+          MoneyText(money: charge.amount)
         }
       }
       .font(.subheadline)

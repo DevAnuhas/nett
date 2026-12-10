@@ -170,7 +170,7 @@ curl -s -X POST "$NETT_APP_API/v1/transactions" -H "authorization: Bearer $TOKEN
 toward the rate limit. The installed app shows "Couldn't check what this files. Change category
 isn't available yet." under the category picked and keeps the button off (no sign-out, nothing
 written); the wording is the owner's call. The ranking fix is in (see "Which rule" below); the
-switch stays off until the owner answers Q82 and a switch-on PR passes its own review. The contract
+switch stays off until the owner decides to switch it on and a switch-on PR passes its own review. The contract
 below (and its fixtures) is the switched-on one.
 
 **Change category saves a rule** (owner, 4 Dec). `POST /v1/transactions/:id/refile` files the

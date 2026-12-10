@@ -8,13 +8,18 @@ struct NotificationsScreen: View {
   @Environment(ShellContext.self) private var shell
   @Environment(\.openURL) private var openURL
   @State private var model: NotificationsModel?
+  /// The threshold's number pad has no return key: Done above it puts it away.
+  @FocusState private var focus: ThresholdSection.Field?
 
   var body: some View {
     Group {
       if let model {
         content(model)
       } else if let error = shell.gate.profileError {
-        ContentUnavailableView("Notifications", systemImage: "bell.slash", description: Text(error))
+        // Try again, not a dead end (UX audit, 9 Dec 2026).
+        LoadFailedView(title: "Couldn't load your settings", systemImage: "bell.slash", message: error) {
+          await shell.gate.reloadProfile()
+        }
       } else {
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
       }
@@ -33,7 +38,7 @@ struct NotificationsScreen: View {
   }
 
   private func content(_ model: NotificationsModel) -> some View {
-    Form {
+    PaletteForm {
       Section {
         permissionRow(model)
       } header: {
@@ -41,9 +46,10 @@ struct NotificationsScreen: View {
       } footer: {
         Text("\(model.explanation) Alerts reach this iPhone once Nett turns them on for the app.")
       }
-      ThresholdSection(model: model) { saved in shell.gate.update(profile: saved) }
+      ThresholdSection(model: model, focus: $focus) { saved in shell.gate.update(profile: saved) }
     }
     .scrollContentBackground(.hidden)
+    .keyboardFieldBar($focus, order: [.threshold])
   }
 
   @ViewBuilder private func permissionRow(_ model: NotificationsModel) -> some View {
@@ -70,20 +76,34 @@ struct NotificationsScreen: View {
   }
 }
 
-/// "Alert me at once from" (whole rupees) and its own save.
+/// "Alert me at once from" (whole units of the base currency) and its own save. The label sits
+/// beside the field, the currency inside it (UX audit, 9 Dec 2026).
 private struct ThresholdSection: View {
+  /// The section's one text field, bound to the screen's focus (the screen draws the keyboard bar).
+  enum Field: Hashable {
+    case threshold
+  }
+
   @Bindable var model: NotificationsModel
+  let focus: FocusState<Field?>.Binding
   let saved: (ProfileView) -> Void
 
   var body: some View {
     Section {
-      HStack {
-        Text(MoneyFormatter.prefix(model.currency).trimmingCharacters(in: .whitespaces))
+      LabeledFieldRow(
+        NotificationsModel.thresholdLabel,
+        prefix: Text(MoneyFormatter.prefix(model.currency).trimmingCharacters(in: .whitespaces))
           .foregroundStyle(Color.palette.textMuted)
-        TextField("5,000", text: $model.thresholdText)
-          .keyboardType(.numberPad)
-          .monospacedDigit()
-          .accessibilityLabel(NotificationsModel.thresholdLabel)
+      ) {
+        TextField(
+          NotificationsModel.thresholdLabel, text: $model.thresholdText,
+          prompt: Text(NotificationsModel.thresholdPrompt)
+        )
+        .keyboardType(.numberPad)
+        .monospacedDigit()
+        // Its own width: the currency stays beside the number at the row's trailing edge.
+        .fixedSize(horizontal: true, vertical: false)
+        .focused(focus, equals: .threshold)
       }
       Button {
         Task { if let profile = await model.saveThreshold() { saved(profile) } }
@@ -93,8 +113,6 @@ private struct ThresholdSection: View {
       .buttonStyle(.nettSecondary)
       .buttonWork(.working(when: model.isSaving))
       .disabled(!model.hasChanges)
-    } header: {
-      Text(NotificationsModel.thresholdLabel)
     } footer: {
       if let message = model.message {
         Text(message).foregroundStyle(Color.palette.danger)

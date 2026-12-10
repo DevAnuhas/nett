@@ -86,6 +86,8 @@ public struct SettleForm: Hashable, Sendable, Identifiable {
   public var accountId: String?
   public var date: LocalDate
   public var note: String
+  /// The sheet's title: the words of the button that opened it (`title(name:settles:)`).
+  public let title: String
 
   /// Prefilled from the standing: the direction that clears it and the amount owed.
   public init(person: PersonBalance, currency: String? = nil, accountId: String?, today: LocalDate) {
@@ -101,6 +103,13 @@ public struct SettleForm: Hashable, Sendable, Identifiable {
     self.accountId = accountId
     date = today
     note = ""
+    title = Self.title(name: person.name, settles: standing.settles != nil)
+  }
+
+  /// The Person screen's button and the sheet it opens, in the same words: `Settle up with Ama`
+  /// while something is owed (the sheet opens on what clears it), else `Record a payment with Ama`.
+  public static func title(name: String, settles: Bool) -> String {
+    settles ? "Settle up with \(name)" : "Record a payment with \(name)"
   }
 
   public var currency: String { amount.currency }

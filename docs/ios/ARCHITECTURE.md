@@ -393,7 +393,7 @@ interface InstitutionView {
   kind: 'bank' | 'wallet';
   aliases: string[];
   logo: string | null; // file name; the app bundles the same files by code
-  support: 'sms_and_statements' | 'statements' | 'manual';
+  support?: 'sms_and_statements' | 'statements' | 'manual'; // retired 9 Dec 2026: the app ignores it
 }
 interface PlanScreen {
   plan: PlanView;
@@ -711,18 +711,29 @@ vertical centre with a visible gap (icon only, accessible name "Add"). The + is 
 opens the Add sheet (`router.showAdd()`), is never selected, and closing the sheet leaves the tab
 that was showing. The tabs are `Router.Tab` (NettKit `App/Navigation/Router.swift`, with `AppRoute`;
 exactly four cases); each is a `NavigationStack` in a system `TabView` whose own tab bar is hidden
-(`.toolbarVisibility(.hidden, for: .tabBar)` on every stack, root and pushed screen). The app mounts
-a standalone UIKit `UITabBar` beside the detached Add button outside the tab stacks. UIKit owns
-the selection, continuous slide, badge and accessibility. The four centred items share the
-available width after item spacing. The control uses UIKit's fitted height with a 64 pt minimum
-and centres vertically with the 56 pt Add button. The tab view takes the remaining height above
-the measured row and an 8 pt gap. The same viewport applies to every root and pushed screen.
-Sheets keep their own safe areas. While the keyboard is visible, the navigation row and its
-spacing are removed. The bottom margin only tops up a window inset shorter than 12 pt.
+(`.toolbarVisibility(.hidden, for: .tabBar)` on every stack, root and pushed screen).
 
-On 9 Dec the owner withdrew the proposed longer fade behind the navbar. The scroll viewport
-hides its bottom scroll-edge effect. Keep this area clear of any added blur, fade, gradient,
-scrim or tint. The system material inside the tab control and Add circle stays as specified in
+The pill is the system's tab bar (`UITabBar` in the app's `MainTabBar`), so its glass, its
+selection, the Liquid Glass bubble that lifts under a finger and follows it across the tabs, the
+badge and the accessibility are the system's own (owner, 9 Dec;
+[D-149](../DECISIONS.md#d-149-the-iphone-tab-bar-is-the-system-control-placed-by-its-glass-and-floats-over-the-screens)).
+The system draws that glass inside the bar's frame, not on it: on an iPhone 14 Pro, 21 pt in from
+each side with 21 pt of empty bar under it. `TabPillHost` therefore measures where the bar drew
+its glass and gives the bar the frame that puts the glass exactly on the pill's slot
+(`MainTabBarLayout.systemBarFrame`). Only the glass takes touches. The pill takes all the width
+that the 16 pt margins, the 12 pt gap and Add leave. Add is a glass button of the glass's measured
+height (62 pt), so the two share a centre line and both edges.
+
+The bar floats over the tab view (an overlay at the bottom), a set distance above the screen's
+edge: 10 pt into the Home indicator's inset, never closer than 12 pt. Every root and pushed screen
+runs to the bottom edge and scrolls under the bar, and adds `MainTabBarLayout.scrollClearance` to
+its bottom safe area so its last row scrolls 8 pt clear of the bar. The Undo toast rises by the
+same amount. Sheets keep their own safe areas. While the keyboard is visible the bar steps aside
+and the screens give its space back.
+
+Keep the area around the bar clear of any added blur, fade, gradient, scrim, tint or background
+(owner, 9 Dec). Each screen hides its bottom scroll-edge effect. The only material is the glass
+of the pill and the Add circle,
 [D-126](../DECISIONS.md#d-126-the-floating-iphone-navigation-has-no-backdrop). The Add sheet offers
 what the web's add sheet offers (read the web component): spend, money in, cash count,
 receipt photo, import statement. **More** is a native `List` in web order: Import, Spending, People,
@@ -783,8 +794,8 @@ update never unlocks anyone.
   amount, cleared state), links, rule ("Filed by rule … · Undo"), "Change category" (edit).
 - **Accounts:** grouped `List` by kind; row -> **Account detail** (balance, verification, aliases,
   recent transactions, "Import statement"); "Add account" sheet: kind `Picker`, **bank picker**
-  (`.searchable` list, rows "logo, full name, short code, support badge" with VoiceOver label "<name>,
-  <short code>, <badge>"), name, currency, card last 4 / account suffix aliases, optional starting
+  (`.searchable` list, rows "logo, full name" with VoiceOver label "<name>"; search still matches
+  the short code and aliases; no codes or support levels shown, 9 Dec 2026), name, currency, card last 4 / account suffix aliases, optional starting
   balance (keypad). **Cash count** sheet: numeric keypad (`AmountKeypad`), expected vs counted live,
   "Record Rs 4,500.00 counted" (outcome-named), result with the gap explained.
 - **Add:** Spend / Money in form (amount keypad, description, place `Picker` defaulting to Cash,
@@ -862,21 +873,24 @@ icon slot and text frame while working or done. Its symbol and text share a base
 rounded rectangle. Interactive filters use the secondary action style. Navigation and system
 controls keep their native typography and interaction.
 
-**Native tab verification.** In a Debug launch, pass `--nett-tab-preview` to open the real
-tab hierarchy against synthetic local data. The regression baseline is `7f746f25` and the
-earlier system reference is `8fcaaada`. To use the same preview launch on either source pin,
-apply only the candidate's `NettApp.swift` diff from `7f746f25` in its disposable checkout.
-The system reference includes an Add tab. Compare only the four shared destinations with that
-reference. Use the same device size, build configuration and appearance for the comparison.
-Record a tap, then start on the selected tab and drag across two neighbors without lifting.
-Check whether the highlight follows the touch and settles on the destination on release.
-Repeat in the opposite direction and with Reduce Motion on. Tap the selected tab from a detail
-view and confirm that it returns to the root.
-Return to a previously scrolled or pushed tab, open and dismiss Add, and open a Timeline or
-Questions deep link while the mock is active. Check the Questions badge, keyboard, compact
-and Home-button safe areas, VoiceOver tab announcements and Add's button announcement.
-Capture light, dark, compact width and an accessibility text size once the app is running.
-The Mac suite checks router state and wiring. The gesture and visuals need an iOS runtime.
+**Looking at a screen on a phone.** In a Debug launch, pass `--nett-tab-preview` to open the
+real tab hierarchy against synthetic local data (in-memory stores: the signed-in account and its
+data are not touched). Add `--nett-preview-open <name>` to open on a screen (`PreviewRoute.names`:
+`questions`, `more`, `settings`, `plan`, …). A phone cannot be tapped from the Mac, so this is how
+a changed screen is captured on a device before it is called done:
+`xcrun devicectl device process launch --device <id> --terminate-existing com.arnoandco.nett
+--nett-tab-preview --nett-preview-open settings`, then `xcrun devicectl device capture screenshot`.
+Render tests measure what SwiftUI draws off-screen. Liquid Glass, list chrome and safe areas only
+exist on a device.
+
+**Tab bar checks by hand** (the gestures need a finger). Tap a tab. Start on the selected tab and
+drag across two neighbours without lifting: the system's glass bubble lifts, follows the touch
+and settles on the tab under it on release. Repeat in the opposite direction and with Reduce Motion on. Tap the
+selected tab from a detail view and confirm that it returns to the root. Return to a previously
+scrolled or pushed tab, open and dismiss Add, and open a Timeline or Questions deep link. Check
+the Questions badge, the keyboard (the bar steps aside), compact and Home-button safe areas,
+VoiceOver's tab announcements and Add's button announcement, in light and dark and at an
+accessibility text size.
 
 ## 11. Web additions (the web thread owns them)
 

@@ -36,10 +36,16 @@ public final class ProfileFormModel {
     cashCheckWeekday = saved.cashCheckWeekday
   }
 
-  /// The web's options: "12:00 AM" … "11:00 PM".
-  public static let hours: [(value: Int, label: String)] = (0..<24).map { hour in
-    let twelve = hour % 12 == 0 ? 12 : hour % 12
-    return (hour, "\(twelve):00 \(hour < 12 ? "AM" : "PM")")
+  /// The web's 24 options, in this iPhone's clock: "8:00 PM", or "20:00" where the iPhone shows
+  /// 24-hour time (UX audit, 9 Dec 2026: they were fixed 12-hour text).
+  public static var hours: [(value: Int, label: String)] { hourOptions(locale: .autoupdatingCurrent) }
+
+  /// The 24 options as `locale` writes an hour on the clock.
+  nonisolated public static func hourOptions(locale: Locale) -> [(value: Int, label: String)] {
+    let style = Date.FormatStyle(locale: locale, timeZone: .gmt).hour(.defaultDigits(amPM: .abbreviated)).minute()
+    return (0..<24).map { hour in
+      (hour, Date(timeIntervalSinceReferenceDate: TimeInterval(hour * 3600)).formatted(style))
+    }
   }
 
   public static let weekdays: [(value: Int, label: String)] = [

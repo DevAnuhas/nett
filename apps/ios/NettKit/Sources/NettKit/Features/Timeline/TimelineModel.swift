@@ -11,6 +11,8 @@ import Observation
 ///   superseded never counts as shown, so the reload after it always brings the rows to the
 ///   current filters and search (`pendingReload` is that one reload).
 /// - `refresh()` keeps the rows on screen while it runs and reports a failure apart.
+/// - A filter or search change keeps the rows on screen until its page lands, and says it is
+///   loading meanwhile (`isReloading`), so a new chip never sits over rows that don't match it.
 @MainActor
 @Observable
 public final class TimelineModel {
@@ -80,6 +82,9 @@ public final class TimelineModel {
   public private(set) var loadMoreError: String?
   /// A failed pull-to-refresh; the rows already shown stay.
   public private(set) var refreshError: String?
+  /// A filter or search change is reading its first page while the rows for the last query stay
+  /// on screen (a pull to refresh has the system's own spinner, so it does not count).
+  public private(set) var isReloading = false
   /// Places to filter by (bank, card, cash, wallet, investment), and categories.
   public private(set) var accountOptions: [NamedRef] = []
   public private(set) var categoryOptions: [NamedRef] = []
@@ -190,6 +195,14 @@ public final class TimelineModel {
   }
   public var hasMore: Bool { nextCursor != nil }
 
+  /// The place the timeline was opened for, when it is all that narrows the rows (no other filter,
+  /// no search): an empty list then says the place has nothing yet, not that nothing matches.
+  public var emptyPlace: TimelineScope? {
+    guard let scope else { return nil }
+    let query = shown ?? wanted
+    return query.filters == scope.filters && query.search == nil ? scope : nil
+  }
+
   // MARK: - Loading
 
   /// The first load: the owner's time zone, the filter options and the first page. Again after a
@@ -281,25 +294,29 @@ public final class TimelineModel {
   /// Fetches unless the rows already answer the query as it is now (the same search typed again).
   private func applySearchAndFetch() async {
     guard wanted != shown || phase != .loaded else { return }
-    await fetchFirstPage(showLoading: phase != .loaded)
+    await fetchFirstPage(showLoading: phase != .loaded, marksReload: phase == .loaded)
   }
 
   /// A reload cancelled before it starts (a later change replaced it) sends nothing.
   private func reloadNow() {
     pendingReload?.cancel()
     pendingReload = Task { [weak self] in
-      guard !Task.isCancelled else { return }
-      await self?.fetchFirstPage(showLoading: false)
+      guard !Task.isCancelled, let self else { return }
+      await self.fetchFirstPage(showLoading: false, marksReload: self.phase == .loaded)
     }
   }
 
   /// Every first-page fetch sends the search as typed now (a filter change or refresh replaces a
   /// search still waiting for its debounce). Its query counts as shown only once its page lands.
-  private func fetchFirstPage(showLoading: Bool) async {
+  /// `marksReload`: a filter or search change over rows already shown (`isReloading` until it ends,
+  /// unless a newer fetch has replaced it).
+  private func fetchFirstPage(showLoading: Bool, marksReload: Bool = false) async {
     generation += 1
     let token = generation
     let query = wanted
     if showLoading { phase = .loading }
+    isReloading = marksReload
+    defer { if token == generation { isReloading = false } }
     refreshError = nil
     loadMoreError = nil
     isLoadingMore = false

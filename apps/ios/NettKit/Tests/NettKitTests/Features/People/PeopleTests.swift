@@ -70,6 +70,21 @@ struct PeopleTests {
     #expect(SettleForm.directionLabel(.iPaidThem, name: "Ama") == "I paid Ama")
   }
 
+  @Test("the settle sheet is titled with the words of the button that opened it")
+  func settleTitle() {
+    #expect(SettleForm.title(name: "Ama", settles: true) == "Settle up with Ama")
+    #expect(SettleForm.title(name: "Nimal", settles: false) == "Record a payment with Nimal")
+    let ama = SampleData.people[0]
+    #expect(SettleForm(person: ama, accountId: nil, today: today).title == "Settle up with Ama", "Ama owes you")
+    #expect(SettleForm(person: SampleData.people[1], accountId: nil, today: today).title == "Settle up with Kamal")
+    #expect(
+      SettleForm(person: SampleData.people[2], accountId: nil, today: today).title == "Record a payment with Nimal",
+      "all square: the button read Record a payment")
+    #expect(
+      SettleForm(person: ama, currency: "USD", accountId: nil, today: today).title == "Record a payment with Ama",
+      "nothing owed in that currency")
+  }
+
   @Test("the settle form sends the person, amount, place, date and a trimmed note")
   func settleInput() {
     var form = SettleForm(person: SampleData.people[0], accountId: nil, today: today)

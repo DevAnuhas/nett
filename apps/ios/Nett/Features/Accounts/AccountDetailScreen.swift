@@ -20,6 +20,8 @@ struct AccountDetailScreen: View {
 private struct AccountDetail: View {
   @Environment(Router.self) private var router
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.opensAccountEditForPreview) private var opensEditForPreview
+  private let api: any NettAPI
   @State private var model: AccountDetailModel
   @State private var sheet: Sheet?
   @State private var confirmingArchive = false
@@ -33,11 +35,12 @@ private struct AccountDetail: View {
   }
 
   init(id: String, api: any NettAPI) {
+    self.api = api
     _model = State(initialValue: AccountDetailModel(accountId: id, api: api))
   }
 
   var body: some View {
-    List {
+    PaletteList {
       if let account = model.account {
         header(account)
         findSection(account)
@@ -45,7 +48,6 @@ private struct AccountDetail: View {
         if model.canArchive { archiveSection(account) }
       }
     }
-    .placesListBackground()
     .overlay {
       if model.account == nil {
         if let error = model.loadError {
@@ -63,12 +65,18 @@ private struct AccountDetail: View {
         ToolbarItem(placement: .primaryAction) { Button("Edit") { sheet = .edit } }
       }
     }
+    .onChange(of: model.account?.id, initial: true) { _, loaded in
+      // Debug preview only (the screen tour): the Edit sheet, once the account has loaded.
+      if opensEditForPreview, loaded != nil, model.canEdit, sheet == nil { sheet = .edit }
+    }
     .nettSheet(item: $sheet) { sheet in
       switch sheet {
       case .edit:
         if let account = model.account {
-          AccountEditSheet(account: account, kind: AccountEditForm(account: account).institutionKind) {
-            (patch: UpdateAccountInput) async throws(APIError) -> AccountSummary in
+          AccountEditSheet(
+            account: account, kind: AccountEditForm(account: account).institutionKind, api: api,
+            bankName: model.institution?.name, revealsSpendable: opensEditForPreview
+          ) { (patch: UpdateAccountInput) async throws(APIError) -> AccountSummary in
             try await model.save(patch)
           }
         }
@@ -98,14 +106,14 @@ private struct AccountDetail: View {
         HStack(spacing: 12) {
           InstitutionLogo(
             code: account.bankCode, name: model.institution?.name ?? account.name,
-            shortCode: model.institution?.shortCode)
+            shortCode: model.institution?.shortCode, kind: account.kind)
           Text(model.detailLine)
             .font(.subheadline)
             .foregroundStyle(Color.palette.textMuted)
         }
         if let figure = model.figure { HeaderFigure(figure: figure) }
         if !model.chips.isEmpty {
-          PlacesFlowLayout {
+          FlowLayout {
             ForEach(model.chips, id: \.self) { FreshnessChipView(chip: $0) }
           }
         }
@@ -120,7 +128,8 @@ private struct AccountDetail: View {
       }
       .padding(.vertical, 4)
       .accessibilityElement(children: .combine)
-      if model.offersImport {
+      // Not where the screen's primary is already "Import statement" (UX audit, 9 Dec 2026: offered twice).
+      if model.offersHeaderImport {
         PlacesRowButton {
           router.open(.importFileFor(accountId: account.id))
         } label: {
@@ -180,34 +189,34 @@ private struct AccountDetail: View {
 
   @ViewBuilder private func archiveSection(_ account: AccountSummary) -> some View {
     Section {
+      // The spinner takes the icon's place while it archives: the row never reflows (trust rule 5).
       Button(role: .destructive) {
         confirmingArchive = true
       } label: {
-        HStack {
-          Text(model.archiveButton)
-          if archiving { ProgressView() }
-        }
+        WorkingLabel(model.archiveButton, systemImage: "archivebox")
       }
       .actionTone(.destructive)
-      .disabled(archiving)
+      .buttonWork(.working(when: archiving))
       .frame(minHeight: 44)
     } footer: {
       Text("Archive an account you closed. Its history stays.")
     }
   }
 
-  /// The screen's one primary action: Import statement for bank places, Count cash for cash.
+  /// The screen's one primary action: Import statement for bank places, Count cash for cash. Its
+  /// band stops at its own edge: a colour background runs into the safe area by default, and here
+  /// that is the space under the floating tab bar, where nothing is drawn (D-126).
   @ViewBuilder private var primaryAction: some View {
     if model.canImportStatement {
       PrimaryButton("Import statement") {
         router.open(model.account.map { .importFileFor(accountId: $0.id) } ?? .importFile)
       }
         .padding(16)
-        .background(.bar)
+        .background(Color.palette.page, ignoresSafeAreaEdges: [])
     } else if model.isCashPlace {
       PrimaryButton("Count cash") { sheet = .cashCount }
         .padding(16)
-        .background(.bar)
+        .background(Color.palette.page, ignoresSafeAreaEdges: [])
     }
   }
 
@@ -237,75 +246,68 @@ private struct HeaderFigure: View {
         ForEach(balances, id: \.currency) { MoneyText(money: $0).font(.largeTitle.weight(.semibold)) }
         if estimated { Text("Includes estimates").font(.footnote).foregroundStyle(Color.palette.textMuted) }
       }
-    case .movement(let movements, let since):
+    case .movement, .nothingTracked:
+      // As on Home: a movement is not a balance, so the figure says the balance is unknown and the
+      // movement is the fact under it (owner, 9 Dec 2026).
       VStack(alignment: .leading, spacing: 2) {
-        ForEach(movements, id: \.currency) { MoneyText(money: $0, sign: .always).font(.title2.weight(.semibold)) }
-        Text("Movement \(since)").font(.subheadline).foregroundStyle(Color.palette.textMuted)
+        Text(PlaceFigure.unknownBalanceLabel).font(.title2.weight(.semibold)).foregroundStyle(Color.palette.textMuted)
+        UnknownBalanceNote(figure: figure)
       }
-    case .nothingTracked:
-      Text("Nothing tracked yet").font(.title3).foregroundStyle(Color.palette.textMuted)
     }
   }
 }
 
 /// Editing a place: name, number shown, bank or wallet, counts toward Safe to spend. The form is
-/// the preview of what is saved (trust rule 2).
+/// the preview of what is saved (trust rule 2). Each field has its label beside it, and the name's
+/// return key moves on to the number (UX audit, 9 Dec 2026). The bank row names the bank, or says it is
+/// loading or couldn't load, never the catalogue's code (UX audit, 9 Dec 2026).
 private struct AccountEditSheet: View {
-  @Environment(AppServices.self) private var services
   @Environment(\.dismiss) private var dismiss
   @State private var form: AccountEditForm
-  @State private var institutions: [InstitutionView] = []
+  @State private var list: InstitutionList
   @State private var problem: String?
   @State private var saving = false
   @State private var saved = 0
   @State private var error: APIError?
+  @FocusState private var focus: Field?
   let kind: InstitutionKind?
+  /// The place's bank as its screen already read it: shown before the list arrives, or if it fails.
+  let bankName: String?
+  /// Debug preview only (the screen tour): open scrolled to "Counts toward Safe to spend".
+  let revealsSpendable: Bool
   let save: (UpdateAccountInput) async throws(APIError) -> AccountSummary
 
+  /// The spending-money switch's row, to scroll to.
+  private static let spendableRow = "counts-toward-safe-to-spend"
+
+  /// The sheet's text fields, top to bottom.
+  private enum Field: Hashable {
+    case name, number
+  }
+
   init(
-    account: AccountSummary, kind: InstitutionKind?,
+    account: AccountSummary, kind: InstitutionKind?, api: any NettAPI, bankName: String?, revealsSpendable: Bool = false,
     save: @escaping (UpdateAccountInput) async throws(APIError) -> AccountSummary
   ) {
     _form = State(initialValue: AccountEditForm(account: account))
+    _list = State(initialValue: InstitutionList(api: api))
     self.kind = kind
+    self.bankName = bankName
+    self.revealsSpendable = revealsSpendable
     self.save = save
   }
 
   var body: some View {
     NavigationStack {
-      Form {
-        Section("Name") {
-          TextField("Account name", text: $form.name)
-        }
-        if form.hasNumber {
-          Section {
-            TextField("Number shown", text: $form.numberMasked)
-          } header: {
-            Text("Number shown")
-          } footer: {
-            Text("How the app shows this account, like ••0001. It doesn't change how SMS are matched.")
+      ScrollViewReader { proxy in
+        editForm
+          .task {
+            guard revealsSpendable, form.canBeSpendable else { return }
+            // After the sheet's own animation, so the scroll is not lost to it.
+            try? await Task.sleep(for: .milliseconds(600))
+            proxy.scrollTo(Self.spendableRow, anchor: .center)
           }
-        }
-        if let kind {
-          Section(InstitutionSearch.copy(kind).label) {
-            NavigationLink {
-              InstitutionPicker(kind: kind, options: institutions.filter { $0.kind == kind }, selection: $form.bankCode)
-            } label: {
-              LabeledContent(InstitutionSearch.copy(kind).label) {
-                Text(institutions.first { $0.code == form.bankCode }?.name ?? form.bankCode ?? InstitutionSearch.copy(kind).choose)
-              }
-            }
-          }
-        }
-        if form.canBeSpendable {
-          Section {
-            Toggle("Counts toward Safe to spend", isOn: $form.isSpendable)
-          } footer: {
-            Text("Money here is part of what you can spend day to day.")
-          }
-        }
       }
-      .placesListBackground()
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: problem, title: "Save changes", working: saving) { Task { await submit() } }
       }
@@ -317,9 +319,68 @@ private struct AccountEditSheet: View {
       .placesErrorAlert($error)
       .sensoryFeedback(.success, trigger: saved)
       .task {
-        if kind != nil { institutions = (try? await services.api.institutions()) ?? [] }
+        if kind != nil { await list.load() }
       }
     }
+  }
+
+  /// The form itself, inside the sheet's scroll reader.
+  private var editForm: some View {
+    PaletteForm {
+      Section {
+        LabeledFieldRow("Name") {
+          TextField("Name", text: $form.name, prompt: Text("Account name"))
+            .chainedField($focus, .name, order: fields)
+        }
+      }
+      if form.hasNumber {
+        Section {
+          LabeledFieldRow("Number shown") {
+            TextField("Number shown", text: $form.numberMasked, prompt: Text("••0001"))
+              .chainedField($focus, .number, order: fields)
+          }
+        } footer: {
+          Text("How the app shows this account, like ••0001. It doesn't change how SMS are matched.")
+        }
+      }
+      if let kind {
+        let copy = InstitutionSearch.copy(kind)
+        // No section header: the row's own label already says "Bank" (or "Wallet").
+        Section {
+          NavigationLink {
+            InstitutionPicker(
+              kind: kind, options: list.options(kind), state: list.state, needsLoad: list.needsLoad, retry: list.load,
+              selection: $form.bankCode
+            )
+            .onAppear { focus = nil }
+          } label: {
+            LabeledContent(copy.label) {
+              Text(InstitutionList.rowValue(code: form.bankCode, name: chosenBankName, state: list.state, kind: kind))
+            }
+          }
+        }
+      }
+      if form.canBeSpendable {
+        Section {
+          Toggle("Counts toward Safe to spend", isOn: $form.isSpendable)
+            .accessibilityIdentifier("account-counts-toward-safe-to-spend")
+            .id(Self.spendableRow)
+        } footer: {
+          Text("Money here is part of what you can spend day to day.")
+        }
+      }
+    }
+  }
+
+  /// The text fields shown for this place: only bank accounts and cards show a number.
+  private var fields: [Field] {
+    form.hasNumber ? [.name, .number] : [.name]
+  }
+
+  /// The chosen bank's name: from the list once it is read, else the one the screen knew, while the
+  /// choice is still the place's own.
+  private var chosenBankName: String? {
+    list.institution(code: form.bankCode)?.name ?? (form.bankCode == form.original.bankCode ? bankName : nil)
   }
 
   private func submit() async {
@@ -343,7 +404,8 @@ private struct AccountEditSheet: View {
   }
 }
 
-/// Adding how SMS and statements name a place: card ending, account ending, number, or payee.
+/// Adding how SMS and statements name a place: card ending, account ending, number, or payee. The
+/// endings open a number pad, so the keyboard gets Done above it (`keyboardFieldBar`).
 private struct AddAliasSheet: View {
   let kinds: [AliasKind]
   let add: (AccountAliasInput) async throws(APIError) -> String
@@ -353,6 +415,12 @@ private struct AddAliasSheet: View {
   @State private var saving = false
   @State private var added = 0
   @State private var error: APIError?
+  @FocusState private var focus: Field?
+
+  /// The sheet's one text field.
+  private enum Field: Hashable {
+    case value
+  }
 
   init(kinds: [AliasKind], add: @escaping (AccountAliasInput) async throws(APIError) -> String) {
     self.kinds = kinds
@@ -362,27 +430,29 @@ private struct AddAliasSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         if kinds.count > 1 {
           Picker("Kind", selection: $form.kind) {
             ForEach(kinds, id: \.self) { Text(AliasForm.label($0)).tag($0) }
           }
         }
         Section {
-          TextField(AliasForm.label(form.kind), text: $form.value)
-            .keyboardType(form.kind == .payeePattern || form.kind == .accountNumber ? .default : .numberPad)
-            .textInputAutocapitalization(.characters)
-            .autocorrectionDisabled()
-        } header: {
-          Text(AliasForm.label(form.kind))
+          // The label beside the field, not over it as a header (UX audit, 9 Dec 2026).
+          LabeledFieldRow(AliasForm.label(form.kind)) {
+            TextField(AliasForm.label(form.kind), text: $form.value, prompt: Text(AliasForm.prompt(form.kind)))
+              .keyboardType(form.kind == .payeePattern || form.kind == .accountNumber ? .default : .numberPad)
+              .textInputAutocapitalization(.characters)
+              .autocorrectionDisabled()
+              .chainedField($focus, .value, order: [.value])
+          }
         } footer: {
           Text(AliasForm.hint(form.kind))
         }
       }
-      .placesListBackground()
       .safeAreaInset(edge: .bottom) {
         PlacesSheetFooter(problem: problem, title: form.primaryLabel, working: saving) { Task { await submit() } }
       }
+      .keyboardFieldBar($focus, order: [.value])
       .navigationTitle("Add alias")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

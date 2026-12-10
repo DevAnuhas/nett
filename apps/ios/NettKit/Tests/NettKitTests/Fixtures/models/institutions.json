@@ -6,8 +6,7 @@
       "shortCode": "AMANA",
       "kind": "bank",
       "aliases": [],
-      "logo": null,
-      "support": "manual"
+      "logo": null
     },
     {
       "code": "boc",
@@ -15,8 +14,7 @@
       "shortCode": "BOC",
       "kind": "bank",
       "aliases": ["ceylon"],
-      "logo": "boc.png",
-      "support": "manual"
+      "logo": "boc.png"
     },
     {
       "code": "bochina",
@@ -24,8 +22,7 @@
       "shortCode": "BOCHINA",
       "kind": "bank",
       "aliases": ["china"],
-      "logo": "bochina.png",
-      "support": "manual"
+      "logo": "bochina.png"
     },
     {
       "code": "cargills",
@@ -33,8 +30,7 @@
       "shortCode": "CARGILLS",
       "kind": "bank",
       "aliases": [],
-      "logo": "cargills.png",
-      "support": "manual"
+      "logo": "cargills.png"
     },
     {
       "code": "citi",
@@ -42,8 +38,7 @@
       "shortCode": "CITI",
       "kind": "bank",
       "aliases": ["citigroup"],
-      "logo": "citi.png",
-      "support": "manual"
+      "logo": "citi.png"
     },
     {
       "code": "combank",
@@ -51,8 +46,7 @@
       "shortCode": "COMBANK",
       "kind": "bank",
       "aliases": ["commercial", "comb"],
-      "logo": "combank.png",
-      "support": "sms_and_statements"
+      "logo": "combank.png"
     },
     {
       "code": "deutsche",
@@ -60,8 +54,7 @@
       "shortCode": "DB",
       "kind": "bank",
       "aliases": [],
-      "logo": "deutsche.png",
-      "support": "manual"
+      "logo": "deutsche.png"
     },
     {
       "code": "dfcc",
@@ -69,8 +62,7 @@
       "shortCode": "DFCC",
       "kind": "bank",
       "aliases": [],
-      "logo": null,
-      "support": "manual"
+      "logo": null
     },
     {
       "code": "habib",
@@ -78,8 +70,7 @@
       "shortCode": "HBL",
       "kind": "bank",
       "aliases": [],
-      "logo": "habib.png",
-      "support": "manual"
+      "logo": "habib.png"
     },
     {
       "code": "hnb",
@@ -87,8 +78,7 @@
       "shortCode": "HNB",
       "kind": "bank",
       "aliases": ["hatton"],
-      "logo": "hnb.png",
-      "support": "manual"
+      "logo": "hnb.png"
     },
     {
       "code": "hdfc",
@@ -96,8 +86,7 @@
       "shortCode": "HDFC",
       "kind": "bank",
       "aliases": ["housing development finance"],
-      "logo": null,
-      "support": "manual"
+      "logo": null
     },
     {
       "code": "hsbc",
@@ -105,8 +94,7 @@
       "shortCode": "HSBC",
       "kind": "bank",
       "aliases": ["hongkong", "shanghai"],
-      "logo": "hsbc.png",
-      "support": "manual"
+      "logo": "hsbc.png"
     },
     {
       "code": "indianbank",
@@ -114,8 +102,7 @@
       "shortCode": "IB",
       "kind": "bank",
       "aliases": [],
-      "logo": "indianbank.png",
-      "support": "manual"
+      "logo": "indianbank.png"
     },
     {
       "code": "iob",
@@ -123,8 +110,7 @@
       "shortCode": "IOB",
       "kind": "bank",
       "aliases": [],
-      "logo": null,
-      "support": "manual"
+      "logo": null
     },
     {
       "code": "mcb",
@@ -132,8 +118,7 @@
       "shortCode": "MCB",
       "kind": "bank",
       "aliases": ["muslim commercial"],
-      "logo": "mcb.png",
-      "support": "manual"
+      "logo": "mcb.png"
     },
     {
       "code": "ndb",
@@ -141,8 +126,7 @@
       "shortCode": "NDB",
       "kind": "bank",
       "aliases": [],
-      "logo": "ndb.png",
-      "support": "manual"
+      "logo": "ndb.png"
     },
     {
       "code": "nsb",
@@ -150,8 +134,7 @@
       "shortCode": "NSB",
       "kind": "bank",
       "aliases": [],
-      "logo": "nsb.png",
-      "support": "manual"
+      "logo": "nsb.png"
     },
     {
       "code": "ntb",
@@ -159,8 +142,7 @@
       "shortCode": "NTB",
       "kind": "bank",
       "aliases": ["nations"],
-      "logo": "ntb.png",
-      "support": "manual"
+      "logo": "ntb.png"
     },
     {
       "code": "pabc",
@@ -168,8 +150,7 @@
       "shortCode": "PABC",
       "kind": "bank",
       "aliases": ["pan asia banking corporation"],
-      "logo": null,
-      "support": "manual"
+      "logo": null
     },
     {
       "code": "peoples",
@@ -177,8 +158,7 @@
       "shortCode": "PEOPLES",
       "kind": "bank",
       "aliases": ["people", "peoples"],
-      "logo": "peoples.png",
-      "support": "manual"
+      "logo": "peoples.png"
     },
     {
       "code": "psb",
@@ -186,8 +166,7 @@
       "shortCode": "PSB",
       "kind": "bank",
       "aliases": ["regional development bank", "rdb"],
-      "logo": null,
-      "support": "manual"
+      "logo": null
     },
     {
       "code": "publicbank",
@@ -195,8 +174,7 @@
       "shortCode": "PBB",
       "kind": "bank",
       "aliases": ["public bank"],
-      "logo": "publicbank.svg",
-      "support": "manual"
+      "logo": "publicbank.svg"
     },
     {
       "code": "sampath",
@@ -204,8 +182,7 @@
       "shortCode": "SAMPATH",
       "kind": "bank",
       "aliases": [],
-      "logo": "sampath.png",
-      "support": "sms_and_statements"
+      "logo": "sampath.png"
     },
     {
       "code": "sdb",
@@ -213,8 +190,7 @@
       "shortCode": "SDB",
       "kind": "bank",
       "aliases": ["sanasa"],
-      "logo": null,
-      "support": "manual"
+      "logo": null
     },
     {
       "code": "seylan",
@@ -222,8 +198,7 @@
       "shortCode": "SEYLAN",
       "kind": "bank",
       "aliases": [],
-      "logo": "seylan.png",
-      "support": "manual"
+      "logo": "seylan.png"
     },
     {
       "code": "scb",
@@ -231,8 +206,7 @@
       "shortCode": "SCB",
       "kind": "bank",
       "aliases": ["stanchart", "standard chartered bank"],
-      "logo": "scb.svg",
-      "support": "manual"
+      "logo": "scb.svg"
     },
     {
       "code": "sbi",
@@ -240,8 +214,7 @@
       "shortCode": "SBI",
       "kind": "bank",
       "aliases": [],
-      "logo": null,
-      "support": "manual"
+      "logo": null
     },
     {
       "code": "smib",
@@ -249,8 +222,7 @@
       "shortCode": "SMIB",
       "kind": "bank",
       "aliases": ["state mortgage and investment bank"],
-      "logo": null,
-      "support": "manual"
+      "logo": null
     },
     {
       "code": "unionb",
@@ -258,8 +230,7 @@
       "shortCode": "UBC",
       "kind": "bank",
       "aliases": ["union bank of colombo"],
-      "logo": null,
-      "support": "manual"
+      "logo": null
     },
     {
       "code": "genie",
@@ -267,8 +238,7 @@
       "shortCode": "GENIE",
       "kind": "wallet",
       "aliases": ["dialog", "genie"],
-      "logo": "genie.png",
-      "support": "manual"
+      "logo": "genie.png"
     },
     {
       "code": "frimi",
@@ -276,8 +246,7 @@
       "shortCode": "FRIMI",
       "kind": "wallet",
       "aliases": ["nations trust"],
-      "logo": "frimi.png",
-      "support": "manual"
+      "logo": "frimi.png"
     },
     {
       "code": "paypal",
@@ -285,8 +254,7 @@
       "shortCode": "PAYPAL",
       "kind": "wallet",
       "aliases": [],
-      "logo": "paypal.png",
-      "support": "manual"
+      "logo": "paypal.png"
     },
     {
       "code": "amex",
@@ -294,8 +262,7 @@
       "shortCode": "AMEX",
       "kind": "card",
       "aliases": ["amex"],
-      "logo": "amex.png",
-      "support": "manual"
+      "logo": "amex.png"
     },
     {
       "code": "mastercard",
@@ -303,8 +270,7 @@
       "shortCode": "MASTERCARD",
       "kind": "card",
       "aliases": ["master card"],
-      "logo": "mastercard.png",
-      "support": "manual"
+      "logo": "mastercard.png"
     },
     {
       "code": "unionpay",
@@ -312,8 +278,7 @@
       "shortCode": "UNIONPAY",
       "kind": "card",
       "aliases": ["union pay", "china unionpay", "cup"],
-      "logo": null,
-      "support": "manual"
+      "logo": null
     },
     {
       "code": "visa",
@@ -321,8 +286,7 @@
       "shortCode": "VISA",
       "kind": "card",
       "aliases": [],
-      "logo": "visa.png",
-      "support": "manual"
+      "logo": "visa.png"
     }
   ]
 }
