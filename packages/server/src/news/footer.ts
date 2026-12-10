@@ -76,9 +76,12 @@ export async function subscribeFromFooter(deps: NewsDeps, signup: FooterSignup):
     await deps.resend.sendEmail(message, { signal: AbortSignal.timeout(CONFIRMATION_SEND_TIMEOUT_MS) });
   } catch (error) {
     deps.onError?.('news confirmation', error);
-    // A refusal means Resend sent nothing: the day's count gets it back. A lost answer keeps it.
-    const release = error instanceof ResendError && error.definite;
-    await abandonFooterSignup(deps.sql, begun.pendingId, release, now);
+    // A refusal means Resend sent nothing: the signup goes and the day gets its send back. A lost
+    // answer (a timeout, a 5xx) may have sent it: the signup stays, so the link in that email still
+    // works, and the send stays counted.
+    if (error instanceof ResendError && error.definite) {
+      await abandonFooterSignup(deps.sql, begun.pendingId, now);
+    }
     return footerAnswer('unavailable');
   }
   return footerAnswer('send');

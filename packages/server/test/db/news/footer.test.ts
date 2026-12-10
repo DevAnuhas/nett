@@ -215,7 +215,7 @@ describe('news footer', () => {
     }).toStrictEqual({ sent: 3, refused: 2, emails: 4, tomorrow: 'sent' });
   });
 
-  it('gives a send Resend refused back to the day, keeps one whose answer was lost, and keeps no signup', async () => {
+  it('drops a signup Resend refused and gives its send back; keeps one whose answer was lost, and its send', async () => {
     const resend = fakeResend();
     const at = ownDay();
     const refused = own('news-refused');
@@ -232,8 +232,20 @@ describe('news footer', () => {
     }).toStrictEqual({
       answers: ['unavailable', 'unavailable'],
       counted: [0, 1],
-      pending: [[], []],
+      // The lost one may have gone: its link must still work.
+      pending: [[], [{ email: lost, confirmed: false }]],
     });
+  });
+
+  it('confirms a signup whose confirmation was sent but whose answer was lost', async () => {
+    const resend = fakeResend();
+    const at = ownDay();
+    const email = own('news-lost-confirm');
+    resend.failNext('send', resendOutage());
+    // The fake records the email before failing, as Resend may send and lose the answer.
+    const answer = await signup(resend, at, { email, ip: testIp() });
+    const confirmed = await confirm(newsDeps(resend, { now: () => at }), tokenSentTo(resend, email));
+    expect([answer, confirmed]).toStrictEqual(['unavailable', 'confirmed']);
   });
 
   it('confirms once: records the consent, makes the contact, keeps the address for the welcome; a second tap says confirmed', async () => {

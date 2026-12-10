@@ -39,15 +39,10 @@ export async function beginFooterSignup(
   return { outcome: row.outcome, pendingId: row.pending_id };
 }
 
-/** The confirmation could not be sent: the signup goes; with `release`, its send is given back. */
-export async function abandonFooterSignup(
-  sql: Sql,
-  pendingId: string,
-  release: boolean,
-  at: Date,
-): Promise<void> {
+/** Resend refused the confirmation, so it never went: the signup goes and its send is given back. */
+export async function abandonFooterSignup(sql: Sql, pendingId: string, at: Date): Promise<void> {
   if (!isUuid(pendingId)) throw new RangeError('abandonFooterSignup: invalid id');
-  await sql`select nett.news_abandon_signup(${pendingId}, ${release}, ${at})`;
+  await sql`select nett.news_abandon_signup(${pendingId}, true, ${at})`;
 }
 
 /** The confirmation's POST (nett.news_confirm): the outcome and the subscriber to sync. */

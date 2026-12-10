@@ -283,7 +283,7 @@ describe('news jobs', () => {
         const id = await subscriber(tx, { ownerId: user.userId, welcomeDue: ERA });
         const runs: string[] = [];
         for (let day = 0; day <= 8; day += 1) {
-          resend.failNext('send', resendOutage());
+          resend.failNext('send', resendRefusal());
           // oxlint-disable-next-line no-await-in-loop -- one run a day, in order
           const { counts } = await runJob(tx, jobDeps(resend), 'news.welcome', at(day * DAY + HOUR));
           runs.push(`${String(counts.failed)}/${String(counts.given_up)}`);

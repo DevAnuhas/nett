@@ -1,7 +1,8 @@
 /**
  * A Resend double for tests (no test ever uses the real key). Build one per test: it keeps contacts
  * by id as Resend does (one per address), records every call and every email, and fails a call
- * when the test queued a failure for it. It refuses what the real adapter refuses (a malformed
+ * when the test queued a failure for it (a send's refusal sends nothing; a send's other failures
+ * lose the answer after the email went). It refuses what the real adapter refuses (a malformed
  * contact id, an idempotency key out of range), so a test cannot pass with a call production would
  * never make.
  */
@@ -107,12 +108,16 @@ export function fakeResend(): FakeResend {
         throw new RangeError('Resend: the idempotency key must be 1 to 256 characters');
       }
       calls.push(`send ${email.idempotencyKey}`);
-      fail('send');
+      // A refusal sends nothing; any other failure is an answer lost after the email may have gone,
+      // so it is recorded as sent, then the failure is thrown (as Resend can).
+      const failure = failures.send.shift();
+      if (failure?.definite === true) throw failure;
       // Resend keeps a key 24 hours: the same key never sends twice.
       if (!sentKeys.has(email.idempotencyKey)) {
         sentKeys.add(email.idempotencyKey);
         sent.push(email);
       }
+      if (failure !== undefined) throw failure;
       return { id: crypto.randomUUID() };
     },
   };
