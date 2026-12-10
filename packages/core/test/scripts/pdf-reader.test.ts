@@ -5,7 +5,12 @@
  * reported with the chain that gets there, as the web's in-process reader was.
  */
 import { describe, expect, it } from 'vitest';
-import { forbiddenReaches, importsOf, resolveImport } from '../../../../scripts/lib/import-graph.ts';
+import {
+  forbiddenReaches,
+  importsOf,
+  resolveImport,
+  unfollowableImports,
+} from '../../../../scripts/lib/import-graph.ts';
 
 const ALIASES = {
   '@/': 'apps/web/src/',
@@ -55,10 +60,46 @@ describe('importsOf, lazily', () => {
       'const one = await import(`unpdf`);',
       "const two = await import('pdfjs-dist', { with: { type: 'json' } });",
       'const three = await import(`./pdf.ts`);',
-      // A template that builds its path can't be followed: it is left out, never guessed.
+      // A template that builds its path can't be followed: never guessed (unfollowableImports reports it).
       `const four = await import(\`./\${name}.ts\`);`,
     ].join('\n');
     expect(importsOf(source).toSorted()).toStrictEqual(['./pdf.ts', 'pdfjs-dist', 'unpdf']);
+  });
+
+  it('reads a quoted path with a $ in it, and a template with a $ that starts nothing', () => {
+    const source = [
+      "const a = await import('./a$b.ts');",
+      'const c = await import("./c$d.ts");',
+      'const e = await import(`./e$f.ts`);',
+    ].join('\n');
+    expect(importsOf(source).toSorted()).toStrictEqual(['./a$b.ts', './c$d.ts', './e$f.ts']);
+  });
+});
+
+describe('unfollowableImports', () => {
+  it('reports every dynamic import whose path is not one literal, as written', () => {
+    const source = [
+      "const a = await import(/* a note */ './a.ts');",
+      "const b = await import('./b' + suffix);",
+      `const c = await import(\`./\${name}.ts\`);`,
+      'const d = await import(name);',
+    ].join('\n');
+    expect(unfollowableImports(source)).toStrictEqual([
+      "import(/* a note */ './a.ts');",
+      "import('./b' + suffix);",
+      `import(\`./\${name}.ts\`);`,
+      'import(name);',
+    ]);
+  });
+
+  it('leaves literal imports, a method named import, import.meta and prose alone', () => {
+    const source = [
+      "const a = await import('./a.ts', { with: { type: 'json' } });",
+      'const b = loader.import(name);',
+      'const c = import.meta.url;',
+      '// The reconciled import (its own id and status) answers.',
+    ].join('\n');
+    expect(unfollowableImports(source)).toStrictEqual([]);
   });
 
   it('follows a core file’s lazy import of the reader', () => {
@@ -77,6 +118,7 @@ describe('importsOf, lazily', () => {
           'packages/core/src/formats/lazy.ts',
           'packages/core/src/formats/read-pdf.ts',
         ],
+        unfollowable: null,
       },
     ]);
   });
@@ -118,6 +160,7 @@ describe('forbiddenReaches', () => {
           'apps/web/src/lib/submit.ts',
           'packages/core/src/formats/read-pdf.ts',
         ],
+        unfollowable: null,
       },
     ]);
   });
@@ -127,7 +170,27 @@ describe('forbiddenReaches', () => {
     expect(
       forbiddenReaches(['supabase/functions/app/index.ts'], { aliases: ALIASES, read, forbidden: FORBIDDEN }),
     ).toStrictEqual([
-      { root: 'supabase/functions/app/index.ts', chain: ['supabase/functions/app/index.ts', 'unpdf/pdfjs'] },
+      {
+        root: 'supabase/functions/app/index.ts',
+        chain: ['supabase/functions/app/index.ts', 'unpdf/pdfjs'],
+        unfollowable: null,
+      },
+    ]);
+  });
+
+  it('reports a root that reaches a dynamic import it can’t follow, which could reach anything', () => {
+    const read = repo({
+      'apps/web/src/app/page.tsx': "import { load } from '@/lib/load';",
+      'apps/web/src/lib/load.ts': "export const load = async (name: string) => import('./' + name);",
+    });
+    expect(
+      forbiddenReaches(['apps/web/src/app/page.tsx'], { aliases: ALIASES, read, forbidden: FORBIDDEN }),
+    ).toStrictEqual([
+      {
+        root: 'apps/web/src/app/page.tsx',
+        chain: ['apps/web/src/app/page.tsx', 'apps/web/src/lib/load.ts'],
+        unfollowable: "import('./' + name);",
+      },
     ]);
   });
 

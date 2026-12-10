@@ -2,7 +2,8 @@
  * Fails when PDF.js could run anywhere but the PDF function (docs/learned-formats.md §7.1, D-135):
  * no web source and no other Edge Function may reach `read-pdf.ts`, `pdf.ts`, `unpdf` or
  * `pdfjs-dist` at runtime. A hostile PDF parsed in the web server or a shared function would hold
- * a process other people's requests use. The bundle script checks the functions' bundles too.
+ * a process other people's requests use. A dynamic import whose path is not one literal could load
+ * anything, so it fails too. The bundle script checks the functions' bundles as well.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { edgeFunctions, PDF_FUNCTION } from '../lib/functions.ts';
@@ -64,8 +65,12 @@ const reaches = forbiddenReaches([...webSources(), ...functionRoots()], {
   read,
   forbidden: FORBIDDEN,
 });
-for (const { chain } of reaches) {
-  process.stderr.write(`PDF.js reachable outside ${PDF_FUNCTION}: ${chain.join(' → ')}\n`);
+for (const { chain, unfollowable } of reaches) {
+  process.stderr.write(
+    unfollowable === null
+      ? `PDF.js reachable outside ${PDF_FUNCTION}: ${chain.join(' → ')}\n`
+      : `a dynamic import the guard can't follow (write its path as one literal): ${chain.join(' → ')}: ${unfollowable}\n`,
+  );
 }
 if (reaches.length > 0) {
   process.exitCode = 1;

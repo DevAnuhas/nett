@@ -2,24 +2,47 @@
  * Who can reach what at runtime (scripts/ci/pdf-reader.ts): a file's runtime imports, resolved the
  * way the repo resolves them (relative paths, the web's `@/` alias and the `@nett/*` packages),
  * followed from a set of roots. Type-only imports are left out: they leave nothing at runtime. A
- * small scanner rather than a bundler, so the guard runs the same in Node and bun; it reads more
- * than it must (a comment that looks like an import is followed too), never less. Pure: files are
- * read through `read`.
+ * dynamic import whose path is not one literal can't be followed, so it is reported, never
+ * skipped. A small scanner rather than a bundler, so the guard runs the same in Node and bun; it
+ * reads more than it must (a comment that looks like an import counts too), never less. Pure:
+ * files are read through `read`.
  */
 
 /** `import … from 'x'`, `import 'x'`, `export … from 'x'`, but not `import type` or `export type`. */
 const STATIC = /(?:^|[\s;])(?:import|export)\s+(?!type\s)(?:[^'";]*?\sfrom\s*)?['"](?<path>[^'"\n]+)['"]/gu;
 /**
- * `import('x')`, `` import(`x`) `` (a template with no `${`), and either with options after it
- * (`import('x', { with: … })`). A template that builds its path can't be followed and is left out.
+ * Every dynamic import as it opens: `import(`, as the formatter writes it (`bun run fmt:check` holds
+ * every source to that), so prose like "the import (its id)" is no import. Not a method named
+ * import (`loader.import(`).
  */
-const DYNAMIC = /\bimport\(\s*(?<quote>['"`])(?<path>(?:(?!\k<quote>)[^\n$])+)\k<quote>\s*[,)]/gu;
+const ANY_DYNAMIC = /(?<![\w$.])import\(/gu;
+/**
+ * A dynamic import of one literal path: `import('x')`, `import("x")` or `` import(`x`) `` (a
+ * template with no `${`; a `$` in a quoted path is just a character), with options after it or not
+ * (`import('x', { with: … })`).
+ */
+const DYNAMIC =
+  /(?<![\w$.])import\(\s*(?:'(?<single>[^'\n]+)'|"(?<double>[^"\n]+)"|`(?<template>(?:(?!\$\{)[^`\n])+)`)\s*[,)]/gu;
 
-/** The specifiers a source file imports at runtime. */
+/** The specifiers a source file imports at runtime (unfollowableImports lists what this can't read). */
 export function importsOf(source: string): string[] {
-  return [...source.matchAll(STATIC), ...source.matchAll(DYNAMIC)].flatMap((m) =>
-    m.groups?.path === undefined ? [] : [m.groups.path],
+  const statics = [...source.matchAll(STATIC)].map((m) => m.groups?.path);
+  const dynamics = [...source.matchAll(DYNAMIC)].map(
+    (m) => m.groups?.single ?? m.groups?.double ?? m.groups?.template,
   );
+  return [...statics, ...dynamics].filter((path): path is string => path !== undefined);
+}
+
+/**
+ * Each dynamic import whose path is not one literal (`import(name)`, `import('./a' + b)`, a
+ * template with `${`, a comment before the path), from `import` to the end of its line: the guard
+ * can't tell what it loads, so it must fail rather than skip it.
+ */
+export function unfollowableImports(source: string): string[] {
+  const literal = new Set([...source.matchAll(DYNAMIC)].map((m) => m.index));
+  return [...source.matchAll(ANY_DYNAMIC)]
+    .filter((m) => !literal.has(m.index))
+    .map((m) => (source.slice(m.index).split('\n')[0] ?? '').trim());
 }
 
 /** Where a specifier prefix points, relative to the repo root (`@nett/core/` → `packages/core/src/`). */
@@ -69,10 +92,15 @@ export interface Forbidden {
   packages: readonly string[];
 }
 
-/** One way a root reaches something forbidden: the chain of files, the forbidden thing last. */
+/**
+ * One way a root reaches something forbidden: the chain of files, the forbidden thing last. Or one
+ * way it may: the chain to a file with a dynamic import the guard can't follow, and that import.
+ */
 export interface Reach {
   root: string;
   chain: string[];
+  /** The import that can't be followed, as written; null when the chain ends at what is forbidden. */
+  unfollowable: string | null;
 }
 
 function forbiddenPackage(name: string, packages: readonly string[]): boolean {
@@ -80,8 +108,8 @@ function forbiddenPackage(name: string, packages: readonly string[]): boolean {
 }
 
 /**
- * Every root that reaches a forbidden file or package, with the first chain found (breadth first,
- * so the shortest). Each file is read once.
+ * Every root that reaches a forbidden file or package, or a dynamic import it can't follow, with
+ * the first chain found (breadth first, so the shortest). Each file is read once.
  */
 export function forbiddenReaches(
   roots: readonly string[],
@@ -92,30 +120,36 @@ export function forbiddenReaches(
   for (const root of roots) {
     const seen = new Map<string, string | null>([[root, null]]);
     const queue = [root];
-    let hit: string[] | null = null;
+    let hit: Reach | null = null;
     for (let i = 0; i < queue.length && hit === null; i += 1) {
       const file = queue[i] ?? '';
-      for (const specifier of importsOf(ctx.read(file) ?? '')) {
+      const source = ctx.read(file) ?? '';
+      const chainTo = (end: string | null): string[] => {
+        const chain = end === null ? [] : [end];
+        for (let at: string | null = file; at !== null; at = seen.get(at) ?? null) chain.unshift(at);
+        return chain;
+      };
+      const [unfollowable] = unfollowableImports(source);
+      if (unfollowable !== undefined) {
+        hit = { root, chain: chainTo(null), unfollowable };
+        break;
+      }
+      for (const specifier of importsOf(source)) {
         const target = resolveImport(specifier, file, { aliases: ctx.aliases, exists });
-        const chainTo = (end: string): string[] => {
-          const chain = [end];
-          for (let at: string | null = file; at !== null; at = seen.get(at) ?? null) chain.unshift(at);
-          return chain;
-        };
         if (target.kind === 'package' && forbiddenPackage(target.name, ctx.forbidden.packages)) {
-          hit = chainTo(target.name);
+          hit = { root, chain: chainTo(target.name), unfollowable: null };
           break;
         }
         if (target.kind !== 'file' || seen.has(target.path)) continue;
         seen.set(target.path, file);
         if (ctx.forbidden.files.has(target.path)) {
-          hit = chainTo(target.path);
+          hit = { root, chain: chainTo(target.path), unfollowable: null };
           break;
         }
         queue.push(target.path);
       }
     }
-    if (hit !== null) reaches.push({ root, chain: hit });
+    if (hit !== null) reaches.push(hit);
   }
   return reaches;
 }
