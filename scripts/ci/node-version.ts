@@ -111,19 +111,36 @@ async function main(): Promise<number> {
   return problems.length === 0 ? 0 : 1;
 }
 
-// Typed boolean, but undefined at run time on the Nodes that predate it (see isEntry).
-if (isEntry(import.meta.main, import.meta.url, process.argv[1])) {
+/**
+ * Runs `check` when `entry` says this module is the file Node was asked to run, and returns its exit
+ * code; undefined when the module was only imported. Fails closed, with the annotation, on any
+ * failure: in the check (a file it cannot read), and in deciding whether to run it (isEntry's realpath
+ * throws for a path it cannot resolve), which would otherwise end the step in a bare stack trace.
+ */
+export async function runIfEntry(
+  entry: () => boolean,
+  check: () => Promise<number>,
+  out: (line: string) => void,
+): Promise<number | undefined> {
   try {
-    // oxlint-disable-next-line node/no-top-level-await -- a CLI entrypoint, never loaded with require()
-    process.exitCode = await main();
+    if (!entry()) return undefined;
+    return await check();
   } catch (error) {
-    // Fail closed: a check that cannot read its files must not pass.
-    write(
+    out(
       errorAnnotation(
         ANNOTATION_TITLE,
         `could not check: ${error instanceof Error ? error.message : String(error)}`,
       ),
     );
-    process.exitCode = 1;
+    return 1;
   }
 }
+
+// oxlint-disable-next-line node/no-top-level-await -- a CLI entrypoint, never loaded with require()
+const code = await runIfEntry(
+  // Typed boolean, but undefined at run time on the Nodes that predate it (see isEntry).
+  () => isEntry(import.meta.main, import.meta.url, process.argv[1]),
+  main,
+  write,
+);
+if (code !== undefined) process.exitCode = code;

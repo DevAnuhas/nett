@@ -4,10 +4,16 @@
  */
 // oxlint-disable-next-line import/no-nodejs-modules -- reads the repo's own .nvmrc and package.json
 import { readFileSync } from 'node:fs';
+// oxlint-disable-next-line import/no-nodejs-modules -- a real directory symlink on disk, for isEntry's own realpath
+import { mkdir, mkdtemp, realpath as realPathOnDisk, rm, symlink, writeFile } from 'node:fs/promises';
+// oxlint-disable-next-line import/no-nodejs-modules -- the temp directory the symlink lives in
+import { tmpdir } from 'node:os';
+// oxlint-disable-next-line import/no-nodejs-modules -- builds the paths Node would be given
+import path from 'node:path';
 // oxlint-disable-next-line import/no-nodejs-modules -- builds a file URL the way Node gives a module one
 import { pathToFileURL } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { enginesNode, isEntry, nodeProblems } from '../../../../scripts/ci/node-version.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { enginesNode, isEntry, nodeProblems, runIfEntry } from '../../../../scripts/ci/node-version.ts';
 
 const PINNED = { engines: '>=24', pin: '24.22.3', running: '24.22.3', ci: true };
 
@@ -134,5 +140,128 @@ describe('isEntry', () => {
         }),
       ).toThrow('ENOENT');
     });
+  });
+});
+
+describe('isEntry on disk, with its own realpath', () => {
+  // dir/real/node-version.ts and dir/real/other.ts, and dir/link → dir/real. On macOS the temp
+  // directory itself sits behind a symlink too (/var → /private/var).
+  let dir = '';
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'nett-node-version-'));
+    await mkdir(path.join(dir, 'real'));
+    await writeFile(path.join(dir, 'real', 'node-version.ts'), '');
+    await writeFile(path.join(dir, 'real', 'other.ts'), '');
+    await symlink(path.join(dir, 'real'), path.join(dir, 'link'), 'dir');
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  /** The module's URL as Node gives it: its real path, symlinks resolved. */
+  async function moduleUrl(): Promise<string> {
+    return pathToFileURL(await realPathOnDisk(path.join(dir, 'real', 'node-version.ts'))).href;
+  }
+
+  it('runs the check for this file given through a symlinked directory, or by its unresolved path', async () => {
+    const url = await moduleUrl();
+    expect([
+      isEntry(undefined, url, path.join(dir, 'link', 'node-version.ts')),
+      isEntry(undefined, url, path.join(dir, 'real', 'node-version.ts')),
+    ]).toStrictEqual([true, true]);
+  });
+
+  it('does not run it for another file behind the same symlink', async () => {
+    expect(isEntry(undefined, await moduleUrl(), path.join(dir, 'link', 'other.ts'))).toBe(false);
+  });
+
+  it('throws for a script that is not there, rather than deciding', async () => {
+    const url = await moduleUrl();
+    expect(() => isEntry(undefined, url, path.join(dir, 'link', 'gone.ts'))).toThrow('ENOENT');
+  });
+});
+
+/** runIfEntry with a check that notes it ran, and the lines it writes. */
+async function run(entry: () => boolean, check: () => Promise<number>) {
+  const lines: string[] = [];
+  let checked = false;
+  const code = await runIfEntry(
+    entry,
+    async () => {
+      checked = true;
+      return check();
+    },
+    (line) => {
+      lines.push(line);
+    },
+  );
+  return { code, lines, checked };
+}
+
+describe('runIfEntry', () => {
+  const ENOENT = "ENOENT: no such file or directory, realpath '/repo/gone.ts'";
+
+  it('annotates a failure to decide whether to run, and fails, without running the check', async () => {
+    const result = await run(
+      () => {
+        throw new Error(ENOENT);
+      },
+      async () => 0,
+    );
+    expect(result).toStrictEqual({
+      code: 1,
+      lines: [`::error title=Node version::could not check: ${ENOENT}`],
+      checked: false,
+    });
+  });
+
+  it('annotates a failure in the check, and fails', async () => {
+    const result = await run(
+      () => true,
+      async () => {
+        throw new Error('Unexpected end of JSON input');
+      },
+    );
+    expect(result).toStrictEqual({
+      code: 1,
+      lines: ['::error title=Node version::could not check: Unexpected end of JSON input'],
+      checked: true,
+    });
+  });
+
+  it('annotates what was thrown when it is not an Error', async () => {
+    const result = await run(
+      () => {
+        // oxlint-disable-next-line no-throw-literal, typescript/only-throw-error -- what a dependency could throw
+        throw 'stopped';
+      },
+      async () => 0,
+    );
+    expect(result.lines).toStrictEqual(['::error title=Node version::could not check: stopped']);
+  });
+
+  it('does nothing when the module was only imported', async () => {
+    await expect(
+      run(
+        () => false,
+        async () => 0,
+      ),
+    ).resolves.toStrictEqual({
+      code: undefined,
+      lines: [],
+      checked: false,
+    });
+  });
+
+  it("returns the check's own exit code", async () => {
+    const passed = await run(
+      () => true,
+      async () => 0,
+    );
+    const failed = await run(
+      () => true,
+      async () => 1,
+    );
+    expect([passed.code, failed.code]).toStrictEqual([0, 1]);
   });
 });
