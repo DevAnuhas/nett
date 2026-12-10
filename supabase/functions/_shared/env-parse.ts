@@ -18,10 +18,23 @@ export interface FunctionEnv {
   NETT_DB_URL: string;
   /** Injected by Supabase: the project URL as seen from inside the function runtime. */
   SUPABASE_URL: string;
-  /** Secret API key for Storage (`supabase secrets set`), else the legacy service key. Null: no storage. */
+  /**
+   * The key for Storage: SUPABASE_SECRET_KEY should the runtime have one by that name, else the
+   * legacy SUPABASE_SERVICE_ROLE_KEY Supabase injects. Null: no storage.
+   */
   storageKey: string | null;
   /** The default service credential injected by the project, for the model metadata probe. */
   modelCheckKey: string | null;
+  /**
+   * Every secret key of the project this function holds, each trimmed, never blank: every entry of
+   * the injected SUPABASE_SECRET_KEYS, the legacy SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_SECRET_KEY
+   * should the runtime have one by that name (no one can set it: Supabase refuses secrets named
+   * SUPABASE_*, and the CLI leaves them out of env files). A key that looks public is dropped,
+   * whatever variable it came in (looksPublic). The PDF function accepts a key derived from any of
+   * them (statement-files-key.ts), so the web's secret key, whichever of the project's it is, and
+   * the app's and MCP's storage key all match.
+   */
+  projectSecretKeys: string[];
   /** Public URL of the web app (links in tool results). */
   NETT_APP_URL: string | null;
   /** Public URL of this MCP function; default `<public Supabase URL>/functions/v1/mcp`. */
@@ -66,6 +79,44 @@ export interface ParsedFunctionEnv {
 
 /** What env.ts logs when DEMO_USER_EMAIL is set but is not an address. */
 export const DEMO_EMAIL_INVALID_WARNING = 'DEMO_USER_EMAIL is not a valid address; the demo is off';
+
+/** Every key in a JSON object of named keys (SUPABASE_SECRET_KEYS), trimmed and never blank. */
+function everyProjectKey(source: string | null): string[] {
+  if (source === null) return [];
+  try {
+    const keys: unknown = JSON.parse(source);
+    if (typeof keys !== 'object' || keys === null || Array.isArray(keys)) return [];
+    return Object.values(keys).flatMap((key: unknown) =>
+      typeof key === 'string' && key.trim() !== '' ? [key.trim()] : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** The `role` a JWT's payload claims, or null when the text is no JWT. Unverified: only to drop. */
+function jwtRole(token: string): string | null {
+  const [, payload, ...rest] = token.split('.');
+  if (payload === undefined || rest.length !== 1) return null;
+  try {
+    const base64 = payload.replaceAll('-', '+').replaceAll('_', '/');
+    const claims: unknown = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
+    const role: unknown =
+      typeof claims === 'object' && claims !== null ? Reflect.get(claims, 'role') : undefined;
+    return typeof role === 'string' ? role : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a key is one anyone may hold: a publishable key (`sb_publishable_…`) or a JWT whose role
+ * is `anon` (the legacy anon key). A key derived from one must never open the PDF function, so it
+ * is dropped from the project's secret keys even if a setting puts it among them.
+ */
+export function looksPublic(key: string): boolean {
+  return key.startsWith('sb_publishable_') || jwtRole(key) === 'anon';
+}
 
 function defaultProjectKey(source: string | null): string | null {
   if (source === null) return null;
@@ -180,6 +231,12 @@ export function parseFunctionEnv(get: (name: string) => string | undefined): Par
     SUPABASE_URL: requireVar('SUPABASE_URL', isUrl),
     storageKey,
     modelCheckKey: defaultProjectKey(read('SUPABASE_SECRET_KEYS')) ?? storageKey,
+    projectSecretKeys: [
+      ...new Set([
+        ...everyProjectKey(read('SUPABASE_SECRET_KEYS')),
+        ...[read('SUPABASE_SERVICE_ROLE_KEY'), read('SUPABASE_SECRET_KEY')].filter((k) => k !== null),
+      ]),
+    ].filter((key) => !looksPublic(key)),
     NETT_APP_URL: optionalUrl('NETT_APP_URL'),
     NETT_MCP_URL: optionalUrl('NETT_MCP_URL'),
     NETT_PUBLIC_SUPABASE_URL: optionalUrl('NETT_PUBLIC_SUPABASE_URL'),

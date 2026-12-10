@@ -4,6 +4,7 @@
  */
 import { billing, createDb, createSupabaseBlobStore, openAiPorts, registerBlobStore } from '@nett/server';
 import { createNettMcpHandler, supabaseOAuth } from '@nett/mcp';
+import { statementFilesReader } from '@nett/server/platform/statement-files-client.ts';
 import { functionEnv } from '../_shared/env.ts';
 
 const env = functionEnv();
@@ -28,6 +29,8 @@ Deno.serve(
     aiPorts: billing.aiPortsUnderBilling(openAiPorts(env.OPENAI_API_KEY), env.NETT_BILLING_ENFORCE),
     // NETT_BILLING_ENFORCE=on: every tool call needs a subscription (docs/billing.md §4). Off by default.
     requireSubscription: env.NETT_BILLING_ENFORCE,
+    // PDFs are read by the PDF function (statement-files), never here (D-135).
+    readPdf: statementFilesReader(env.SUPABASE_URL, env.storageKey),
     onSessionCheckError: (error) => {
       // Never the request: only why the database could not say whether an OAuth token's session is
       // live (the client got a 503). The platform collects stderr, as for the app function.

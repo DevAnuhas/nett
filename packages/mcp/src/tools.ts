@@ -5,7 +5,7 @@
  * real modules (`defaultUseCases`).
  */
 import type { z } from 'zod';
-import { accounts, ai, entries, goals, imports, planning, review, transactions } from '@nett/server';
+import { accounts, ai, entries, formats, goals, imports, planning, review, transactions } from '@nett/server';
 import {
   applyBankFeed,
   getBankFeedStatus,
@@ -13,8 +13,10 @@ import {
   previewBankFeed,
 } from '@nett/server/bank-feed.ts';
 import type { Actor, AiPorts, Ctx, Sql } from '@nett/server';
+import type { PdfReader } from '@nett/server/formats/upload.ts';
 import type { AccountKind, QuestionAnswer } from '@nett/core/types.ts';
 import { decodeBase64 } from './base64.ts';
+import { importForAgent, MAX_FILE_BYTES } from './import-statement.ts';
 import { setPlanInput } from './plan-input.ts';
 import { TOOL_SCOPES, inputSchemas } from './schemas.ts';
 import type { ToolName } from './schemas.ts';
@@ -25,7 +27,8 @@ export interface UseCases {
   planning: Pick<typeof planning, 'getSpending' | 'getSafeToSpend' | 'setPlan'>;
   review: Pick<typeof review, 'getReviewQueue' | 'answerQuestion' | 'answerGroup' | 'addRule' | 'undoRule'>;
   goals: Pick<typeof goals, 'getGoals' | 'getHoldings'>;
-  imports: Pick<typeof imports, 'getImportStatus' | 'getImport' | 'importStatement'>;
+  imports: Pick<typeof imports, 'getImportStatus' | 'getImport'>;
+  formats: Pick<typeof formats, 'submitStatement'>;
   bankFeed: {
     applyBankFeed: typeof applyBankFeed;
     getBankFeedStatus: typeof getBankFeedStatus;
@@ -51,6 +54,7 @@ export const defaultUseCases: UseCases = {
   review,
   goals,
   imports,
+  formats,
   bankFeed: { applyBankFeed, getBankFeedStatus, listBankFeedHolds, previewBankFeed },
   entries,
   ai,
@@ -71,13 +75,16 @@ export type ToolOutput = Record<string, unknown>;
 /**
  * What a tool that audits itself is given instead of a transaction: Explain and Answer call OpenAI
  * for up to about 15 s, so no transaction may stay open around them, and `audited` would retry the
- * call (docs/ai.md §10.4). They write their own one audit row under `mcp.<tool>`.
+ * call (docs/ai.md §10.4). They write their own one audit row under `mcp.<tool>`. Import reads a
+ * PDF through the PDF function, also outside any transaction (import-statement.ts).
  */
 export interface OwnCall {
   sql: Sql;
   actor: Actor;
   /** The model, or null when the function has no OPENAI_API_KEY (the gate then answers off). */
   ports: AiPorts | null;
+  /** Reads a PDF: the PDF function (statement-files-client.ts), in-process in tests. */
+  readPdf: PdfReader;
   now?: Date;
 }
 
@@ -103,9 +110,6 @@ export interface OwnToolDef<N extends ToolName> extends ToolBase<N> {
 }
 
 export type ToolDef<N extends ToolName> = CtxToolDef<N> | OwnToolDef<N>;
-
-/** Max decoded size of files sent through MCP (base64 is limited to 7,000,000 chars by the schema). */
-const MAX_FILE_BYTES = 5_250_000;
 
 const MIME_BY_EXTENSION: Record<string, string> = {
   csv: 'text/csv',
@@ -139,7 +143,7 @@ function countOf(output: ToolOutput, key: string): number {
 const NAMED_KINDS: readonly AccountKind[] = ['expense', 'income', 'person'];
 
 /** The tools that audit themselves (OwnCall); every other tool runs inside `audited`. */
-type OwnTools = 'explain_question' | 'answer_proposal';
+type OwnTools = 'explain_question' | 'answer_proposal' | 'import_statement';
 
 type Registry = { [N in ToolName]: N extends OwnTools ? OwnToolDef<N> : CtxToolDef<N> };
 
@@ -306,14 +310,12 @@ export const TOOLS: Registry = {
     name: 'import_statement',
     scope: TOOL_SCOPES.import_statement,
     input: effectiveSchemas.import_statement,
-    run: async (ctx, input, uc) => ({
-      import: await uc.imports.importStatement(ctx, {
-        fileName: input.fileName,
-        bytes: decodeBase64(input.contentBase64, MAX_FILE_BYTES),
-        mimeType: input.mimeType ?? guessStatementMime(input.fileName),
-        accountId: input.accountId,
-        via: 'mcp',
-      }),
+    runOwn: async (call, input, uc) => ({
+      import: await importForAgent(
+        call,
+        { ...input, mimeType: input.mimeType ?? guessStatementMime(input.fileName) },
+        uc.formats.submitStatement,
+      ),
     }),
     target: (output) => idOf(output, 'import', 'statement_import'),
   },

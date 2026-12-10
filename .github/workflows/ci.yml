@@ -36,6 +36,13 @@ jobs:
       # The owner's rule (4 Dec 2026): "Nett" wherever a person reads the name; identifiers stay lowercase.
       - name: Product name (scripts/ci/product-name.ts)
         run: bun scripts/ci/product-name.ts
+      # Every Edge Function is listed once (config.jsonc) and bundled, checked, deployed and served
+      # from that list, so a new function can't be served from a bundle nobody built.
+      - name: Edge Functions from one list (scripts/ci/edge-functions.ts)
+        run: bun scripts/ci/edge-functions.ts
+      # A hostile PDF must never be parsed in the web server or a shared function (D-135).
+      - name: PDF.js only in the PDF function (scripts/ci/pdf-reader.ts)
+        run: bun scripts/ci/pdf-reader.ts
       - name: Sender vectors match core normalizeSender (D-132)
         run: bun scripts/export-sender-vectors.ts --check
       - name: Next route types (type-aware lint reads PageProps/LayoutProps)
@@ -58,6 +65,14 @@ jobs:
         run: bun run typecheck
       - name: Edge functions (deno check)
         run: bun run deno:types && bun run check:functions
+      # The PDF reader must cut the same cells in Deno as in Node, its byte scan must answer within a
+      # small heap, and learning must refuse first with the switch off in the app API's runtime too
+      # (docs/learned-formats.md §7.1, §10).
+      - name: Deno (PDF golden sheets, scan memory, learning off)
+        run: bun run test:deno
+      # unpdf switches to pdfjs-dist's fonts and decoders in Node when it is installed (D-135).
+      - name: No pdfjs-dist installed (scripts/ci/no-pdfjs-dist.ts)
+        run: bun scripts/ci/no-pdfjs-dist.ts
       - name: Budget (90 s)
         run: e=$(( $(date +%s) - JOB_START )); echo "job took ${e}s"; test "$e" -le 90
 

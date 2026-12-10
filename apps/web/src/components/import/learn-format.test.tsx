@@ -4,10 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LEARNING_SENT } from '@nett/core/ai-disclosure.ts';
 import type { ImportStep, LearnStep } from '@/lib/actions/imports';
 import type { ActionResult } from '@/lib/data/result';
+import type { StatementFiles } from '@/lib/import/statement-file';
 import { deferred } from '@/lib/testing/deferred';
 import { afterSheetTest, stubViewport } from '@/lib/testing/sheet';
 import { LearnFormat } from './learn-format';
 import { StatementDropzone } from './statement-dropzone';
+
+/** The picker as it is while PDFs aren't read (no learning, no saved PDF layout). */
+const SPREADSHEETS_ONLY: StatementFiles = Object.freeze({ pdf: false });
 
 const ACCOUNT = { id: '00000000-0000-4000-8000-000000000001', name: 'Sample savings' };
 const OTHER = { id: '00000000-0000-4000-8000-000000000002', name: 'Sample card' };
@@ -35,7 +39,7 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
   });
 
   it('says what goes to OpenAI in the disclosure’s own words', () => {
-    render(<LearnFormat file={statementFile()} offer={ONE} onCancel={vi.fn<() => void>()} />);
+    render(<LearnFormat password={null} file={statementFile()} offer={ONE} onCancel={vi.fn<() => void>()} />);
     expect(screen.getByRole('heading', { name: 'Nett hasn’t read this layout before' })).toBeDefined();
     expect(screen.getByText(LEARNING_SENT.statements)).toBeDefined();
   });
@@ -45,6 +49,7 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
     const learnAction = vi.fn<LearnAction>(async () => run.promise);
     render(
       <LearnFormat
+        password={null}
         file={statementFile()}
         offer={ONE}
         onCancel={vi.fn<() => void>()}
@@ -74,6 +79,7 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
     const learnAction = vi.fn<LearnAction>(async () => ({ ok: true, data: { chooseDates: true } }));
     render(
       <LearnFormat
+        password={null}
         file={statementFile()}
         offer={AGAIN}
         onCancel={vi.fn<() => void>()}
@@ -91,6 +97,7 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
     const learnAction = vi.fn<LearnAction>(async () => ({ ok: true, data: { chooseDates: true } }));
     render(
       <LearnFormat
+        password={null}
         file={statementFile()}
         offer={ONE}
         onCancel={vi.fn<() => void>()}
@@ -114,6 +121,7 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
       .mockResolvedValue({ ok: true, data: { chooseOwed: { question } } });
     render(
       <LearnFormat
+        password={null}
         file={statementFile()}
         offer={ONE}
         onCancel={vi.fn<() => void>()}
@@ -132,6 +140,7 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
     const learnAction = vi.fn<LearnAction>(async () => ({ ok: true, data: { chooseDates: true } }));
     render(
       <LearnFormat
+        password={null}
         file={statementFile()}
         offer={ONE}
         onCancel={vi.fn<() => void>()}
@@ -145,11 +154,11 @@ describe('<LearnFormat> (a layout Nett has not read: learn it once, D-131)', () 
   });
 
   it('waits for the account when there are several, and asks for one when there is none', () => {
-    render(<LearnFormat file={statementFile()} offer={TWO} onCancel={vi.fn<() => void>()} />);
+    render(<LearnFormat password={null} file={statementFile()} offer={TWO} onCancel={vi.fn<() => void>()} />);
     expect(screen.getByRole('button', { name: 'Learn this layout' }).hasAttribute('disabled')).toBe(true);
     cleanup();
     const onCancel = vi.fn<() => void>();
-    render(<LearnFormat file={statementFile()} offer={NONE} onCancel={onCancel} />);
+    render(<LearnFormat password={null} file={statementFile()} offer={NONE} onCancel={onCancel} />);
     expect(screen.getByText(/Add the account this statement is for in Settings/u)).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Choose another file' }));
     expect(onCancel).toHaveBeenCalledWith(expect.anything());
@@ -167,7 +176,14 @@ describe('<StatementDropzone> with a step', () => {
       data: { learn: ONE },
     }));
     const onStep = vi.fn<(file: File, step: ImportStep) => void>();
-    render(<StatementDropzone initialProblem={null} importAction={importAction} onStep={onStep} />);
+    render(
+      <StatementDropzone
+        files={SPREADSHEETS_ONLY}
+        initialProblem={null}
+        importAction={importAction}
+        onStep={onStep}
+      />,
+    );
     await act(async () => {
       fireEvent.change(screen.getByLabelText('Statement file'), { target: { files: [statementFile()] } });
     });

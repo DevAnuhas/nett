@@ -11,7 +11,7 @@ import { isKnownCurrency } from '../money.ts';
 import { isOtp, withoutCodeFooters } from '../parsers/otp.ts';
 import { asciiDigits, digitsIn, isCodeLength } from '../parsers/shared/digits.ts';
 import { cleanText } from '../parsers/shared/text.ts';
-import { isDateName } from './sample.ts';
+import { isDateName } from './date-names.ts';
 
 /** Words that say money went out: the direction a wording is proven by. */
 export const OUT_WORDS =

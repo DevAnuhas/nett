@@ -55,7 +55,6 @@ import { currencyOf, loadPlaces, loadProfile } from '../engine/places.ts';
 import { importStatement } from '../imports.ts';
 import { LEARN_DEPS, learnErrorDetail, reserveLearning } from './learn-common.ts';
 import type { LearnDeps } from './learn-common.ts';
-import { statementLayoutRequest } from './payload.ts';
 import { LEARNED_BANK, readLearnedStatement } from './statements.ts';
 import {
   activeStatementTemplates,
@@ -71,7 +70,7 @@ export { LEARN_DEPS } from './learn-common.ts';
 export type { LearnDeps } from './learn-common.ts';
 export { LEARNED_BANK } from './statements.ts';
 
-export type LearnAuditAction = 'web.learn_statement_format';
+export type LearnAuditAction = 'web.learn_statement_format' | 'app.learn_statement_format';
 
 export interface FormatCaller {
   actor: Actor;
@@ -91,6 +90,8 @@ export interface LearnStatementInput {
   dateOrder?: DateOrder;
   /** The person's answer to "Is this what you owe on this card?" (check card_direction). */
   cardOwed?: boolean;
+  /** The file already read as a table (a PDF, read outside any transaction, formats/upload.ts). */
+  table?: StatementTable;
   now: Date;
 }
 
@@ -197,9 +198,10 @@ async function prepare(
   const { input, deps } = job;
   assertFileSize(input.bytes);
   const account = await accountOf(ctx, input.accountId);
-  const read = await readStatementTable(input.bytes);
-  if (!read.ok) throw new NettError('invalid_input', 'Nett can’t open this file as a table.');
-  const { table } = read;
+  // A PDF arrives already read (formats/upload.ts); a spreadsheet is read here.
+  const read = input.table === undefined ? await readStatementTable(input.bytes) : null;
+  const table = input.table ?? (read?.ok === true ? read.table : null);
+  if (table === null) throw new NettError('invalid_input', 'Nett can’t open this file as a table.');
   if (input.relearn === true) await retireMatching(ctx, table);
   const already = await reading(ctx, input, table);
   if (already !== null) {
@@ -219,7 +221,7 @@ async function prepare(
   const live = await deps.gate(ctx, ports);
   if (live.formats === undefined) throw aiUnavailable('off');
   const callId = await reserveLearning(ctx, deps, 'statement_format');
-  const request = statementLayoutRequest(sample, await categoryOwnerName(ctx));
+  const request = deps.buildRequest(sample, await categoryOwnerName(ctx));
   return { ...base, kind: 'call', port: live.formats, callId, draftId: null, request, sample };
 }
 

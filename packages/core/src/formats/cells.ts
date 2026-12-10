@@ -6,6 +6,7 @@
 import type { Currency, Minor } from '../types.ts';
 import { normalizeCurrencyCode } from '../parsers/shared/amount.ts';
 import { cellAmount, cellText } from '../parsers/shared/sheet.ts';
+import type { StatementTemplate, TemplateAmount, TemplateDraft } from './statement-template.ts';
 import type { Cell } from './table.ts';
 import { normLabel } from './table.ts';
 
@@ -92,4 +93,118 @@ export function readAccountNumber(cell: Cell | undefined): string | null {
 /** A currency printed as a code or as 'Rs': the ISO code, or null. */
 export function readCurrencyCode(cell: Cell | undefined): string | null {
   return normalizeCurrencyCode(cellText(cell));
+}
+
+export function debitCredit(
+  cells: readonly Cell[],
+  amount: Extract<TemplateAmount, { style: 'debit_credit' }>,
+  currency: Currency,
+): Minor | null {
+  const side = (column: number): number | null => {
+    if (cellText(cells[column]) === '') return 0;
+    const read = readMarkedAmount(cells[column], currency);
+    return read === null ? null : Math.abs(read.value);
+  };
+  if (cellText(cells[amount.out]) === '' && cellText(cells[amount.in]) === '') return null;
+  const out = side(amount.out);
+  const into = side(amount.in);
+  return out === null || into === null ? null : into - out;
+}
+
+export function typed(
+  cells: readonly Cell[],
+  amount: Extract<TemplateAmount, { style: 'typed' }>,
+  currency: Currency,
+): Minor | null {
+  const read = readMarkedAmount(cells[amount.column], currency);
+  if (read === null) return null;
+  const type = cellText(cells[amount.type]).toUpperCase().replace(/\.$/u, '');
+  if (type === '') return signedByMarker(read);
+  if (amount.outMarkers.includes(type)) return -Math.abs(read.value);
+  if (amount.inMarkers.includes(type)) return Math.abs(read.value);
+  return null;
+}
+
+/** The row's money for the place, by the template's amount style: + in, - out. */
+export function signedAmount(
+  cells: readonly Cell[],
+  amount: TemplateAmount,
+  currency: Currency,
+): Minor | null {
+  switch (amount.style) {
+    case 'signed': {
+      const read = readMarkedAmount(cells[amount.column], currency);
+      if (read === null) return null;
+      const value = signedByMarker(read);
+      return read.marker === null && amount.negativeMeans === 'in' ? -value : value;
+    }
+    case 'debit_credit': {
+      return debitCredit(cells, amount, currency);
+    }
+    case 'typed': {
+      return typed(cells, amount, currency);
+    }
+    default: {
+      throw new TypeError('unknown amount style');
+    }
+  }
+}
+
+export function balanceOf(
+  cells: readonly Cell[],
+  template: StatementTemplate,
+  currency: Currency,
+): Minor | null | 'bad' {
+  const { balance } = template.columns;
+  if (balance === null || cellText(cells[balance]) === '') return null;
+  const read = readMarkedAmount(cells[balance], currency);
+  if (read === null) return 'bad';
+  if (read.marker !== null) return signedByMarker(read);
+  return template.balanceIsOwed ? -read.value : read.value;
+}
+
+export function description(cells: readonly Cell[], template: StatementTemplate): string {
+  return template.columns.description
+    .map((c) => cellText(cells[c]))
+    .filter((t) => t !== '')
+    .join(' ');
+}
+
+/** The sums of the payments since the table began or since the last page total. */
+export interface Since {
+  out: Minor;
+  in: Minor;
+  net: Minor;
+  count: number;
+}
+
+/** What a page total prints: money out and in, or one amount. Null when it doesn't read. */
+export function printedSums(
+  cells: readonly Cell[],
+  template: StatementTemplate,
+  currency: Currency,
+): Since | null {
+  const { amount } = template;
+  if (amount.style === 'debit_credit') {
+    const side = (column: number): Minor | null => {
+      if (cellText(cells[column]) === '') return 0;
+      const read = readMarkedAmount(cells[column], currency);
+      return read === null ? null : Math.abs(read.value);
+    };
+    const out = side(amount.out);
+    const into = side(amount.in);
+    return out === null || into === null ? null : { out, in: into, net: into - out, count: 0 };
+  }
+  const net = signedAmount(cells, amount, currency);
+  return net === null ? null : { out: 0, in: 0, net, count: 0 };
+}
+
+function amountColumns(amount: TemplateAmount): number[] {
+  if (amount.style === 'debit_credit') return [amount.out, amount.in];
+  return [amount.column];
+}
+
+/** True when the row prints something in a money column. */
+export function hasAmount(cells: readonly Cell[], draft: TemplateDraft): boolean {
+  return amountColumns(draft.amount).some((c) => cellText(cells[c]) !== '');
 }
