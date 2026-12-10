@@ -5,10 +5,12 @@
  * of any length is read without throwing. The same cases run under `deno test` (pdf-scan.deno.ts).
  */
 import { describe, expect, it } from 'vitest';
-import { keptOf, scanPictures } from '../../src/formats/pdf-scan.ts';
+import { isNumberWord, keptOf, scanPictures } from '../../src/formats/pdf-scan.ts';
 import {
   bytes,
+  failingNumberCost,
   LONG_DICTIONARIES,
+  NUMBER_WORDS,
   readLongName,
   readWithThrowingScan,
   readWorkerKiller,
@@ -37,6 +39,19 @@ describe('scanPictures', () => {
       '1 0 obj << /Title (<< /Subtype /Image /Width 0 >>) >> endobj\n' +
       '2 0 obj << /Length 40 >> stream\n<< /Subtype /Image /Width 0 /Height 0 >>\nendstream endobj';
     expect(scanPictures(bytes(text))).toBe('ok');
+  });
+});
+
+describe('isNumberWord', () => {
+  /** The old shape: the same words, but a word of digits can split between \d+ and \d* many ways. */
+  const AMBIGUOUS = /^[+-]?(?:\d+\.?\d*|\.\d+)$/u;
+
+  it.each(NUMBER_WORDS)('reads %j as a number: %s, as the old shape did', (word, number) => {
+    expect([isNumberWord(word), AMBIGUOUS.test(word)]).toStrictEqual([number, number]);
+  });
+
+  it('scans words that fail as numbers at their last byte about as fast as ones that pass', () => {
+    expect(failingNumberCost()).toBeLessThan(10);
   });
 });
 

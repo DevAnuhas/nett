@@ -7,10 +7,12 @@
 import assert from 'node:assert/strict';
 // oxlint-disable-next-line import/no-nodejs-modules -- see above
 import { test } from 'node:test';
-import { keptOf, scanPictures } from '../../src/formats/pdf-scan.ts';
+import { isNumberWord, keptOf, scanPictures } from '../../src/formats/pdf-scan.ts';
 import {
   bytes,
+  failingNumberCost,
   LONG_DICTIONARIES,
+  NUMBER_WORDS,
   readLongName,
   readWithThrowingScan,
   readWorkerKiller,
@@ -27,6 +29,8 @@ test('the byte scan in Deno gives the same answers', async () => {
     );
     assert.deepEqual(retained, kept, name);
   }
+  for (const [word, number] of NUMBER_WORDS) assert.equal(isNumberWord(word), number, word);
+  assert.ok(failingNumberCost() < 10, 'a word failing as a number at its last byte scans in linear time');
   assert.deepEqual(await readWorkerKiller(), { failure: 'picture', loaded: false });
   assert.equal(await readLongName(), 'unreadable');
   assert.equal(await readWithThrowingScan(), 'unreadable');

@@ -5,6 +5,7 @@
  * Synthetic bytes only.
  */
 import { readPdfTable } from '../../../src/formats/pdf.ts';
+import { scanPictures } from '../../../src/formats/pdf-scan.ts';
 import type { PdfJs } from '../../../src/formats/pdf.ts';
 import { writePdf } from './pdf-writer.ts';
 
@@ -147,6 +148,56 @@ export const LONG_DICTIONARIES: readonly [
     'no_size',
   ],
 ];
+
+/**
+ * Words and whether each reads as a PDF number: digits with an optional sign and one optional
+ * decimal point. The old, ambiguous shape gave the same answers in O(n²) time.
+ */
+export const NUMBER_WORDS: readonly [word: string, number: boolean][] = [
+  ['2', true],
+  ['0012', true],
+  ['-3', true],
+  ['+4', true],
+  ['1.', true],
+  ['.5', true],
+  ['-.5', true],
+  ['12.50', true],
+  ['', false],
+  ['.', false],
+  ['+', false],
+  ['-.', false],
+  ['1.2.3', false],
+  ['1..2', false],
+  ['--1', false],
+  ['1e5', false],
+  ['1x', false],
+  ['x1', false],
+  ['R', false],
+  [`${'1'.repeat(1023)}x`, false],
+];
+
+/** How long scanning `file` takes at its fastest of five, in milliseconds. */
+function fastestScan(file: Uint8Array): number {
+  return Math.min(
+    ...Array.from({ length: 5 }, () => {
+      const start = performance.now();
+      scanPictures(file);
+      return performance.now() - start;
+    }),
+  );
+}
+
+/**
+ * How much slower 256 KiB of 1,024-byte words that fail as numbers at their last byte (`1…1x`)
+ * scan than as many that pass (`1…1`): a ratio, so the machine's load cancels out. A pattern that
+ * backtracks over the digits took hundreds of times longer (5 s for 10 MiB in Deno); one that
+ * reads each word once is about even.
+ */
+export function failingNumberCost(): number {
+  const failing = bytes(`${'1'.repeat(1023)}x `.repeat(256));
+  const passing = bytes(`${'1'.repeat(1024)} `.repeat(256));
+  return fastestScan(failing) / Math.max(fastestScan(passing), 1);
+}
 
 /** The worker-killer measured in Deno: a different 16-megapixel picture declared on each of 25 pages. */
 export function workerKiller(): Uint8Array {

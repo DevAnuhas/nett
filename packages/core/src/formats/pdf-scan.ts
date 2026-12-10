@@ -140,6 +140,18 @@ function textOf(bytes: Uint8Array, from: number, to: number): string {
   return text;
 }
 
+/**
+ * A PDF number: a sign or none, then digits with one decimal point or none (`2`, `-3`, `1.`,
+ * `.5`). Written so each word is read once: a shape whose digits could split between two runs
+ * (`\d+\.?\d*`) backtracks over every split of a long word that fails at its end.
+ */
+const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/u;
+
+/** Whether a word reads as a number. Exported for tests: in time linear in the word. */
+export function isNumberWord(word: string): boolean {
+  return NUMBER.test(word);
+}
+
 /** A name, or a keyword or number, from `start`: the token and the index after it. */
 function readWord(bytes: Uint8Array, start: number): { token: Token; next: number } {
   const name = bytes[start] === SLASH;
@@ -151,7 +163,7 @@ function readWord(bytes: Uint8Array, start: number): { token: Token; next: numbe
   if (name) return { token: { kind: 'name', value: decodeName(textOf(bytes, from, j)) }, next: j };
   const word = textOf(bytes, from, j);
   if (word === 'stream') return { token: { kind: 'stream' }, next: skipStream(bytes, j) };
-  if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/u.test(word)) {
+  if (isNumberWord(word)) {
     return { token: { kind: 'number', value: Number(word) }, next: j };
   }
   return { token: { kind: 'other' }, next: j };
