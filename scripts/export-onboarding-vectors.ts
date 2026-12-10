@@ -37,15 +37,15 @@ function whatIsWrong<T extends { why: string }>(
   });
 }
 
+/** U+007F, the first unit past printable ASCII (a decimal literal: oxfmt and oxlint disagree on hex case). */
+const DELETE = 127;
+
 /**
  * `json` with every UTF-16 unit outside printable ASCII written as a `\uXXXX` escape (a character
  * beyond U+FFFF as its two surrogate escapes, which every JSON reader, Swift's included, joins
  * back). Such units only occur inside strings, so the JSON means the same; the file shows what each
  * vector holds, and GitHub raises no hidden or bidirectional character warning on it.
  */
-/** U+007F, the first unit past printable ASCII (a decimal literal: oxfmt and oxlint disagree on hex case). */
-const DELETE = 127;
-
 export function asciiJson(json: string): string {
   let out = '';
   for (let i = 0; i < json.length; i += 1) {

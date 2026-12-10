@@ -208,6 +208,14 @@ const PROMISED: readonly (readonly [string, (v: PictureVector) => boolean])[] = 
   ],
   ['two savings items refused', refusedWith('second_savings')],
   [
+    'a Sinhala label keeping its zero-width joiner',
+    (v) => pictureOf(v)?.monthly.some((item) => /[\u0D80-\u0DFF]\u200D/u.test(item.label)) === true,
+  ],
+  [
+    'a label keeping a zero-width non-joiner',
+    (v) => pictureOf(v)?.monthly.some((item) => item.label.includes('\u200C')) === true,
+  ],
+  [
     'several unknown keys in one object, listed in code-point order',
     (v) => {
       const unknown = problemsOf(v)

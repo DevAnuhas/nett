@@ -1377,6 +1377,158 @@
       }
     },
     {
+      "why": "a Persian label keeps its zero-width non-joiner",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "why": "a combining mark after a space keeps the space: a label is trimmed by code point, never by Character",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent \u0301",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "picture": {
+          "version": 1,
+          "institutions": [
+            "boc",
+            "frimi"
+          ],
+          "payday": 25,
+          "salary": {
+            "minor": 15000000,
+            "currency": "LKR"
+          },
+          "monthly": [
+            {
+              "kind": "rent",
+              "label": "Rent \u0301",
+              "amount": {
+                "minor": 4500000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "bills",
+              "label": "Electricity",
+              "amount": {
+                "minor": 650000,
+                "currency": "LKR"
+              }
+            },
+            {
+              "kind": "savings",
+              "label": "Savings",
+              "percentBp": 1000
+            }
+          ]
+        }
+      }
+    },
+    {
       "why": "a list is not a picture",
       "input": [
         {
@@ -3866,7 +4018,7 @@
       }
     },
     {
-      "why": "an Arabic letter mark (U+61C) inside a label",
+      "why": "an Arabic letter mark (U+061C) inside a label",
       "input": {
         "version": 1,
         "institutions": [
@@ -4571,7 +4723,7 @@
       }
     },
     {
-      "why": "an Arabic letter mark (U+61C) at the start of a label",
+      "why": "an Arabic letter mark (U+061C) at the start of a label",
       "input": {
         "version": 1,
         "institutions": [
@@ -5370,7 +5522,7 @@
       }
     },
     {
-      "why": "a label of nothing but a zero-width space looks empty and is refused",
+      "why": "a label of nothing but a zero-width space is refused",
       "input": {
         "version": 1,
         "institutions": [
@@ -5386,6 +5538,100 @@
           {
             "kind": "rent",
             "label": "\u200B",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a delete (U+007F) at the end of a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Rent\u007F",
+            "amount": {
+              "minor": 4500000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "bills",
+            "label": "Electricity",
+            "amount": {
+              "minor": 650000,
+              "currency": "LKR"
+            }
+          },
+          {
+            "kind": "savings",
+            "label": "Savings",
+            "percentBp": 1000
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "problems": [
+          {
+            "path": "monthly.0.label",
+            "code": "bad_character"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a next line (U+0085, a C1 control) inside a label",
+      "input": {
+        "version": 1,
+        "institutions": [
+          "boc",
+          "frimi"
+        ],
+        "payday": 25,
+        "salary": {
+          "minor": 15000000,
+          "currency": "LKR"
+        },
+        "monthly": [
+          {
+            "kind": "rent",
+            "label": "Flat\u0085rent",
             "amount": {
               "minor": 4500000,
               "currency": "LKR"

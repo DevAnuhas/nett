@@ -141,8 +141,11 @@ export const LABEL_BREAKERS: readonly (readonly [string, string])[] = [
 
 /** Sri Lanka, in Sinhala: the zero-width joiner after the virama makes the rakaransaya, and stays. */
 const SRI_LANKA_SINHALA = '\u0DC1\u0DCA\u200D\u0DBB\u0DD3 \u0DBD\u0D82\u0D9A\u0DCF';
+/** "I want", in Persian: the zero-width non-joiner keeps the prefix apart, and stays. */
+const I_WANT_PERSIAN = '\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645';
 
-const codeOf = (char: string): string => `U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}`;
+const codeOf = (char: string): string =>
+  `U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
 
 const ACUTE = '\u0301'; // a combining acute accent: its own code point
 const FAMILY = '\u{1F469}\u200D\u{1F469}\u200D\u{1F467}'; // woman, ZWJ, woman, ZWJ, girl: 5 code points
@@ -238,6 +241,16 @@ export const PICTURE_VECTORS: readonly PictureVector[] = [
     why: 'a Sinhala label keeps its zero-width joiner',
     input: rentLabelled(SRI_LANKA_SINHALA),
     expected: acceptedRent(SRI_LANKA_SINHALA),
+  },
+  {
+    why: 'a Persian label keeps its zero-width non-joiner',
+    input: rentLabelled(I_WANT_PERSIAN),
+    expected: acceptedRent(I_WANT_PERSIAN),
+  },
+  {
+    why: 'a combining mark after a space keeps the space: a label is trimmed by code point, never by Character',
+    input: rentLabelled('Rent \u0301'),
+    expected: acceptedRent('Rent \u0301'),
   },
   // Refused: the picture as a whole.
   { why: 'a list is not a picture', input: [usual()], expected: refused(['', 'wrong_type']) },
@@ -549,8 +562,18 @@ export const PICTURE_VECTORS: readonly PictureVector[] = [
     expected: refused(['monthly.0.label', 'bad_character']),
   },
   {
-    why: 'a label of nothing but a zero-width space looks empty and is refused',
+    why: 'a label of nothing but a zero-width space is refused',
     input: rentLabelled('\u200B'),
+    expected: refused(['monthly.0.label', 'bad_character']),
+  },
+  {
+    why: 'a delete (U+007F) at the end of a label',
+    input: rentLabelled('Rent\u007F'),
+    expected: refused(['monthly.0.label', 'bad_character']),
+  },
+  {
+    why: 'a next line (U+0085, a C1 control) inside a label',
+    input: rentLabelled('Flat\u0085rent'),
     expected: refused(['monthly.0.label', 'bad_character']),
   },
   {

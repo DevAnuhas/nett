@@ -176,6 +176,19 @@ function daysLeftAcrossClockChange(direction: 1 | -1) {
   };
 }
 
+/** The offset Swift reads a fixed offset written as a name ('GMT+5', 'UTC-03:30') as, else null. */
+function offsetOfName(zone: string): string | null {
+  const match = /^(?:GMT|UTC)(?<sign>[+-])(?<h>\d{1,2})(?::?(?<m>\d{2}))?$/u.exec(zone)?.groups;
+  if (match === undefined) return null;
+  return `${match.sign}${(match.h ?? '').padStart(2, '0')}:${match.m ?? '00'}`;
+}
+
+/** Abbreviations Swift and V8 read through ICU, and the zone each stands for there. */
+const ABBREVIATIONS: ReadonlyMap<string, string> = new Map([
+  ['PST', 'America/Los_Angeles'],
+  ['IST', 'Asia/Kolkata'],
+]);
+
 /** A vector read in a zone the estimate does not know, whose own reading would give another date. */
 function readsAsColombo(zone: (name: string) => boolean) {
   return (v: EstimateVector): boolean =>
@@ -298,10 +311,19 @@ const PROMISED: readonly (readonly [string, (v: EstimateVector) => boolean])[] =
     readsAsColombo((zone) => OFFSET.test(zone) && zone.startsWith('+')),
   ],
   [
-    'a fixed offset written as a GMT or UTC name, read as Colombo',
-    (v) => /^(?:GMT|UTC)[+-]\d/u.test(v.timeZone),
+    'a fixed offset written as a GMT or UTC name, read as Colombo, where Swift would read another date',
+    (v) => {
+      const offset = offsetOfName(v.timeZone);
+      return offset !== null && dateIn(v, offset) !== dateIn(v, COLOMBO);
+    },
   ],
-  ['an abbreviation, read as Colombo', (v) => /^[A-Z]{3}$/u.test(v.timeZone) && !isNameShaped(v.timeZone)],
+  [
+    'an abbreviation, read as Colombo, where Swift would read another date',
+    (v) => {
+      const zone = ABBREVIATIONS.get(v.timeZone);
+      return zone !== undefined && dateIn(v, zone) !== dateIn(v, COLOMBO);
+    },
+  ],
   [
     'a one-word legacy name every engine knows, read as Colombo',
     readsAsColombo((zone) => /^[A-Z][a-z]+$/u.test(zone)),
