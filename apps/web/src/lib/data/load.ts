@@ -25,16 +25,22 @@ export interface Source<T> {
   fixture: (scenario: FixtureScenario, viewer: Viewer) => T | Promise<T>;
 }
 
+/** Dev fixture mode's answer for a read: its fixture, or the error scenario's refusal. */
+export async function fixtureLoaded<T>(
+  viewer: Extract<Viewer, { kind: 'fixture' }>,
+  fixture: Source<T>['fixture'],
+): Promise<Loaded<T>> {
+  if (viewer.scenario === 'error') return { ok: false, error: uiError('not_implemented') };
+  try {
+    return { ok: true, data: await fixture(viewer.scenario, viewer) };
+  } catch (error) {
+    return { ok: false, error: toUiError(error) };
+  }
+}
+
 export async function load<T>(source: Source<T>): Promise<Loaded<T>> {
   const viewer = await getViewer();
-  if (viewer.kind === 'fixture') {
-    if (viewer.scenario === 'error') return { ok: false, error: uiError('not_implemented') };
-    try {
-      return { ok: true, data: await source.fixture(viewer.scenario, viewer) };
-    } catch (error) {
-      return { ok: false, error: toUiError(error) };
-    }
-  }
+  if (viewer.kind === 'fixture') return fixtureLoaded(viewer, source.fixture);
   try {
     const data = await keepAlive(
       withUser(getReadSql(), viewer.actor, async (ctx) => source.real(ctx, viewer), {

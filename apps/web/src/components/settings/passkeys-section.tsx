@@ -2,7 +2,7 @@
 import { KeyRound } from 'lucide-react';
 import { SectionHeader } from '@/components/nett/section-header';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import type { PasskeysRead } from '@/lib/auth/passkey-items';
 import { usePasskeys } from '@/lib/auth/use-passkeys';
 import { formatShortDate } from '@/lib/format/dates';
 import { sectionActions } from '@/lib/settings/demo';
@@ -13,14 +13,16 @@ import { PasskeyRename } from './passkey-rename';
 /** Sign in with Face ID, Touch ID or a security key instead of an email link. */
 interface PasskeysSectionProps {
   fixture: boolean;
+  /** The list as the server read it with the page: final, so nothing below the section moves. */
+  initial: PasskeysRead;
   today: string;
   /** The shared demo: no new passkeys (they would sign strangers into it). */
   demo: boolean;
 }
 
-export function PasskeysSection({ fixture, today, demo }: PasskeysSectionProps) {
-  const { items, error, pending, ready, add, rename, remove } = usePasskeys(fixture);
-  // Until the list has loaded there is nothing to judge "empty" by.
+export function PasskeysSection({ fixture, initial, today, demo }: PasskeysSectionProps) {
+  const { items, error, pending, ready, add, rename, remove } = usePasskeys(fixture, initial);
+  // A list that could not be read gives nothing to judge "empty" by.
   const actions = sectionActions(demo, items?.length ?? 1);
   return (
     <section id="passkeys" aria-labelledby="passkeys-title" className="flex scroll-mt-6 flex-col gap-3">
@@ -28,7 +30,6 @@ export function PasskeysSection({ fixture, today, demo }: PasskeysSectionProps) 
       <p className="-mt-2 text-sm text-muted-foreground">
         Sign in with Face ID, Touch ID or a security key. No email needed.
       </p>
-      {items === null ? <Skeleton className="h-16 rounded-lg" /> : null}
       {items !== null && items.length > 0 ? (
         <ul className="flex flex-col divide-y rounded-lg border bg-card">
           {items.map((p) => (

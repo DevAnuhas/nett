@@ -13,13 +13,18 @@ import type {
   OAuthGrantView,
   ProfileView,
 } from '@nett/server/contracts.ts';
+import { FIXTURE_PASSKEYS, passkeyItem } from '@/lib/auth/passkey-items';
+import type { PasskeysRead } from '@/lib/auth/passkey-items';
+import { logServerError } from '@/lib/server/log';
 import { LEARNING_OFF } from '@/lib/settings/learn-sms';
 import type { UnreadSmsView } from '@/lib/settings/learn-sms';
 import { smsSendersView } from '@/lib/settings/sms-senders';
 import type { SmsSendersView } from '@/lib/settings/sms-senders';
+import { createSupabaseServer } from '@/lib/supabase/server';
+import { toUiError } from '@/lib/ui-error';
 import { loadBalances } from './home';
 import { getViewer } from './viewer';
-import { load } from './load';
+import { fixtureLoaded, load } from './load';
 import type { Loaded } from './load';
 
 export async function loadProfile(): Promise<Loaded<ProfileView>> {
@@ -141,21 +146,56 @@ export async function loadStartOverCounts(): Promise<Loaded<StartOverLineText[]>
 }
 
 /** Everything the Settings page shows, loaded together. Each part fails on its own. */
+/**
+ * The signed-in person's passkeys, read with the rest of Settings so the section is final when it
+ * shows: a skeleton that the list, or its absence, replaced after a network call moved every section
+ * below it (J16). Supabase Auth answers for the session's own user, from the access token in this
+ * request's cookies, exactly as the browser's call does: no user id from input, and no other key.
+ */
+export async function loadPasskeys(): Promise<PasskeysRead> {
+  const viewer = await getViewer();
+  if (viewer.kind === 'fixture') {
+    return fixtureLoaded(viewer, (scenario) => (scenario === 'empty' ? [] : [...FIXTURE_PASSKEYS]));
+  }
+  try {
+    const supabase = await createSupabaseServer();
+    const { data, error } = await supabase.auth.passkey.list();
+    if (error !== null) throw error;
+    return { ok: true, data: data.map((passkey) => passkeyItem(passkey)) };
+  } catch (error) {
+    logServerError('settings.passkeys', error);
+    return { ok: false, error: toUiError(error) };
+  }
+}
+
 export async function loadSettings() {
-  const [viewer, profile, places, devices, agents, audit, startOver, bankSms, smsSenders, unreadSms, memory] =
-    await Promise.all([
-      getViewer(),
-      loadProfile(),
-      loadBalances(),
-      loadDevices(),
-      loadAgentAccess(),
-      loadAudit(),
-      loadStartOverCounts(),
-      loadBankSmsCapture(),
-      loadSmsSenders(),
-      loadUnreadSms(),
-      loadMemory(),
-    ]);
+  const [
+    viewer,
+    profile,
+    places,
+    devices,
+    agents,
+    audit,
+    startOver,
+    bankSms,
+    smsSenders,
+    unreadSms,
+    memory,
+    passkeys,
+  ] = await Promise.all([
+    getViewer(),
+    loadProfile(),
+    loadBalances(),
+    loadDevices(),
+    loadAgentAccess(),
+    loadAudit(),
+    loadStartOverCounts(),
+    loadBankSmsCapture(),
+    loadSmsSenders(),
+    loadUnreadSms(),
+    loadMemory(),
+    loadPasskeys(),
+  ]);
   return {
     viewer,
     profile,
@@ -168,5 +208,6 @@ export async function loadSettings() {
     smsSenders,
     unreadSms,
     memory,
+    passkeys,
   };
 }
