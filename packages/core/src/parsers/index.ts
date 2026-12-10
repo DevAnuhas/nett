@@ -33,6 +33,7 @@ export function parserForSender(sender: string): BankParser | null {
  * exception (Sampath's "Do not Share OTP" footer on debit alerts) live in ./otp.ts.
  */
 export { isOtp } from './otp.ts';
+export { MAX_CLOCK_SKEW_MS } from './shared/sms.ts';
 
 /** Routes an SMS to its bank's parser by sender. OTPs short-circuit before any parsing. */
 export function parseSms(input: SmsInput): { bankCode: string | null; parsed: ParsedSms } {
