@@ -80,8 +80,10 @@ export async function followupNotYet(
 }
 
 /**
- * How a follow-up ended at the vendor: removed (`done`), or the vendor confirmed it had none
- * (`already_gone`: RevenueCat's `resource_missing`, Resend's `not_found`), counted apart.
+ * How a follow-up ended at the vendor: removed (`done`), or nothing of the deleted account's was left
+ * to remove (`already_gone`: the vendor confirmed it had none, RevenueCat's `resource_missing` or
+ * Resend's `not_found`; or the kind left it alone because a live subscriber holds it now, as news's
+ * `resend_contact` does), counted apart.
  */
 export type FollowupDone = 'done' | 'already_gone';
 
