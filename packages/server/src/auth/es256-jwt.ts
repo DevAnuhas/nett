@@ -9,16 +9,26 @@ import { base64UrlEncode } from './base64url.ts';
 
 const PEM = /-----BEGIN PRIVATE KEY-----(?<body>[\s\S]+?)-----END PRIVATE KEY-----/u;
 
-/** The DER bytes inside a PKCS #8 PEM, whitespace and CRs ignored. RangeError when it is not one. */
+/**
+ * The DER bytes inside a PKCS #8 PEM, whitespace and CRs ignored. Throws RangeError for anything
+ * else: no armour, an empty body, or a body that is not base64 (atob's own DOMException never
+ * escapes, and no error quotes the text).
+ */
 export function pemToPkcs8(pem: string): Uint8Array<ArrayBuffer> {
+  const notOne = new RangeError('es256: expected a PKCS #8 private key PEM');
   const body = PEM.exec(pem)?.groups?.body?.replaceAll(/\s+/gu, '');
-  if (body === undefined || body === '' || !/^[A-Za-z0-9+/]+=*$/u.test(body)) {
-    throw new RangeError('es256: expected a PKCS #8 private key PEM');
+  if (body === undefined || body === '' || !/^[A-Za-z0-9+/]+=*$/u.test(body)) throw notOne;
+  try {
+    return Uint8Array.from(atob(body), (char) => char.codePointAt(0) ?? 0);
+  } catch {
+    throw notOne;
   }
-  return Uint8Array.from(atob(body), (char) => char.codePointAt(0) ?? 0);
 }
 
-/** A P-256 signing key from a `.p8` PEM. RangeError when it is not one. */
+/**
+ * A P-256 signing key from a `.p8` PEM. Rejects with RangeError for anything else: a text that is
+ * not a PKCS #8 PEM (pemToPkcs8), or one whose key is not an ECDSA P-256 private key.
+ */
 export async function importEs256Key(pem: string): Promise<CryptoKey> {
   const der = pemToPkcs8(pem);
   try {

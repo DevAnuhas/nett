@@ -31,6 +31,27 @@ describe('pemToPkcs8', () => {
   });
 });
 
+describe('a key that is not one', () => {
+  it.each([
+    ['no armour', 'MIGHAgEA'],
+    ['an empty body', '-----BEGIN PRIVATE KEY-----\n\n-----END PRIVATE KEY-----'],
+    ['a body no base64 decoder reads', '-----BEGIN PRIVATE KEY-----\nA\n-----END PRIVATE KEY-----'],
+    ['padding in the wrong place', '-----BEGIN PRIVATE KEY-----\nAAAA=====\n-----END PRIVATE KEY-----'],
+  ])('is a RangeError from pemToPkcs8: %s', (_label, text) => {
+    expect(() => pemToPkcs8(text)).toThrow(RangeError);
+  });
+
+  it('is a RangeError from importEs256Key when the bytes are not a P-256 key, never quoting them', async () => {
+    const error: unknown = await importEs256Key(
+      '-----BEGIN PRIVATE KEY-----\nAAECAwQ=\n-----END PRIVATE KEY-----',
+    ).catch((error_: unknown) => error_);
+    expect({ range: error instanceof RangeError, quotes: String(error).includes('AAECAwQ') }).toStrictEqual({
+      range: true,
+      quotes: false,
+    });
+  });
+});
+
 describe('es256Jwt', () => {
   it('signs the header and claims as given, with a signature the public key verifies', async () => {
     const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
