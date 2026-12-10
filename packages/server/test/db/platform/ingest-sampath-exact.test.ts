@@ -12,13 +12,14 @@ import { sampath } from '@nett/core/parsers/banks/sampath/index.ts';
 import { sha256Hex, smsFingerprintSource } from '@nett/core/reconcile/index.ts';
 import { registeredParsers, swapParsersForTests } from '../../../src/engine/parsers.ts';
 import { createBank } from '../engine/helpers.ts';
-import { deleteTestUsers } from '../helpers.ts';
+import { deleteTestUsers, testSql } from '../helpers.ts';
 import type { TestUser } from '../helpers.ts';
 import {
   RECEIVED_AT,
   STAMP,
   STAMPED_AT,
   answer,
+  bookedDays,
   onlyQuestion,
   onlyStored,
   optionOf,
@@ -190,7 +191,24 @@ describe('ingest: Sampath alerts are read exactly, else held masked', () => {
     const text = withCode('610.00');
     const deliveryId = crypto.randomUUID();
     await expect(send(p, text, 'SAMPATHTXN', { deliveryId })).resolves.toStrictEqual({ status: 'accepted' });
-    await expect(send(p, text, 'SAMPATHTXN', { deliveryId })).resolves.toStrictEqual({ status: 'duplicate' });
+    // 26 minutes later: past the nearby-text window and with another fingerprint, so only the
+    // delivery id's own window (31 days) can take it for the same message.
+    await expect(
+      send(p, text, 'SAMPATHTXN', { deliveryId, receivedAt: '2026-11-26T14:41:00+05:30' }),
+    ).resolves.toStrictEqual({ status: 'duplicate' });
     await expect(questions(p)).resolves.toHaveLength(1);
+  });
+
+  it('asks a New York profile with the day Sampath stamped, read in Sri Lanka, and books that day', async () => {
+    const p = await phone(users);
+    await testSql()`update nett.profiles set timezone = 'America/New_York' where owner_id = ${p.user.userId}`;
+    // 01:05 on 27/11 in Colombo is 14:35 on 26/11 in New York; it arrived five minutes later.
+    const text = `LKR 620.00 debited from AC **0001 via POS at SAMPLE CAFE 40000001\n27/11/2026 01:05:00 000000\n${SAMPATH_FOOTER}`;
+    await send(p, text, 'SAMPATHTXN', { receivedAt: '2026-11-26T19:40:00Z' });
+    const { card, day } = await onlyQuestion(p);
+    expect(day).toBe('2026-11-26');
+    // Answered at 14:45 in New York, before its midnight.
+    await answer(p, card, optionOf(card, 'sms_out').id, new Date('2026-11-26T19:45:00Z'));
+    await expect(bookedDays(p)).resolves.toStrictEqual(['2026-11-26']);
   });
 });

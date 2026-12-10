@@ -193,6 +193,28 @@ describe('sampath sms: the stamp an alert it cannot read gives', () => {
       timeZone: 'America/New_York',
       receivedAt: '2026-11-26T19:40:00Z',
     };
-    expect(readSampathOpening(input)?.occurredAt).toBe('2026-11-27T01:05:00-05:00');
+    expect(readSampathOpening(input)?.occurredAt).toBe('2026-11-27T01:05:00+05:30');
+  });
+
+  it.each([
+    ['a year-first date before the stamp', `${POS_HEAD}\n2026/11/25 14:14 000000`],
+    ['a year-first date and no stamp', `${POS_HEAD}\n2026/12/01 09:00 000000`],
+  ])('reads no stamp from %s', (_name, text) => {
+    expect(readSampathOpening(sms(text))?.occurredAt).toBeNull();
+  });
+
+  it('takes the four-digit stamp Sampath prints over a short date in the merchant', () => {
+    const text = `LKR 500.00 debited from AC **0001 via POS at SALE 01/01/26 10:00 SHOP 40000001\n${STAMP} 000000`;
+    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-26T14:14:01+05:30');
+  });
+
+  it('takes the day it arrived for a stamp more than a week before it', () => {
+    const text = `${POS_HEAD}\n18/11/2026 09:00:00 000000`;
+    expect(readSampathOpening(sms(text))?.occurredAt).toBeNull();
+  });
+
+  it('keeps a stamp a week before the day it arrived', () => {
+    const text = `${POS_HEAD}\n19/11/2026 09:00:00 000000`;
+    expect(readSampathOpening(sms(text))?.occurredAt).toBe('2026-11-19T09:00:00+05:30');
   });
 });

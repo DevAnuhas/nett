@@ -24,7 +24,7 @@ import type {
   SmsInput,
   SmsOpening,
 } from '../../../types.ts';
-import { dateInZone } from '../../../ledger/dates.ts';
+import { addDays, dateInZone } from '../../../ledger/dates.ts';
 import { isKnownCurrency } from '../../../money.ts';
 import { normalizeMerchant } from '../../merchant.ts';
 import { isOtp } from '../../otp.ts';
@@ -52,7 +52,17 @@ const OPENING = new RegExp(
 const RAW_FIGURE = /^(?<ccy>[a-z]{3}|rs\.?)\s*\d[\d,]*\.\d{2}/iu;
 const RUPEES = /^rs\.?$/iu;
 /** A date and time anywhere: the day an alert that does not read was stamped with. */
-const ANY_STAMP = /(?<date>\d{1,2}\/\d{1,2}\/(?:\d{4}|\d{2}))\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)/u;
+/**
+ * A date and time standing on their own, as Sampath prints its stamp: never part of a longer run of
+ * digits and slashes ('2026/11/25'). Its own four-digit year first; a two-digit year only when no
+ * four-digit stamp is printed.
+ */
+const STAMPS = [
+  /(?<![\d/])(?<date>\d{1,2}\/\d{1,2}\/\d{4})(?![\d/])\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)(?![\d:])/u,
+  /(?<![\d/])(?<date>\d{1,2}\/\d{1,2}\/\d{2})(?![\d/])\s+(?<time>\d{1,2}:\d{2}(?::\d{2})?)(?![\d:])/u,
+] as const;
+/** An alert arrives soon after its stamp: a stamp older than this before the day it arrived is no day. */
+const OLDEST_STAMP_DAYS = 7;
 /** Where Sampath stamps its alerts: a stamp's day is its day in Sri Lanka, whoever reads it. */
 const BANK_TIME_ZONE = 'Asia/Colombo';
 /** A merchant's name, then its 8-digit terminal id or reference, if printed. */
@@ -150,13 +160,19 @@ function money(currency: string, amount: string): Money | null {
 }
 
 /** The day an alert stamps, unless it is after the day the text arrived: a stamp from the future is no day. */
-function stampedAt(stamp: { date?: string; time?: string } | undefined, input: SmsInput): string | null {
+/**
+ * The moment an alert stamps, read in Sri Lanka where Sampath stamps it, unless its day is after the
+ * day the text arrived or more than a week before it (both days as Sri Lanka counts them): then it
+ * is no day, and the question takes the day the text arrived.
+ */
+function stampedAt(text: string, input: SmsInput): string | null {
+  const stamp = STAMPS.map((re) => re.exec(text)?.groups).find((g) => g !== undefined);
   if (stamp === undefined) return null;
-  const at = smsTimestamp(stamp.date ?? '', stamp.time ?? '', undefined, resolveTimeZone(input.timeZone));
-  // The stamp's own day, compared with the day it arrived, both in the bank's zone.
-  const stamped = smsTimestamp(stamp.date ?? '', stamp.time ?? '', undefined, BANK_TIME_ZONE);
-  if (at === null || stamped === null) return null;
-  return dateInZone(stamped, BANK_TIME_ZONE) > dateInZone(input.receivedAt, BANK_TIME_ZONE) ? null : at;
+  const at = smsTimestamp(stamp.date ?? '', stamp.time ?? '', undefined, BANK_TIME_ZONE);
+  if (at === null) return null;
+  const day = dateInZone(at, BANK_TIME_ZONE);
+  const arrived = dateInZone(input.receivedAt, BANK_TIME_ZONE);
+  return day > arrived || day < addDays(arrived, -OLDEST_STAMP_DAYS) ? null : at;
 }
 
 function parse(input: SmsInput): SampathSms {
@@ -183,7 +199,7 @@ export function readSampathOpening(input: SmsInput): SmsOpening | null {
     const amount = money(g.ccy ?? '', g.amount ?? '');
     const account = accountRefFromPrinted(g.acct ?? '');
     if (!amount || !account) return null;
-    const occurredAt = stampedAt(ANY_STAMP.exec(t.slice(opening[0].length))?.groups, input);
+    const occurredAt = stampedAt(t.slice(opening[0].length), input);
     const direction = /^debited/iu.test(g.way ?? '') ? 'out' : 'in';
     const figure = RAW_FIGURE.exec(input.text);
     const kept = figure !== null && isCurrencyWord(figure.groups?.ccy ?? '') ? figure[0].length : 0;

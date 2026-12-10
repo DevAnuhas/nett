@@ -95,10 +95,17 @@ export function optionOf(card: QuestionCard, type: string): QuestionOption {
   return option;
 }
 
-export async function answer(p: Phone, card: QuestionCard, optionId: string): Promise<void> {
+export async function answer(p: Phone, card: QuestionCard, optionId: string, at: Date = NOW): Promise<void> {
   await asUser(p.user, async (ctx) => answerQuestion(ctx, { questionId: card.id, answer: { optionId } }), {
-    now: NOW,
+    now: at,
   });
+}
+
+/** The day of each transaction booked for this person. */
+export async function bookedDays(p: Phone): Promise<string[]> {
+  const rows = await testSql()<{ day: string }[]>`
+    select purchase_date::text as day from nett.transactions where owner_id = ${p.user.userId}`;
+  return rows.map((r) => r.day);
 }
 
 export async function stored(p: Phone): Promise<Stored[]> {
