@@ -196,4 +196,48 @@ describe('news sync ordering', () => {
       calls: [],
     });
   });
+
+  it('leaves one contact at Resend after merging a footer subscription that had its own', async () => {
+    const user = await person('news-sync-merge');
+    const resend = fakeResend();
+    const old = await resend.upsertContact({
+      email: 'old-address@nett.test',
+      unsubscribed: false,
+      properties: { banks: '', setup: '' },
+    });
+    const footers = await resend.upsertContact({
+      email: user.email,
+      unsubscribed: false,
+      properties: { banks: '', setup: '' },
+    });
+    const outcome = await rolledBack(async (tx) => {
+      const id = await subscriber(tx, {
+        ownerId: user.userId,
+        contactId: old.id,
+        contactEmail: 'old-address@nett.test',
+        syncedState: 'subscribed',
+        syncedProperties: { banks: [], setup: [] },
+        synced: true,
+      });
+      await subscriber(tx, {
+        email: user.email,
+        contactId: footers.id,
+        contactEmail: user.email,
+        syncedState: 'subscribed',
+        synced: true,
+      });
+      await tx`select nett.news_adopt_footer(${user.userId})`;
+      const result = await runJob(tx, jobDeps(resend), 'news.sync_contacts', at(HOUR));
+      return { counts: result.counts, row: await stateOf(tx, id) };
+    });
+    expect({
+      counts: outcome.counts,
+      row: [outcome.row?.resend_contact_id, outcome.row?.synced],
+      atResend: [...resend.contacts.values()].map((c) => [c.id, c.email, c.unsubscribed]),
+    }).toStrictEqual({
+      counts: { properties: 0, claimed: 1, synced: 1, stale: 0, gone: 0, failed: 0 },
+      row: [footers.id, true],
+      atResend: [[footers.id, user.email, false]],
+    });
+  });
 });

@@ -320,7 +320,13 @@ end $$;
 -- A footer subscription for the account's confirmed address joins the account (D-188): the footer
 -- row becomes the account's, or, when the account already has one, its consent rows move to it, the
 -- later state wins (a withdrawal on a tie) and the footer row goes. Serialized with the footer's
--- confirmation by a lock on the address's hash. Returns whether a footer row was found.
+-- confirmation by locks on the owner, then the address's hash (the one order every path takes).
+--
+-- Two different contacts: the account's was made for an older address (Resend keeps one contact per
+-- address, and the footer's is for the account's address now). The account keeps its contact and
+-- that contact's address hash, so the next sync sees the address change and replaces it: the
+-- contact for the address now (the footer's, found by its address) is kept and the old one deleted
+-- at Resend. Neither is left subscribed alone. Returns whether a footer row was found.
 create function nett.news_adopt_footer(p_owner uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -335,6 +341,8 @@ begin
     return false;
   end if;
   v_hash := nett.news_email_hash(v_email);
+  -- One lock order everywhere: the owner first, then the address (no 40P01 between paths).
+  perform pg_advisory_xact_lock(hashtextextended('nett.news.owner:' || p_owner::text, 0));
   perform pg_advisory_xact_lock(hashtextextended('nett.news:' || v_hash, 0));
   select * into v_footer from nett.news_subscribers where email_hash = v_hash for update;
   if not found then
@@ -443,8 +451,10 @@ begin
       return query select 'email_unconfirmed'::text, (select s.state from nett.news_subscribers s where s.owner_id = v_owner);
       return;
     end if;
-    perform nett.news_adopt_footer(v_owner);
   end if;
+  -- A footer subscription for the account's confirmed address joins it first, for an opt-in and a
+  -- withdrawal alike, so a withdrawal never leaves a subscribed footer row behind.
+  perform nett.news_adopt_footer(v_owner);
   select s.id into v_id from nett.news_subscribers s where s.owner_id = v_owner;
   if v_id is null then
     if not p_opt_in then
@@ -480,6 +490,7 @@ begin
   if nett.news_email_hash(p_email) <> p_email_hash then
     raise exception 'nett.news_begin_signup: the hash is not the address''s' using errcode = '22023';
   end if;
+  -- The IP's lock, then the address's: no owner is involved, and no other path takes an IP's lock.
   perform pg_advisory_xact_lock(hashtextextended('nett.news.ip:' || p_ip_key, 0));
   perform pg_advisory_xact_lock(hashtextextended('nett.news:' || p_email_hash, 0));
   if (select count(*) from nett.news_pending
@@ -546,12 +557,15 @@ begin
     return query select 'expired'::text, null::uuid;
     return;
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('nett.news:' || v_pending.email_hash, 0));
   select u.id into v_owner from auth.users u
-  where u.email = v_pending.email and u.email_confirmed_at is not null
+  where lower(u.email) = lower(v_pending.email) and u.email_confirmed_at is not null
   order by u.created_at limit 1;
+  -- One lock order everywhere: the owner first, then the address.
   if v_owner is not null then
     perform pg_advisory_xact_lock(hashtextextended('nett.news.owner:' || v_owner::text, 0));
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('nett.news:' || v_pending.email_hash, 0));
+  if v_owner is not null then
     perform nett.news_adopt_footer(v_owner);
     select s.id into v_sub from nett.news_subscribers s where s.owner_id = v_owner;
     if v_sub is null then

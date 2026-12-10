@@ -367,6 +367,38 @@ describe('news: one record per person', () => {
     });
   });
 
+  it('merges a footer row the account never absorbed on a Settings withdrawal too, and withdraws it', async () => {
+    const email = address('news-withdraw-merge');
+    addresses.push(email);
+    const footerId = await footerConfirmed(email, NOW);
+    // An account whose address was confirmed without the merge (as if the trigger had failed).
+    const userId = crypto.randomUUID();
+    await admin.begin(async (tx) => {
+      await tx.unsafe('set local session_replication_role = replica');
+      await tx`
+        insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at, raw_app_meta_data,
+                                raw_user_meta_data, created_at, updated_at)
+        values (${userId}, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', ${email},
+                now(), '{}', '{}', now(), now())`;
+    });
+    const user = { userId, email };
+    users.push(user);
+    const before = await footerSubscriber(email);
+    const off = await recordMine(user, { optIn: false, source: 'settings', version: null, at: LATER });
+    const row = await subscriberOf(userId);
+    expect({
+      before: before?.state,
+      off,
+      merged: [row?.id, row?.state],
+      footer: await footerSubscriber(email),
+    }).toStrictEqual({
+      before: 'subscribed',
+      off: { outcome: 'recorded', state: 'withdrawn' },
+      merged: [footerId, 'withdrawn'],
+      footer: null,
+    });
+  });
+
   it('records a footer confirmation on the account that has that confirmed address', async () => {
     const email = address('news-attach');
     addresses.push(email);
