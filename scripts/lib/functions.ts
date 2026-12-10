@@ -6,11 +6,15 @@
  * point, every function's source is listed, and no script names the functions by hand or builds a
  * list of its own by scanning the function folders. Pure.
  *
- * It reads code, not comments (a line's comment is left out), and it is a tripwire for the shapes
- * a list takes, line by line: a glob over the folders, `find` or `ls` of them, a directory read
- * whose argument names them. A path built in pieces (`join(root, 'supabase', 'functions')`) or
- * across lines isn't seen.
+ * It reads code, not comments: TypeScript through js-source.ts, a shell script with its quotes
+ * carried across lines (`bun -e '…'` over many) and its heredoc bodies kept whole as the text they
+ * are. It is a tripwire for the shapes such a list takes, one line at a time: a glob over the
+ * folders; `find` or `ls` of them, also after a `cd` into them; a directory read or glob scan
+ * (`readdir`, `Deno.readDir`, `Bun.Glob` …) on a line that names them. Not seen: a path built in
+ * pieces (`join(root, 'supabase', 'functions')`) or held in a variable and read on another line,
+ * and a `cd` on one line with the `ls` on the next.
  */
+import { readJsSource } from './js-source.ts';
 
 export interface EdgeFunction {
   name: string;
@@ -54,43 +58,86 @@ export interface FunctionWiring {
   scripts: readonly { path: string; text: string }[];
 }
 
-/** The shapes of a second list of the functions, built by scanning their folders. */
-const FOLDER_SCANS = [
+/** A directory read or a glob scan, in Node, Deno or Bun. */
+const DIRECTORY_READ =
+  /\b(?:readdir|readdirSync|opendir|opendirSync|readDir|readDirSync|glob|globSync|Glob)\b/u;
+/** The functions' folders, named. */
+const FUNCTIONS_FOLDER = /supabase\/functions\b/u;
+
+/** The shapes of a second list of the functions, built by scanning their folders, one line each. */
+const FOLDER_SCANS: readonly ((line: string) => boolean)[] = [
   // A glob over them.
-  /supabase\/functions\/\*/u,
-  // `find` or `ls` of them, in one command.
-  /\b(?:find|ls)\b[^\n|;&]*supabase\/functions\b/u,
-  // A directory read whose argument names them (Node's and Deno's).
-  /\b(?:readdir|readdirSync|opendir|opendirSync|readDir|readDirSync)\s*\([^)\n]*supabase\/functions/u,
+  (line) => /supabase\/functions\/\*/u.test(line),
+  // `find` or `ls` of them, in one command, or after a `cd` into them.
+  (line) => /\b(?:find|ls)\b[^\n|;&]*supabase\/functions\b/u.test(line),
+  (line) => /\bcd\b[^\n|;&]*supabase\/functions\b.*(?:\b(?:find|ls)\b|\*)/u.test(line),
+  // A directory read or a glob scan on a line that names them, wherever on it.
+  (line) => DIRECTORY_READ.test(line) && FUNCTIONS_FOLDER.test(line),
 ];
 
 /** The one script that reads the folders: the guard, to find a function the list lacks. */
 export const FOLDER_READER = 'scripts/ci/edge-functions.ts';
 
-/** Whether the quotes before a point are all closed: what follows is outside any string. */
-function outsideQuotes(text: string): boolean {
-  return ["'", '"', '`'].every((quote) => text.split(quote).length % 2 === 1);
+/** A heredoc's word after its `<<` (`<<EOF`, `<<-'EOF'`). */
+const HEREDOC_WORD = /^-?\s*(?<quote>['"]?)(?<word>\w+)\k<quote>/u;
+
+interface ShellLine {
+  /** The line without its comment. */
+  code: string;
+  /** The quote still open at its end, carried to the next line. */
+  quote: string | null;
+  /** The word that ends a heredoc this line opens. */
+  heredoc: string | null;
+}
+
+/** The word of a heredoc that a `<<` at `i` opens (`<<EOF`, `<<-'EOF'`, never a `<<<` string), if any. */
+function heredocAt(line: string, i: number): string | null {
+  if (!line.startsWith('<<', i) || line[i + 2] === '<' || line[i - 1] === '<') return null;
+  return HEREDOC_WORD.exec(line.slice(i + 2))?.groups?.word ?? null;
 }
 
 /**
- * A line's code: without a comment that starts the line (`#` in a shell script; `//`, `/*` or `*`
- * in TypeScript), or one after a space outside any string. Approximate, and never more than the
- * comment goes.
+ * One line of a shell script, read from inside `open` (a quote left open on the line before): a
+ * `#` that starts a word outside quotes starts its comment; a `<<` outside quotes opens a heredoc.
  */
-function codeOfLine(line: string, shell: boolean): string {
-  const start = line.trimStart();
-  if ((shell ? ['#'] : ['//', '/*', '*']).some((mark) => start.startsWith(mark))) return '';
-  for (const found of line.matchAll(shell ? /\s#/gu : /\s\/\//gu)) {
-    const before = line.slice(0, found.index);
-    if (outsideQuotes(before)) return before;
+function shellLine(line: string, open: string | null): ShellLine {
+  let quote = open;
+  let heredoc: string | null = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i];
+    const startsWord = i === 0 || /\s/u.test(line[i - 1] ?? '');
+    if (quote === null && c === '#' && startsWord) return { code: line.slice(0, i), quote, heredoc };
+    if (quote === null) heredoc = heredocAt(line, i) ?? heredoc;
+    if (c === '\\' && quote !== "'") {
+      i += 1;
+    } else if ((c === "'" || c === '"') && (quote === null || quote === c)) {
+      quote = quote === null ? c : null;
+    }
   }
-  return line;
+  return { code: line, quote, heredoc };
+}
+
+/** A shell script's code, line by line: comments left out, heredoc bodies kept whole. */
+function shellCode(text: string): string[] {
+  const lines: string[] = [];
+  let quote: string | null = null;
+  let heredoc: string | null = null;
+  for (const line of text.split('\n')) {
+    if (heredoc === null) {
+      const read = shellLine(line, quote);
+      lines.push(read.code);
+      ({ quote, heredoc } = read);
+    } else {
+      lines.push(line);
+      if (line.trim() === heredoc) heredoc = null;
+    }
+  }
+  return lines;
 }
 
 /** A script's code, line by line, comments left out. */
 function codeOf(path: string, text: string): string[] {
-  const shell = !path.endsWith('.ts');
-  return text.split('\n').map((line) => codeOfLine(line, shell));
+  return path.endsWith('.ts') ? readJsSource(text).code.split('\n') : shellCode(text);
 }
 
 /** The script every consumer must read the list from. */
@@ -139,7 +186,7 @@ export function functionProblems(wiring: FunctionWiring): string[] {
   }
   for (const { path, text } of wiring.scripts) {
     if (path === FOLDER_READER) continue;
-    if (codeOf(path, text).some((line) => FOLDER_SCANS.some((scan) => scan.test(line)))) {
+    if (codeOf(path, text).some((line) => FOLDER_SCANS.some((scans) => scans(line)))) {
       problems.push(`${path}: lists the functions by scanning their folders; read ${LIST_SCRIPT}`);
     }
   }

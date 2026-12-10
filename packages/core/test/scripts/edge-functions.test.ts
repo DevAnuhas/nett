@@ -106,19 +106,43 @@ describe('functionProblems', () => {
   });
 
   it.each([
-    ['a find', 'find "$root/supabase/functions" -name index.ts'],
-    ['an ls', 'for fn in $(ls -1 supabase/functions); do echo "$fn"; done'],
-    ['a directory read', "const dirs = await readdir(new URL('supabase/functions/', ROOT));"],
-    ['a Deno directory read', "for await (const entry of Deno.readDir('supabase/functions')) {}"],
-  ])('fails a script that lists the function folders with %s', (_, text) => {
+    ['a find', 'scripts/list.sh', 'find "$root/supabase/functions" -name index.ts'],
+    ['an ls', 'scripts/list.sh', 'for fn in $(ls -1 supabase/functions); do echo "$fn"; done'],
+    ['an ls after a quoted #', 'scripts/list.sh', `echo "it's" ' #'; ls supabase/functions`],
+    ['a cd into them, then an ls', 'scripts/list.sh', 'cd supabase/functions && ls'],
+    [
+      'a heredoc line with a private name',
+      'scripts/list.sh',
+      "node <<'JS'\nclass A { #priv = 1; list() { return readdirSync('supabase/functions'); } }\nJS",
+    ],
+    [
+      'a directory read',
+      'scripts/list.ts',
+      "const dirs = await readdir(new URL('supabase/functions/', ROOT));",
+    ],
+    [
+      'a Deno directory read',
+      'scripts/list.ts',
+      "for await (const entry of Deno.readDir('supabase/functions')) {}",
+    ],
+    ['a read of a joined path', 'scripts/list.ts', "readdirSync(join(process.cwd(), 'supabase/functions'))"],
+    ['a read of a resolved path', 'scripts/list.ts', "await readdir(resolve(root(), 'supabase/functions'))"],
+    ['a read after a comment', 'scripts/list.ts', "/* x */ readdirSync('supabase/functions')"],
+    [
+      'a read on a continued line',
+      'scripts/list.ts',
+      "const n = 2\n  * readdirSync('supabase/functions').length;",
+    ],
+    ['a glob scan', 'scripts/list.ts', "new Bun.Glob('*/index.ts').scan('supabase/functions')"],
+  ])('fails a script that lists the function folders with %s', (_, path, text) => {
     expect(
       functionProblems({
         functions,
         sources: ['ingest', 'statement-files'],
         consumers: [],
-        scripts: [{ path: 'scripts/list.ts', text }],
+        scripts: [{ path, text }],
       }),
-    ).toStrictEqual([`scripts/list.ts: lists the functions by scanning their folders; read ${LIST_SCRIPT}`]);
+    ).toStrictEqual([`${path}: lists the functions by scanning their folders; read ${LIST_SCRIPT}`]);
   });
 
   it('reads code only: a comment may mention the folders or name functions', () => {
