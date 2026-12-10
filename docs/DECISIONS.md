@@ -1915,3 +1915,32 @@ Apple's revocation (App Store 5.1.1(v)) needs a refresh token, and Supabase keep
 ## D-187 "Hide my email" is its own account at launch
 
 **Proposed; owner to confirm.** An Apple relay address is a different address, and Supabase links accounts only on the same verified email, so a relay sign-in and a real-address sign-in are two accounts. Manual linking would add an account-merging flow before launch for a rare case; Settings shows which address an account uses instead.
+
+## D-194 The picture check runs on the device too, so it takes the catalog as data
+
+The reveal and the check of what a person typed run in the browser before sign-up (D-181), but `institutions.ts` reads the parser registry, which never ships to the browser. So `onboarding.ts` imports none of it: `parsePicture(input, catalog)` takes the catalog's rows (`INSTITUTIONS` on the server, the same rows as data on the web page and in the iPhone app's own catalog) and accepts only their banks and wallets. An unknown code and a card network's get the same answer (`not_bank_or_wallet`), so a device holding only the bank and wallet rows answers exactly as the server does. The browser imports `@nett/core/onboarding.ts` by its own path, never `@nett/core`, whose entry re-exports the parsers; a test walks the module's runtime imports and fails if they reach beyond `money.ts` and `planning/*`.
+
+- **Strict, and every problem at once.** A key the shape lacks is refused rather than dropped, so a misspelt field never saves as missing. The answer lists every problem with its path and a code from `PICTURE_PROBLEMS`, so each app can point at the field. A list longer than its limit is refused without reading its items, which bounds the work on anything the server receives.
+- **Amounts are more than 0.** A monthly payment of nothing is no payment, and it would sit in the plan as a reserved item that reserves nothing.
+- **Savings and salary are compared only when both are valid,** so a bad salary is reported once, as the salary's problem. A fixed savings amount with no salary is allowed: the reveal asks for the salary instead.
+
+Cost: callers pass one more argument, and a device needs the catalog's codes and kinds, which it already has for the tiles.
+
+## D-195 Labels are trimmed and counted the way Postgres and Swift count
+
+A label is checked in three places (the browser, the server, the iPhone app) and stored in a fourth (Postgres), so its rules use only what all four read the same way:
+
+- **Trimmed of Unicode White_Space** at both ends (`\p{White_Space}` in JavaScript, `Unicode.Scalar.Properties.isWhitespace` in Swift), not each language's own idea of a space: JavaScript's `trim` drops U+FEFF and Swift's does not. The trim scans in from each end; a trim regex such as `/\s+$/` backtracks quadratically, and a long padded label took 24 seconds to check.
+- **1 to 40 code points** after trimming: what Postgres's `char_length` and Swift's `unicodeScalars.count` count. Graphemes would match what a person sees, but each platform segments them with its own Unicode tables, which change between versions; JavaScript's `length` counts UTF-16 units, so an emoji would count twice.
+- **One line, and shown as it is.** No control characters or lone surrogates (`\p{Cc}`, `\p{Cs}`): Postgres refuses NUL in text, so the save would fail at its last step. No line or paragraph separators (U+2028, U+2029) inside a label: they are White_Space, so at either end they are dropped like a trailing newline, but inside they break it onto two lines. No bidirectional controls anywhere (Unicode's Bidi_Control: the marks U+061C, U+200E, U+200F, the embeddings and overrides U+202A–U+202E, the isolates U+2066–U+2069; `\p{Bidi_Control}` in JavaScript, `isBidiControl` in Swift): they can show a label as other than what it holds, a right-to-left override turning "Rent" around on screen. No zero-width space, word joiner or byte order mark (U+200B, U+2060, U+FEFF), anywhere: they are not White_Space, so no platform should trim them, but Swift's `CharacterSet.whitespacesAndNewlines` drops U+200B. The zero-width joiner and non-joiner stay, because Sinhala conjuncts and emoji sequences need them.
+
+Cost: a label of emoji built from several code points each (a family, a flag) is refused before 40 symbols show on screen.
+
+## D-196 The estimate knows a time zone only by its exact IANA name
+
+`estimateSafeToSpend` must give the same date on the web, the server and the iPhone, but JavaScript's `Intl` reads more than Swift's `TimeZone(identifier:)` does: offsets (`+05:30`) and names in any letter case (`america/new_york`). And Swift reads more than `Intl` in other ways: fixed offsets written as names (`GMT+5`, `UTC+05:30`) and ICU's abbreviations (`PST`, `IST`). So the estimate reads a zone as given only when it is `UTC`, `GMT` or an IANA Area/Location name (at least one `/`), `Intl` knows it, and `Intl` does not write it back differing only in letter case; the Swift port checks the same shape and case before `TimeZone(identifier:)`. IANA's one-word legacy links (`Japan`, `EST5EDT`) read as Colombo with the abbreviations: no device reports one. Anything else reads as Asia/Colombo, the fallback planning already uses for an unknown zone, and vectors pin each case. `localDate` is unchanged; the check lives in `onboarding.ts`.
+
+- **Names an engine rewrites stay as given.** V8 (Node, Deno) writes `Europe/Kyiv` as `Europe/Kiev` and `Asia/Kolkata` as `Asia/Calcutta`, and Apple's zone list may hold either spelling (macOS's lists `Asia/Calcutta`). Requiring the written-back name to equal the input would put those people on Colombo's dates on the server, so only a difference in letter case counts as a slip.
+- **Known limit:** a name that is both mistyped in case and rewritten by the engine (`europe/kyiv`) is read as Kyiv by V8 and as Colombo by Swift. Devices report names as their zone database writes them, so such a value only comes from a bug.
+
+Cost: one `Intl` lookup per estimate.

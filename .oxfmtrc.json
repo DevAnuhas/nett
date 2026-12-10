@@ -7,6 +7,8 @@
   "ignorePatterns": [
     "supabase/functions/_types/**",
     "docs/bank-formats.md",
+    "packages/core/fixtures/onboarding-estimate.json",
+    "packages/core/fixtures/onboarding-picture.json",
     "apps/web/next-env.d.ts",
     "*.lock"
   ]
