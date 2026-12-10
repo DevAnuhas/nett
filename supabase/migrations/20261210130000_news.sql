@@ -641,6 +641,8 @@ begin
   foreach v_contact in array nett.news_contacts_without(old.other_contacts || array[old.resend_contact_id], null) loop
     perform nett.queue_deletion_followup('resend_contact', old.owner_id::text || ':' || v_contact, now());
   end loop;
+  -- A tombstone keeps no link to a deleted account.
+  update nett.news_contact_tombstones set subscriber_id = null where subscriber_id = old.id;
   return old;
 end $$;
 create trigger nett_news_subscriber_deleted after delete on nett.news_subscribers

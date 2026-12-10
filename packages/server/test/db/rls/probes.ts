@@ -71,10 +71,13 @@ export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   'billing_daily',
   'job_runs',
   'deletion_followups',
-  // News (news/schema.test.ts): footer signups, the daily counters, Resend's applied webhook ids.
+  // News (news/schema.test.ts): footer signups, the daily counters, Resend's applied webhook ids,
+  // the addresses Resend reported withdrawn (hashes) and the contacts a deletion is removing.
   'news_pending',
   'news_daily',
   'news_resend_events',
+  'news_address_withdrawals',
+  'news_contact_tombstones',
 ]);
 
 /**

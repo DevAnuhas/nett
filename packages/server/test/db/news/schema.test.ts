@@ -470,7 +470,16 @@ describe('news: what an account deletion leaves', () => {
     const older = address('news-del-older');
     await admin`update nett.news_subscribers set resend_contact_id = ${current}, other_contacts = ${[other]},
       other_addresses = ${[older]} where owner_id = ${withContacts.userId}`;
+    // A contact its push already removed: the tombstone names the subscriber until the account goes.
+    const removed = crypto.randomUUID();
+    onTestFinished(async () => {
+      await admin`delete from nett.news_contact_tombstones where contact_id = ${removed}`;
+    });
+    await admin`insert into nett.news_contact_tombstones (contact_id, at, subscriber_id)
+      select ${removed}, now(), id from nett.news_subscribers where owner_id = ${withContacts.userId}`;
     await deleteTestUsers(withContacts, without);
+    const [tombstone] = await admin<{ linked: boolean }[]>`
+      select subscriber_id is not null as linked from nett.news_contact_tombstones where contact_id = ${removed}`;
     const rows = await testSql()<{ subject: string; attempts: number }[]>`
       select subject, attempts from nett.deletion_followups where kind = 'resend_contact'
         and (subject like ${`${withContacts.userId}:%`} or subject like ${`${without.userId}:%`})
@@ -478,6 +487,7 @@ describe('news: what an account deletion leaves', () => {
     expect({
       followups: [...rows],
       left: await Promise.all([subscriberOf(withContacts.userId), subscriberOf(without.userId)]),
+      tombstone,
     }).toStrictEqual({
       followups: [
         queued(withContacts, current),
@@ -489,6 +499,8 @@ describe('news: what an account deletion leaves', () => {
         queued(without, without.email),
       ].toSorted(bySubject),
       left: [null, null],
+      // Kept (the deletion may still be on its way), with no link to the deleted account.
+      tombstone: { linked: false },
     });
   });
 });
