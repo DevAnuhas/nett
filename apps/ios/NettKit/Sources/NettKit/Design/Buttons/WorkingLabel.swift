@@ -10,9 +10,9 @@ import SwiftUI
 /// The spinner is `.small` whatever the button's control size: a `.large` one is 37 pt, taller than
 /// the text, which is what made buttons grow while loading. Colours come from the button style
 /// (`PrimaryButtonStyle` sets foreground and tint to the on-accent colour). Digits are monospaced
-/// (amounts in labels don't jitter), an amount in the title is kept whole ("Move Rs 50,000.00 to
-/// savings" wraps between words, never between "Rs" and its digits: owner, 9 Dec 2026, "amounts must
-/// never wrap"), and VoiceOver reads the title's own words with amounts in words, then the state.
+/// (amounts in labels don't jitter), an amount in the title is kept whole (an `AmountSentence`: "Move Rs 50,000.00
+/// to savings" wraps between words, never between "Rs" and its digits, and an amount wider than the
+/// line takes a line of its own: owner, 9 Dec 2026, "amounts must never wrap"), and VoiceOver reads the title's own words with amounts in words, then the state.
 ///
 /// At accessibility text sizes the icon is left out (`icon(_:at:)`), so every word of the title has
 /// the button's full width; the label then works as one without an icon.
@@ -48,15 +48,18 @@ public struct WorkingLabel: View {
     .accessibilityValue(work.spokenValue)
   }
 
+  /// The title is an `AmountSentence`: an amount wider than the line goes on a line of its own,
+  /// whole, instead of breaking after "Rs" ("Move Rs 50,000.00 to Sampath savings" at the largest
+  /// text: review of #117, 10 Dec 2026).
   @ViewBuilder private var text: some View {
     if let sizingTitle {
       // A small set of actions use different words while working or retrying.
       ZStack(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) {
-        Text(Self.shown(sizingTitle)).hidden()
-        Text(Self.shown(title))
+        AmountSentence(sizingTitle).hidden()
+        AmountSentence(title)
       }
     } else {
-      Text(Self.shown(title))
+      AmountSentence(title)
     }
   }
 
@@ -68,10 +71,6 @@ public struct WorkingLabel: View {
   static func icon(_ systemImage: String?, at typeSize: DynamicTypeSize) -> String? {
     typeSize.isAccessibilitySize ? nil : systemImage
   }
-
-  /// The title as drawn: each amount kept whole (`AmountDisplay.keepingAmountsWhole`), every other
-  /// character as written. Display only: VoiceOver reads `title` itself.
-  static func shown(_ title: String) -> String { AmountDisplay.keepingAmountsWhole(title) }
 
   /// `content` keeps its place and size in every state; the state's mark is drawn over it.
   private func slot(_ content: some View) -> some View {
